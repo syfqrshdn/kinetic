@@ -61,7 +61,8 @@
       -webkit-tap-highlight-color: transparent;
       overflow-x: hidden;
     }
-    button, input, select { font-family: inherit; color: inherit; }
+    button, input, select { font-family: inherit; color: inherit; touch-action: manipulation; }
+    .sw, .pill, .bento, .stpb, .lbtn, .nav-btn, .hdr-pill, .btn, .bxs, .sb, .avatar-btn, .hero-act, .tpill, .oauth-btn, .cal-cell, .sens-btn, .live-banner { touch-action: manipulation; }
     button { cursor: pointer; border: none; background: none; padding: 0; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     input[type=number]::-webkit-inner-spin-button,
@@ -295,10 +296,10 @@
     .inp, .sel {
       width: 100%; min-width: 0; min-height: 40px; padding: 7px 11px;
       border-radius: 12px; background: var(--white); border: var(--bdr);
-      color: var(--ink); font-size: 13px; font-weight: 600; outline: none;
+      color: var(--ink); font-size: 16px; font-weight: 600; outline: none;
     }
     .inp:focus, .sel:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-bg); }
-    .ism { min-height: 35px; padding: 5px 9px; font-size: 12px; border-radius: 10px; }
+    .ism { min-height: 36px; padding: 5px 9px; font-size: 16px; border-radius: 10px; }
 
     .seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 4px; background: var(--canvas); border: var(--bdr); border-radius: 14px; }
     .seg3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -422,6 +423,56 @@
     .toasts { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 60; width: 92%; max-width: 420px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
     .toast { background: var(--white); border: var(--bdr); box-shadow: var(--sh-md); border-radius: 13px; padding: 10px 13px; font-size: 12px; font-weight: 800; display: flex; align-items: center; gap: 8px; transition: opacity 0.2s, transform 0.2s; }
     .auth { width: 100%; max-width: 400px; min-height: 100vh; padding: 26px 16px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+
+    /* v1.1 Enhancements: Baselines nowrap, Live Banner, Sensitivity Grid, Calendar, Notes, PR, Plates */
+    .rm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 3px; }
+    .rm-pair { white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
+    .hdr-date-btn { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: var(--slate); margin-top: 2px; padding: 1px 0; }
+    .hdr-date-btn:active { color: var(--blue-d); }
+    .live-banner-wrap { position: sticky; top: calc(114px + env(safe-area-inset-top, 0px)); z-index: 28; padding: 4px 14px 0; }
+    .live-banner {
+      width: 100%; min-height: 36px; padding: 6px 13px; border-radius: 99px;
+      background: var(--mint-bg); color: var(--mint); border: var(--bdr); box-shadow: var(--sh-sm);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 11.5px; font-weight: 900; transition: transform 0.08s, box-shadow 0.08s;
+    }
+    .live-banner:active { transform: translateY(2px); box-shadow: none; }
+    .live-pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); border: 1.2px solid var(--ink); flex-shrink: 0; animation: tp 0.9s infinite alternate; }
+    .sens-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .sens-btn {
+      background: var(--white); border: var(--bdr); border-radius: 14px; box-shadow: var(--sh-sm);
+      padding: 9px 10px; text-align: left; display: flex; flex-direction: column; gap: 4px;
+      transition: transform 0.08s, box-shadow 0.08s, background 0.12s;
+    }
+    .sens-btn:active { transform: translateY(2px); box-shadow: none; }
+    .sens-btn.on { background: var(--blue-bg); border-color: var(--ink); }
+    .sens-btn.on .sens-nm { color: var(--blue-d); }
+    .sens-nm { font-size: 12px; font-weight: 900; line-height: 1.15; }
+    .sens-meta { font-family: var(--mono); font-size: 10px; font-weight: 800; color: var(--slate); }
+    .sens-desc { font-size: 10px; font-weight: 600; color: var(--slate); line-height: 1.25; }
+    .cal-wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; font-size: 10px; font-weight: 800; color: var(--slate); text-transform: uppercase; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+    .cal-cell {
+      min-height: 46px; padding: 4px 2px; border-radius: 11px;
+      background: var(--white); border: 1.5px solid #CBD5E1;
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px;
+      font-size: 11px; font-weight: 800; transition: transform 0.08s;
+    }
+    .cal-cell:active { transform: scale(0.96); }
+    .cal-cell.out { opacity: 0.35; background: var(--canvas); }
+    .cal-cell.tod { border: 2px solid var(--blue); background: var(--blue-soft); }
+    .cal-cell.sel { border: 2px solid var(--ink); box-shadow: var(--sh-sm); background: var(--amb-soft); }
+    .cal-dots { display: flex; gap: 2.5px; justify-content: center; flex-wrap: wrap; }
+    .cal-dot { width: 6px; height: 6px; border-radius: 50%; border: 1px solid var(--ink); }
+    .cal-tag { font-size: 8.5px; font-weight: 900; padding: 1px 4px; border-radius: 5px; background: var(--blue-bg); color: var(--blue-d); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ex-note-btn {
+      width: 100%; text-align: left; background: var(--amb-soft); border: 1.5px dashed #CBD5E1;
+      border-radius: 11px; padding: 6px 10px; font-size: 11px; font-weight: 700; color: var(--ink);
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .ex-note-btn.empty-n { background: var(--canvas); color: var(--slate); font-weight: 600; }
+    .pr-tag { background: var(--amb-bg); color: var(--amb); border: 1.5px solid var(--ink); padding: 2px 7px; border-radius: 99px; font-size: 9.5px; font-weight: 900; white-space: nowrap; }
+    .warm-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: var(--white); border: 1.5px solid var(--ink); border-radius: 10px; padding: 5px 8px; font-size: 11px; }
   </style>
 </head>
 <body>
@@ -445,6 +496,33 @@
     const MUSCLES = ['Quads','Hamstrings','Glutes','Adductors','Chest','Lats','Upper Back','Shoulders','Biceps','Triceps','Calves/Core'];
     const EQUIPS = ['All','Machine','Cable','Dumbbell','Barbell'];
     const RPE_COLS = [10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6];
+    const SENS_PRESETS = [
+      { id: 'resilient', name: 'Resilient', sens: 0.85, recovery: 'High', desc: '7.5+ hrs sleep, low daily stress' },
+      { id: 'balanced', name: 'Balanced', sens: 1.00, recovery: 'Moderate', desc: 'Typical work & sleep' },
+      { id: 'sensitive', name: 'Sensitive', sens: 1.20, recovery: 'Moderate', desc: '5–6 hrs sleep or busy shifts' },
+      { id: 'highstress', name: 'High Stress', sens: 1.35, recovery: 'Low', desc: 'Heavy physical job, short sleep' }
+    ];
+    const DAY_MIG = { 'Day A': 'Day 1', 'Day B': 'Day 2', 'Day C': 'Day 3', 'Day D': 'Day 4', 'Day E': 'Day 5', 'Day F': 'Day 6' };
+    function getSensPreset(sens, rec) {
+      const s = Number(sens);
+      if (s && Math.abs(s - 1.0) > 0.01) {
+        if (s <= 0.92) return SENS_PRESETS[0];
+        if (s <= 1.10) return SENS_PRESETS[1];
+        if (s <= 1.27) return SENS_PRESETS[2];
+        return SENS_PRESETS[3];
+      }
+      if (rec === 'High') return SENS_PRESETS[0];
+      if (rec === 'Low') return SENS_PRESETS[3];
+      return SENS_PRESETS[1];
+    }
+    function renderSensSelector(curSens, curRec, onPickFn) {
+      const active = getSensPreset(curSens, curRec).id;
+      return `<div class="sens-grid">${SENS_PRESETS.map(sp => `
+        <button type="button" class="sens-btn ${active === sp.id ? 'on' : ''}" onclick="${onPickFn}('${sp.id}')">
+          <div class="rb"><span class="sens-nm">${sp.name}</span><span class="sens-meta">${sp.sens.toFixed(2)}× · ${sp.recovery === 'Moderate' ? 'Mod' : sp.recovery}</span></div>
+          <div class="sens-desc">${sp.desc}</div>
+        </button>`).join('')}</div>`;
+    }
 
     // Research-grounded baseline force-capacity recovery hours per muscle group
     const MUSCLE_BASE_HRS = {
@@ -571,13 +649,15 @@
     let activeId = null, U = null, draftP = null, draftB = null, askCb = null;
     let savedModalScroll = { winY: 0, boxY: 0 }; // Captured before opening Add-to-Day modal
     const state = {
-      auth: 'signin', tab: 'train', dayId: null, block: 'Block 1', optCI: false, ovr: false,
+      auth: 'signin', tab: 'train', dayId: null, dayManual: false, block: 'Block 1', optCI: false, ovr: false,
       ci: { sleep: 7.0, fatigue: 2, energy: 4, time: 60, joints: {} },
       libSearch: '', lMuscle: 'All', lEquip: 'All', lastAddDayId: null,
       pSearch: '', pMuscle: 'All', pEquip: 'All', pLift: null, pMetric: 'e1rm', pWin: 'all', pNode: null,
-      rpe1rm: 0, rpeEditPct: false, openHist: new Set()
+      rpe1rm: 0, rpeEditPct: false, openHist: new Set(),
+      calYear: new Date().getFullYear(), calMonth: new Date().getMonth(), calSel: null, swapQ: ''
     };
-    const tm = { open: false, run: false, dn: false, dur: 120, rem: 120, why: 'PCr Resynthesis', iid: null };
+    const tm = { open: false, run: false, dn: false, dur: 120, rem: 120, endAt: null, why: 'PCr Resynthesis', iid: null };
+    let audioCtx = null, liveClockIid = null;
 
     const uid = p => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,5)}`;
     const esc = v => v == null ? '' : String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -587,6 +667,38 @@
     const roundLoad = (v, u) => { const n = Number(v); if (!n || n <= 0) return 0; const s = stepW(u || U?.profile?.unit); return Math.max(s, Math.round(n / s) * s); };
     const snapHalf = (v, lo = 5, hi = 10) => Math.max(lo, Math.min(hi, Math.round(Number(v) * 2) / 2));
     const fmtToday = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    function dateKey(d = new Date()) {
+      const dt = d instanceof Date ? d : new Date(d);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+    function weekStartTs() {
+      const now = new Date(), dy = now.getDay(), diff = dy === 0 ? -6 : 1 - dy;
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff, 0, 0, 0, 0).getTime();
+    }
+    function weekSessionsCount() {
+      const st = weekStartTs();
+      return (U?.history || []).filter(s => new Date(s.date).getTime() >= st).length;
+    }
+    function weekSetsCount() {
+      const st = weekStartTs();
+      return (U?.history || []).reduce((a, s) => new Date(s.date).getTime() >= st ? a + (Number(s.totalSets) || 0) : a, 0);
+    }
+    function elapsedMins() {
+      if (!U?.activeSession?.started) return 0;
+      return Math.max(0, Math.floor((Date.now() - new Date(U.activeSession.started).getTime()) / 60000));
+    }
+    function syncLiveClock() {
+      if (!U?.activeSession) return;
+      const m = elapsedMins(), cap = Number(U.profile?.timeCap) || 60;
+      const el = document.getElementById('live-elapsed-val');
+      if (el) el.textContent = `${m}m/${cap}m`;
+      const bn = document.getElementById('live-banner-min');
+      if (bn) bn.textContent = `${m}m`;
+    }
+    function ensureLiveClock() {
+      if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; }
+      if (U?.activeSession) liveClockIid = setInterval(syncLiveClock, 15000);
+    }
     const initials = n => { const p = String(n || 'KI').trim().split(/\s+/); return (p.length > 1 ? p[0][0] + p[1][0] : p[0].slice(0, 2)).toUpperCase(); };
 
     const getReg = () => { try { return JSON.parse(localStorage.getItem(K_REG) || '{}'); } catch { return {}; } };
@@ -611,13 +723,20 @@
     }
 
     const defBase = () => ({ squat: 0, bench: 0, deadlift: 0, meta: { squat: { m:'known', w:0, r:5, rpe:8 }, bench: { m:'known', w:0, r:5, rpe:8 }, deadlift: { m:'known', w:0, r:5, rpe:8 } } });
+    const defBlockState = (bs) => ({
+      blockNum: 1, weekNum: 1, blockWeeks: 4, weekSessionsDone: 0,
+      startBaselines: { squat: Number(bs?.squat) || 0, bench: Number(bs?.bench) || 0, deadlift: Number(bs?.deadlift) || 0 }
+    });
     function blankUser(id, name) {
-      const days = ['A','B','C'].map(l => ({ id: uid('d'), name: `Day ${l}`, sbdSlots: [], items: [] }));
+      const days = ['1','2','3'].map(l => ({ id: uid('d'), name: `Day ${l}`, sbdSlots: [], items: [] }));
       return {
         v: 8, id, username: name, onboarded: false,
         profile: { displayName: name, unit: 'kg', weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], isPowerlifter: false, sbdMode: 'auto', sysSens: 1.0 },
         sbdPrefs: { avoidSingles: false, fastSessions: false, volPref: 'Moderate', method: 'anchor', freq: { squat: 1, bench: 2, deadlift: 1 } },
         sbdBaselines: defBase(),
+        blockState: defBlockState(),
+        schedule: {},
+        exNotes: {},
         rpeTable: JSON.parse(JSON.stringify(DEF_RPE)),
         customEx: [], days, activeSession: null, history: []
       };
@@ -627,21 +746,33 @@
         const raw = localStorage.getItem(K_PFX + id);
         if (!raw) return blankUser(id, fb || id);
         const p = JSON.parse(raw), b = blankUser(id, p.username || fb || id);
+        const sb = {
+          ...defBase(), ...(p.sbdBaselines || {}),
+          meta: {
+            squat: { ...defBase().meta.squat, ...(p.sbdBaselines?.meta?.squat || {}) },
+            bench: { ...defBase().meta.bench, ...(p.sbdBaselines?.meta?.bench || {}) },
+            deadlift: { ...defBase().meta.deadlift, ...(p.sbdBaselines?.meta?.deadlift || {}) }
+          }
+        };
+        const bsDef = defBlockState(sb);
+        const bs = p.blockState ? {
+          ...bsDef, ...p.blockState,
+          startBaselines: { ...bsDef.startBaselines, ...(p.blockState.startBaselines || {}) }
+        } : bsDef;
         return {
           ...b, ...p,
           profile: { ...b.profile, ...(p.profile || {}) },
           sbdPrefs: { ...b.sbdPrefs, ...(p.sbdPrefs || {}), freq: { ...b.sbdPrefs.freq, ...(p.sbdPrefs?.freq || {}) } },
-          sbdBaselines: {
-            ...defBase(), ...(p.sbdBaselines || {}),
-            meta: {
-              squat: { ...defBase().meta.squat, ...(p.sbdBaselines?.meta?.squat || {}) },
-              bench: { ...defBase().meta.bench, ...(p.sbdBaselines?.meta?.bench || {}) },
-              deadlift: { ...defBase().meta.deadlift, ...(p.sbdBaselines?.meta?.deadlift || {}) }
-            }
-          },
+          sbdBaselines: sb,
+          blockState: bs,
+          schedule: (p.schedule && typeof p.schedule === 'object' && !Array.isArray(p.schedule)) ? p.schedule : {},
+          exNotes: (p.exNotes && typeof p.exNotes === 'object' && !Array.isArray(p.exNotes)) ? p.exNotes : {},
           rpeTable: p.rpeTable || b.rpeTable,
           customEx: Array.isArray(p.customEx) ? p.customEx : [],
-          days: (Array.isArray(p.days) && p.days.length ? p.days : b.days).map(d => ({ sbdSlots: [], items: [], ...d })),
+          days: (Array.isArray(p.days) && p.days.length ? p.days : b.days).map(d => ({
+            sbdSlots: [], items: [], ...d,
+            name: DAY_MIG[d.name] || d.name
+          })),
           history: Array.isArray(p.history) ? p.history : []
         };
       } catch { return blankUser(id, fb || id); }
@@ -814,6 +945,64 @@
         }
       }
       return null;
+    }
+
+    function isAutoBlock() { return !!(U?.profile?.isPowerlifter && U?.profile?.sbdMode === 'auto'); }
+    function currentBlockTag() {
+      if (isAutoBlock()) {
+        const bs = U.blockState || defBlockState(U.sbdBaselines);
+        return `Block ${bs.blockNum || 1} · Wk ${bs.weekNum || 1}`;
+      }
+      return (state.block || '').trim() || 'Block 1';
+    }
+    function seedBlockBaselines() {
+      if (!U) return;
+      if (!U.blockState) U.blockState = defBlockState(U.sbdBaselines);
+      const sb = U.blockState.startBaselines || { squat: 0, bench: 0, deadlift: 0 };
+      ['squat', 'bench', 'deadlift'].forEach(k => {
+        if (!sb[k] && anchor1RM(k) > 0) sb[k] = anchor1RM(k);
+      });
+      U.blockState.startBaselines = sb;
+    }
+    function pickAutoDay() {
+      if (!U?.days?.length) return { id: null, reason: '' };
+      const tk = dateKey(), schedId = U.schedule?.[tk];
+      if (schedId && U.days.some(d => d.id === schedId)) return { id: schedId, reason: 'Scheduled' };
+      const last = (U.history || [])[0];
+      if (last) {
+        let idx = last.dayId ? U.days.findIndex(d => d.id === last.dayId) : -1;
+        if (idx < 0 && last.dayName) {
+          const norm = DAY_MIG[last.dayName] || last.dayName;
+          idx = U.days.findIndex(d => d.name === norm || d.name === last.dayName);
+        }
+        if (idx >= 0) return { id: U.days[(idx + 1) % U.days.length].id, reason: 'Up Next' };
+      }
+      return { id: U.days[0].id, reason: 'Up Next' };
+    }
+    function histBestE1RM(liftId) {
+      let best = 0;
+      (U?.history || []).forEach(s => {
+        (s.exercises || []).forEach(ex => {
+          if (ex.liftId !== liftId) return;
+          (ex.sets || []).forEach(st => { if ((Number(st.e1rm) || 0) > best) best = Number(st.e1rm) || 0; });
+        });
+      });
+      return best;
+    }
+    function plateBreakdown(totalW, u) {
+      const bar = u === 'lb' ? 45 : 20;
+      let side = (Number(totalW) - bar) / 2;
+      if (!Number.isFinite(side) || side <= 0.01) return 'Bar only';
+      const plates = u === 'lb' ? [45, 25, 10, 5, 2.5] : [20, 15, 10, 5, 2.5, 1.25];
+      const parts = [];
+      plates.forEach(p => {
+        const cnt = Math.floor((side + 0.01) / p);
+        if (cnt > 0) {
+          parts.push(cnt > 1 ? `${cnt}×${p}` : `${p}`);
+          side = +(side - cnt * p).toFixed(2);
+        }
+      });
+      return parts.length ? `${parts.join(' + ')} /side` : 'Bar only';
     }
 
     function anchor1RM(sbdKey) {
@@ -1038,20 +1227,20 @@
        4. READINESS ENGINE, WARM-UP RAMP, MODALS & FLOATING REST TIMER
        ===================================================================== */
     function evalReadiness() {
-      const c = state.ci, cap = Number(U.profile.timeCap) || 60, sens = Number(U.profile.sysSens) || 1.0, t7 = t7Central(false);
+      const c = state.ci, cap = Number(U.profile.timeCap) || 60, sens = Number(U.profile.sysSens) || 1.0;
+      const preset = getSensPreset(sens, U.profile.recovery);
       let sc = 100; const why = [], notes = [];
 
-      if (c.sleep < 5.5) { sc -= 22; why.push(`Low sleep (${c.sleep.toFixed(1)}h)`); }
-      else if (c.sleep < 6.5) { sc -= 10; why.push(`Short sleep (${c.sleep.toFixed(1)}h)`); }
-      if (c.fatigue >= 5) { sc -= Math.round(22 * sens); why.push('Peak fatigue (5/5)'); }
-      else if (c.fatigue === 4) { sc -= Math.round(14 * sens); why.push('High fatigue (4/5)'); }
-      else if (c.fatigue === 3) sc -= 6;
-      if (c.energy <= 1) { sc -= 22; why.push('Depleted energy (1/5)'); }
-      else if (c.energy === 2) { sc -= 14; why.push('Low energy (2/5)'); }
-      else if (c.energy === 3) sc -= 6;
+      if (c.sleep < 5.5) { sc -= Math.round(22 * sens); why.push(`Low sleep (${c.sleep.toFixed(1)}h)`); }
+      else if (c.sleep < 6.5) { sc -= Math.round(11 * sens); why.push(`Short sleep (${c.sleep.toFixed(1)}h)`); }
+      if (c.fatigue >= 5) { sc -= Math.round(24 * sens); why.push('Peak fatigue (5/5)'); }
+      else if (c.fatigue === 4) { sc -= Math.round(15 * sens); why.push('High fatigue (4/5)'); }
+      else if (c.fatigue === 3) { sc -= Math.round(7 * sens); }
+      if (c.energy <= 1) { sc -= Math.round(22 * sens); why.push('Depleted energy (1/5)'); }
+      else if (c.energy === 2) { sc -= Math.round(14 * sens); why.push('Low energy (2/5)'); }
+      else if (c.energy === 3) { sc -= Math.round(6 * sens); }
       if (Number(c.time) < cap - 10) { sc -= 10; why.push(`Tight clock (${c.time}m)`); }
-      if (t7 >= 24) { sc -= Math.round(14 * sens); why.push(`High 7D Central (${t7})`); }
-      else if (t7 >= 16) { sc -= Math.round(7 * sens); why.push(`Elevated 7D Central (${t7})`); }
+      if (sens >= 1.2 && sc < 92) why.push(`${preset.name} sensitivity (${sens.toFixed(2)}×)`);
 
       const jp = Object.entries(c.joints || {}).map(([k, v]) => [k, +Number(v || 0).toFixed(1)]);
       const hotJ = jp.filter(([, v]) => v >= 5.0);
@@ -1079,7 +1268,7 @@
         red: 'High fatigue conservation: capping SBD top single at RPE 6.0 and trimming back-offs ~45%. Accessories untouched.'
       }[status];
 
-      return { status, score: sc, t7, why, cappedPatterns, msg, notes };
+      return { status, score: sc, why, cappedPatterns, msg, notes };
     }
 
     function adjSlot(sl, ready, ovr) {
@@ -1137,11 +1326,11 @@
     const runAsk = () => { const f = askCb; askCb = null; closeM(); if (f) f(); };
 
     function showLoadInfo() {
-      const t7 = t7Central(true);
-      openM(`<div class="mhead"><h3 class="h2">Load Index Overview</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
+      const r = evalReadiness();
+      openM(`<div class="mhead"><h3 class="h2">Readiness &amp; Load Index</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <div class="mbody">
-          <div class="sub-blue rb"><span class="h3">Rolling 7-Day Central Load</span><span class="mono h2 c-blue">${t7}</span></div>
-          <div class="sub-flat col" style="gap:3px"><div class="h3">Central Load</div><div class="dm">Tracks supraspinal/central cost from exercise demand, proximity to failure, rep range, and your Sensitivity slider.</div></div>
+          <div class="sub-blue rb"><span class="h3">Today's Readiness Score</span><span class="mono h2 c-blue">${r.score}</span></div>
+          <div class="sub-flat col" style="gap:3px"><div class="h3">Unified Daily Readiness</div><div class="dm">Combines sleep, work/life fatigue, energy, available time, Joint-Watch flags, and your Stress Sensitivity tier.</div></div>
           <div class="sub-flat col" style="gap:3px"><div class="h3">Local Load</div><div class="dm">Tracks peripheral stimulating reps (0–3 RIR) per lift silently under the hood.</div></div>
           <div class="sub-flat col" style="gap:3px"><div class="h3">Joint-Watch Flags</div><div class="dm">Smooth 0.0–10.0 check-in sliders automatically cap heavy SBD targets when a flagged joint hits ≥5.0.</div></div>
         </div>
@@ -1169,16 +1358,26 @@
         <div class="mfoot"><button class="btn bsm b-blue" onclick="closeM()">Close</button></div>`);
     }
 
-    // Web Audio Chime & Floating Rest Timer (90s, 2:00, 2:30, 3:00)
+    // Web Audio Chime (iOS-unlocked) & Background-Accurate Rest Timer (Date.now endAt)
+    function unlockAudio() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const buf = audioCtx.createBuffer(1, 1, 22050), src = audioCtx.createBufferSource();
+        src.buffer = buf; src.connect(audioCtx.destination); src.start(0);
+      } catch {}
+    }
     function beep() {
       try {
         const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-        const ctx = new AC();
+        const ctx = audioCtx || (audioCtx = new AC());
+        if (ctx.state === 'suspended') ctx.resume();
         [660, 880].forEach((f, i) => {
           const o = ctx.createOscillator(), g = ctx.createGain();
           o.frequency.value = f;
           g.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.16);
-          g.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + i * 0.16 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.16, ctx.currentTime + i * 0.16 + 0.02);
           g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.16 + 0.26);
           o.connect(g); g.connect(ctx.destination);
           o.start(ctx.currentTime + i * 0.16); o.stop(ctx.currentTime + i * 0.16 + 0.28);
@@ -1187,17 +1386,41 @@
     }
     const fmtT = s => { const n = Math.max(0, Math.floor(s)); return `${Math.floor(n / 60)}:${n % 60 < 10 ? '0' : ''}${n % 60}`; };
     const clrTm = () => { if (tm.iid) { clearInterval(tm.iid); tm.iid = null; } };
+    function syncTm() {
+      if (!tm.run || !tm.endAt) return;
+      const left = Math.ceil((tm.endAt - Date.now()) / 1000);
+      if (left <= 0) {
+        tm.rem = 0; tm.run = false; tm.dn = true; tm.endAt = null;
+        clrTm(); beep(); toast('Rest complete — next set!', 'mint'); renderTm();
+      } else if (left !== tm.rem) {
+        tm.rem = left; renderTm();
+      }
+    }
     const startTm = (s, why) => {
-      clrTm(); tm.dur = s; tm.rem = s; if (why) tm.why = why; tm.dn = false; tm.run = true;
-      tm.iid = setInterval(() => {
-        if (tm.rem > 1) tm.rem--;
-        else { tm.rem = 0; tm.run = false; tm.dn = true; clrTm(); beep(); toast('Rest complete — next set!', 'mint'); }
-        renderTm();
-      }, 1000);
+      unlockAudio();
+      clrTm(); tm.dur = s; tm.rem = s; tm.endAt = Date.now() + s * 1000;
+      if (why) tm.why = why; tm.dn = false; tm.run = true;
+      tm.iid = setInterval(syncTm, 400);
       renderTm();
     };
-    const togTm = () => { if (tm.run) { clrTm(); tm.run = false; } else { if (tm.rem <= 0) tm.rem = tm.dur; tm.dn = false; startTm(tm.rem, tm.why); return; } renderTm(); };
-    const rstTm = () => { clrTm(); tm.run = false; tm.dn = false; tm.rem = tm.dur; renderTm(); };
+    const addTm = sec => {
+      tm.dn = false;
+      if (tm.run && tm.endAt) { tm.endAt += sec * 1000; tm.rem = Math.max(1, Math.ceil((tm.endAt - Date.now()) / 1000)); }
+      else { tm.rem = Math.max(0, tm.rem + sec); }
+      renderTm();
+    };
+    const togTm = () => {
+      unlockAudio();
+      if (tm.run) {
+        if (tm.endAt) tm.rem = Math.max(0, Math.ceil((tm.endAt - Date.now()) / 1000));
+        clrTm(); tm.run = false; tm.endAt = null;
+      } else {
+        if (tm.rem <= 0) tm.rem = tm.dur;
+        tm.dn = false; startTm(tm.rem, tm.why); return;
+      }
+      renderTm();
+    };
+    const rstTm = () => { clrTm(); tm.run = false; tm.dn = false; tm.endAt = null; tm.rem = tm.dur; renderTm(); };
     function renderTm() {
       const h = document.getElementById('timerHost'); if (!h) return;
       if (!activeId || !U?.activeSession) { h.innerHTML = ''; return; }
@@ -1209,7 +1432,7 @@
         <div class="rb"><div class="mw0"><span class="lbl c-blue" style="margin:0">Rest Timer</span><div class="dm tr">${esc(tm.why)}</div></div><button class="bxs b-white" onclick="tm.open=false;renderTm()">Hide ✕</button></div>
         <div class="mono" style="text-align:center;font-size:30px;font-weight:900;color:${tm.dn ? 'var(--mint)' : 'var(--ink)'}">${fmtT(tm.rem)}</div>
         <div class="g4">${[[90,'90s','Local Clearance'],[120,'2:00','PCr Resynthesis'],[150,'2:30','Balanced Recovery'],[180,'3:00','Central Clearance']].map(([s,l,w]) => `<button class="bxs mono ${tm.dur === s ? 'b-blue' : 'b-white'}" onclick="startTm(${s},'${w}')">${l}</button>`).join('')}</div>
-        <div class="g3"><button class="btn bsm ${tm.run ? 'b-amb-p' : 'b-blue'}" onclick="togTm()">${tm.run ? 'Pause' : 'Start'}</button><button class="btn bsm b-white" onclick="rstTm()">Reset</button><button class="btn bsm b-white mono" onclick="tm.rem+=15;tm.dn=false;renderTm()">+15s</button></div>
+        <div class="g3"><button class="btn bsm ${tm.run ? 'b-amb-p' : 'b-blue'}" onclick="togTm()">${tm.run ? 'Pause' : 'Start'}</button><button class="btn bsm b-white" onclick="rstTm()">Reset</button><button class="btn bsm b-white mono" onclick="addTm(15)">+15s</button></div>
       </div></div>`;
     }
 
@@ -1220,6 +1443,8 @@
       const saved = localStorage.getItem(K_ACT), reg = getReg();
       if (saved && reg[saved]) signIn(saved, true); else render();
       document.addEventListener('keydown', e => { if (e.key === 'Escape') closeM(); });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncTm(); syncLiveClock(); } });
+      window.addEventListener('focus', () => { syncTm(); syncLiveClock(); });
     }
     function syncCI() {
       if (!U) return;
@@ -1230,10 +1455,12 @@
     function signIn(id, silent = false) {
       const reg = getReg(); if (!reg[id]) return;
       activeId = id; localStorage.setItem(K_ACT, id);
-      U = loadUser(id, reg[id].username); syncCI();
-      if (!state.dayId || !U.days.some(d => d.id === state.dayId)) state.dayId = U.days[0]?.id || null;
+      U = loadUser(id, reg[id].username); syncCI(); seedBlockBaselines(); save();
+      state.dayManual = false;
+      state.dayId = pickAutoDay().id;
       if (!state.lastAddDayId || !U.days.some(d => d.id === state.lastAddDayId)) state.lastAddDayId = U.days[0]?.id || null;
       state.rpe1rm = anchor1RM('squat') || anchor1RM('bench') || anchor1RM('deadlift') || (U.profile.unit === 'lb' ? 225 : 100);
+      ensureLiveClock();
       render();
       if (!U.onboarded) openProfM(true);
       else if (!silent) toast(`Welcome back, ${U.profile.displayName}`, 'mint');
@@ -1256,7 +1483,7 @@
         signIn(id, false);
       }
     }
-    function signOut() { clrTm(); tm.run = false; activeId = null; U = null; localStorage.removeItem(K_ACT); state.tab = 'train'; state.pLift = null; render(); toast('Signed out', 'blue'); }
+    function signOut() { clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; activeId = null; U = null; localStorage.removeItem(K_ACT); state.tab = 'train'; state.pLift = null; state.dayManual = false; render(); toast('Signed out', 'blue'); }
     function prefillU(n) { state.auth = 'signin'; render(); const i = document.querySelector('input[name=u]'), p = document.querySelector('input[name=p]'); if (i) i.value = n; if (p) p.focus(); }
 
     function openProviderM(provider) {
@@ -1351,21 +1578,51 @@
       draftP.base = JSON.parse(JSON.stringify(U.sbdBaselines || defBase()));
       renProfM(first);
     }
+    function pickDraftSens(presetId) {
+      const sp = SENS_PRESETS.find(x => x.id === presetId) || SENS_PRESETS[1];
+      draftP.sysSens = sp.sens; draftP.recovery = sp.recovery;
+      renProfM(!!draftP._first);
+    }
+    function switchDraftUnit(newU, first) {
+      if (draftP.unit === newU) return;
+      const oldU = draftP.unit, b = draftP.base || defBase();
+      const hasAny = (Number(b.squat) || 0) + (Number(b.bench) || 0) + (Number(b.deadlift) || 0) > 0;
+      draftP.unit = newU;
+      draftP._unitConv = hasAny ? { from: oldU, to: newU } : null;
+      renProfM(first);
+    }
+    function applyUnitConv(doConv, first) {
+      const uc = draftP._unitConv;
+      if (doConv && uc) {
+        const mult = uc.to === 'lb' ? 2.20462 : (1 / 2.20462);
+        ['squat', 'bench', 'deadlift'].forEach(k => {
+          if (Number(draftP.base[k]) > 0) draftP.base[k] = roundLoad(Number(draftP.base[k]) * mult, uc.to);
+          if (Number(draftP.base.meta?.[k]?.w) > 0) draftP.base.meta[k].w = roundLoad(Number(draftP.base.meta[k].w) * mult, uc.to);
+        });
+        toast(`Converted 1RMs to ${uc.to.toUpperCase()}`, 'mint');
+      }
+      draftP._unitConv = null;
+      renProfM(first);
+    }
     function renProfM(first) {
-      const p = draftP;
-      openM(`<div class="mhead"><div><h3 class="h2">${first ? 'Setup KINETIC' : 'Edit Profile'}</h3><div class="dm">Schedule, recovery, Joint-Watch Flags &amp; Powerlifter Mode</div></div>${!first ? '<button class="bxs b-white" onclick="closeM()">✕</button>' : ''}</div>
+      const p = draftP; p._first = first;
+      openM(`<div class="mhead"><div><h3 class="h2">${first ? 'Setup KINETIC' : 'Edit Profile'}</h3><div class="dm">Schedule, sensitivity, Joint-Watch Flags &amp; Powerlifter Mode</div></div>${!first ? '<button class="bxs b-white" onclick="closeM()">✕</button>' : ''}</div>
         <div class="mbody">
           <div class="g2" style="grid-template-columns:2fr 1fr">
             <div><label class="lbl">Display Name</label><input class="inp ism" value="${esc(p.displayName)}" oninput="draftP.displayName=this.value" /></div>
-            <div><label class="lbl">Unit</label><div class="g2" style="gap:4px"><button type="button" class="btn bsm ${p.unit === 'kg' ? 'b-blue' : 'b-white'}" onclick="draftP.unit='kg';renProfM(${first})">KG</button><button type="button" class="btn bsm ${p.unit === 'lb' ? 'b-blue' : 'b-white'}" onclick="draftP.unit='lb';renProfM(${first})">LB</button></div></div>
+            <div><label class="lbl">Unit</label><div class="g2" style="gap:4px"><button type="button" class="btn bsm ${p.unit === 'kg' ? 'b-blue' : 'b-white'}" onclick="switchDraftUnit('kg',${first})">KG</button><button type="button" class="btn bsm ${p.unit === 'lb' ? 'b-blue' : 'b-white'}" onclick="switchDraftUnit('lb',${first})">LB</button></div></div>
           </div>
+          ${p._unitConv ? `<div class="ban-a col" style="gap:7px">
+            <div style="font-weight:800">Convert saved SBD 1RMs from ${p._unitConv.from.toUpperCase()} → ${p._unitConv.to.toUpperCase()}?</div>
+            <div class="g2" style="gap:6px"><button type="button" class="btn bsm b-blue" onclick="applyUnitConv(true,${first})">Convert 1RMs</button><button type="button" class="btn bsm b-white" onclick="applyUnitConv(false,${first})">Keep Raw</button></div>
+          </div>` : ''}
           <div><label class="lbl">Weekly Days (2–6)</label><div class="g5">${[2,3,4,5,6].map(d => `<button type="button" class="btn bsm mono ${Number(p.weeklyDays) === d ? 'b-blue' : 'b-white'}" onclick="draftP.weeklyDays=${d};renProfM(${first})">${d}d</button>`).join('')}</div></div>
           <div>
             <div class="rb" style="margin-bottom:5px"><span class="lbl" style="margin:0">Session Time Cap</span><span id="cLbl" class="tag t-blue mono">${p.timeCap >= 90 ? '90+ min' : p.timeCap + ' min'}</span></div>
             <input type="range" min="30" max="90" step="5" value="${p.timeCap}" oninput="draftP.timeCap=Number(this.value);document.getElementById('cLbl').textContent=this.value>=90?'90+ min':this.value+' min'" />
             <div class="rb dm mono" style="margin-top:3px"><span>30m</span><span>50m</span><span>70m</span><span>90m+</span></div>
           </div>
-          <div><label class="lbl">Recovery Bandwidth</label><div class="g3">${['High','Moderate','Low'].map(r => `<button type="button" class="btn bsm ${p.recovery === r ? 'b-blue' : 'b-white'}" onclick="draftP.recovery='${r}';renProfM(${first})">${r}</button>`).join('')}</div></div>
+          <div><label class="lbl">Stress &amp; Recovery Sensitivity</label>${renderSensSelector(p.sysSens, p.recovery, 'pickDraftSens')}</div>
           <div>
             <label class="lbl">Joint-Watch Flags (Optional)</label>
             <div class="row" style="margin-bottom:6px"><input id="jfI" class="inp ism f1" placeholder="e.g. Left Elbow, Knee, Shoulder" onkeydown="if(event.key==='Enter'){event.preventDefault();addJF(${first})}" /><button type="button" class="btn bsm b-blue-p" onclick="addJF(${first})">+ Add</button></div>
@@ -1380,14 +1637,17 @@
     }
     function addJF(first) { const i = document.getElementById('jfI'), v = i?.value.trim(); if (v && !draftP.jointFlags.some(x => x.toLowerCase() === v.toLowerCase())) draftP.jointFlags.push(v); renProfM(first); }
     function saveProfM(first) {
-      const { base, ...pr } = draftP; pr.displayName = (pr.displayName || '').trim() || U.username;
+      const prevUnit = U.profile.unit;
+      const { base, _unitConv, _first, ...pr } = draftP; pr.displayName = (pr.displayName || '').trim() || U.username;
       U.profile = { ...U.profile, ...pr }; U.sbdBaselines = base; U.onboarded = true;
+      if (prevUnit !== U.profile.unit) state.rpe1rm = anchor1RM('squat') || anchor1RM('bench') || anchor1RM('deadlift') || (U.profile.unit === 'lb' ? 225 : 100);
       if (first) {
-        const L = ['A','B','C','D','E','F'], cnt = Math.min(6, Math.max(2, Number(U.profile.weeklyDays) || 3));
-        U.days = Array.from({ length: cnt }, (_, i) => ({ id: uid('d'), name: `Day ${L[i] || i + 1}`, sbdSlots: [], items: [] }));
-        state.dayId = U.days[0].id; state.lastAddDayId = U.days[0].id; state.tab = 'program';
+        const cnt = Math.min(6, Math.max(2, Number(U.profile.weeklyDays) || 3));
+        U.days = Array.from({ length: cnt }, (_, i) => ({ id: uid('d'), name: `Day ${i + 1}`, sbdSlots: [], items: [] }));
+        state.dayId = U.days[0].id; state.dayManual = false; state.lastAddDayId = U.days[0].id; state.tab = 'program';
         if (U.profile.isPowerlifter) applySbdMethod(recommendMethod(), true);
       }
+      seedBlockBaselines();
       if (!state.rpe1rm) state.rpe1rm = anchor1RM('squat') || anchor1RM('bench') || anchor1RM('deadlift') || 0;
       syncCI(); save(); closeM(); render(); toast(first ? 'KINETIC is ready!' : 'Profile saved', 'mint');
     }
@@ -1407,10 +1667,24 @@
       { id: 'progress', l: 'Progress', svg: '<svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M5 19V11M12 19V6M19 19v-8"/></svg>' },
       { id: 'account', l: 'Account', svg: '<svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="8" r="4"/><path stroke-linecap="round" d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>' }
     ];
+    function goToCheckIn() {
+      if (U?.activeSession) {
+        if (state.tab !== 'train') goTab('train');
+        else toast(U.activeSession.readiness ? `Session Readiness: ${U.activeSession.readiness.score}` : 'Workout live — finish to run a new check-in', 'blue');
+        return;
+      }
+      state.tab = 'train'; state.optCI = true; render();
+      requestAnimationFrame(() => {
+        const el = document.getElementById('checkin-card');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
     function render() {
       const r = document.getElementById('app');
       if (!activeId || !U) { r.innerHTML = renderAuth(); renderTm(); return; }
-      const t7 = t7Central(true), dotCol = t7 >= 24 ? 'var(--red)' : t7 >= 16 ? 'var(--amb)' : 'var(--mint)';
+      const liveR = U.activeSession?.readiness ? U.activeSession.readiness : evalReadiness();
+      const dotCol = liveR.status === 'red' ? 'var(--red)' : liveR.status === 'amber' ? 'var(--amb)' : 'var(--mint)';
+      const showLiveBanner = !!(U.activeSession && state.tab !== 'train');
       const body = state.tab === 'train' ? renderTrain() : state.tab === 'program' ? renderProgram() : state.tab === 'progress' ? renderProgress() : renderAccount();
       r.innerHTML = `<div class="shell">
         <header class="hdr">
@@ -1420,13 +1694,13 @@
             </div>
             <div class="mw0">
               <div class="hdr-title">KINETIC</div>
-              <div class="hdr-date">${fmtToday()}</div>
+              <button class="hdr-date-btn" onclick="openCalendarM()" title="Open Training Calendar"><span>${fmtToday()}</span><span style="font-size:10px">▾</span></button>
             </div>
           </div>
           <div class="row s0" style="gap:8px">
-            <button class="hdr-pill mono" onclick="showLoadInfo()" title="7-Day Central Load">
-              <span class="dot" style="background:${dotCol}"></span>
-              <span>7D ${t7}</span>
+            <button id="hdrReadyPill" class="hdr-pill mono" onclick="goToCheckIn()" title="Today's Readiness">
+              <span id="hdrReadyDot" class="dot" style="background:${dotCol}"></span>
+              <span id="hdrReadyScore">${liveR.score}</span>
             </button>
             <button class="avatar-btn" onclick="openAcctMenu()" title="Switch Account">${esc(initials(U.profile.displayName))}</button>
           </div>
@@ -1437,6 +1711,7 @@
             return `<button class="nav-btn ${on ? 'on' : ''}" onclick="goTab('${t.id}')">${t.svg}<span>${t.l}</span>${on ? '<span class="nav-dot"></span>' : ''}</button>`;
           }).join('')}</nav>
         </div>
+        ${showLiveBanner ? `<div class="live-banner-wrap"><button class="live-banner" onclick="goTab('train')"><div class="row mw0" style="gap:7px"><span class="live-pulse"></span><span class="tr">${esc(U.activeSession.dayName)} Live (<span id="live-banner-min" class="mono">${elapsedMins()}m</span>)</span></div><span class="s0">Tap to Return →</span></button></div>` : ''}
         <main class="main">${body}</main>
       </div>`;
       renderTm();
@@ -1507,18 +1782,24 @@
         bVal.textContent = r.score;
       }
       if (bSub) bSub.textContent = r.status === 'green' ? 'Good' : r.status === 'amber' ? 'Fair' : 'Low';
+      const hSc = document.getElementById('hdrReadyScore'), hDt = document.getElementById('hdrReadyDot');
+      if (hSc) hSc.textContent = r.score;
+      if (hDt) hDt.style.background = r.status === 'green' ? 'var(--mint)' : r.status === 'amber' ? 'var(--amb)' : 'var(--red)';
     }
 
     function renderLauncher() {
-      if (!state.dayId || !U.days.some(d => d.id === state.dayId)) state.dayId = U.days[0]?.id || null;
+      const autoPick = pickAutoDay();
+      if (!state.dayManual || !state.dayId || !U.days.some(d => d.id === state.dayId)) state.dayId = autoPick.id;
       const day = U.days.find(d => d.id === state.dayId);
       const sbd = U.profile.isPowerlifter ? (day?.sbdSlots || []) : [];
       const must = sbd.length > 0, show = must || state.optCI, ready = evalReadiness();
       const totalLogged = (U.history || []).reduce((a, s) => a + (Number(s.totalSets) || 0), 0);
+      const wkDone = weekSessionsCount(), wkGoal = Math.max(1, Number(U.profile.weeklyDays) || 3);
       const rCol = ready.status === 'green' ? 'c-mint' : ready.status === 'amber' ? 'c-amb' : 'c-red';
       const rLabel = ready.status === 'green' ? 'Good' : ready.status === 'amber' ? 'Fair' : 'Low';
       const rFill = ready.status === 'green' ? '#15803D' : ready.status === 'amber' ? '#B45309' : '#DC2626';
       const readyDots = Math.max(1, Math.min(5, Math.round(ready.score / 20)));
+      const blkTag = currentBlockTag(), autoBlk = isAutoBlock(), bs = U.blockState || defBlockState(U.sbdBaselines);
 
       return `
         <!-- Credit Factors Inspired Warm-Teal to Golden-Amber Mesh Hero Card -->
@@ -1530,7 +1811,7 @@
             <button class="hero-act" onclick="goTab('program')" title="Edit Program">↗</button>
           </div>
           <div>
-            <div style="font-size:12px;font-weight:700;opacity:0.9">Today's Focus · ${esc(state.block)}</div>
+            <div style="font-size:12px;font-weight:700;opacity:0.9">Today's Focus · ${esc(blkTag)}${autoPick.id === state.dayId && autoPick.reason ? ` · ${autoPick.reason}` : ''}</div>
             <div class="rb" style="align-items:flex-end;margin-top:4px;gap:10px">
               <div style="font-size:24px;font-weight:900;line-height:1.1;letter-spacing:-0.01em">${esc(day ? day.name : 'No Day')}</div>
               <div class="row s0" style="gap:5px;padding-bottom:3px">
@@ -1543,21 +1824,21 @@
 
         <!-- 2x2 Bento Metric Grid (Credit Factors Layout + Neo-Brutalist Pastel) -->
         <section class="bento-grid">
-          <div class="bento bento-click" onclick="showLoadInfo()">
+          <div class="bento bento-click" onclick="openCalendarM()">
             <div class="rb">
               <div class="row mw0" style="gap:7px">
-                <div class="bento-ico" style="background:var(--blue-bg)"><svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#1D4ED8" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h2l2-5 4 10 3-7 2 2h5"/></svg></div>
-                <div class="bento-title">7D Central<br/>Load</div>
+                <div class="bento-ico" style="background:var(--blue-bg)"><svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#1D4ED8" stroke-width="2.4"><rect x="3" y="5" width="18" height="16" rx="3"/><path stroke-linecap="round" d="M8 3v4M16 3v4M3 10h18"/></svg></div>
+                <div class="bento-title">Weekly<br/>Sessions</div>
               </div>
               <span class="dm" style="font-weight:900">›</span>
             </div>
             <div class="rb" style="align-items:flex-end">
-              <div><span class="bento-val c-blue mono">${ready.t7}</span><span class="bento-unit">pts</span></div>
-              <svg width="46" height="18" viewBox="0 0 46 18"><polyline points="2,14 11,11 20,13 29,7 38,9 44,4" fill="none" stroke="#2563EB" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <div><span class="bento-val c-blue mono">${wkDone}/${wkGoal}</span><span class="bento-unit">this wk</span></div>
+              <div class="row" style="gap:3px;padding-bottom:3px">${Array.from({ length: Math.min(6, wkGoal) }, (_, i) => `<span style="width:6px;height:6px;border-radius:50%;background:${i < wkDone ? '#2563EB' : '#CBD5E1'}"></span>`).join('')}</div>
             </div>
           </div>
 
-          <div class="bento">
+          <div class="bento bento-click" onclick="goToCheckIn()">
             <div class="rb">
               <div class="row mw0" style="gap:7px">
                 <div class="bento-ico" style="background:${ready.status === 'green' ? 'var(--mint-bg)' : ready.status === 'amber' ? 'var(--amb-bg)' : 'var(--red-bg)'}"><svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="${rFill}" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-7-4.35-9-9.5A5.4 5.4 0 0 1 12 6a5.4 5.4 0 0 1 9 5.5C19 16.65 12 21 12 21z"/></svg></div>
@@ -1601,20 +1882,39 @@
         </section>
 
         <section class="card col">
-          <div class="rb"><div><h2 class="h2">Today's Session</h2><div class="dm">Pick your scheduled day &amp; block tag.</div></div><button class="bxs b-blue-p" onclick="goTab('program')">Edit Plan →</button></div>
-          <div class="pills nosb">${U.days.map(d => `
-            <button class="pill ${d.id === state.dayId ? 'on' : ''}" style="min-height:46px;padding:6px 13px;text-align:left" onclick="state.dayId='${d.id}';render()">
-              <div style="font-weight:900;font-size:12.5px">${esc(d.name)}</div>
+          <div class="rb">
+            <div><h2 class="h2">Today's Session</h2><div class="dm">Pick any day or schedule ahead on Calendar.</div></div>
+            <div class="row s0" style="gap:5px">
+              <button class="bxs b-white" onclick="openCalendarM()">📅 Calendar</button>
+              <button class="bxs b-blue-p" onclick="goTab('program')">Plan →</button>
+            </div>
+          </div>
+          <div class="pills nosb">${U.days.map(d => {
+            const isAuto = d.id === autoPick.id && autoPick.reason;
+            return `<button class="pill ${d.id === state.dayId ? 'on' : ''}" style="min-height:46px;padding:6px 13px;text-align:left" onclick="state.dayId='${d.id}';state.dayManual=true;render()">
+              <div class="row" style="gap:5px"><span style="font-weight:900;font-size:12.5px">${esc(d.name)}</span>${isAuto ? `<span style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:99px;background:${d.id === state.dayId ? 'rgba(255,255,255,0.22)' : 'var(--blue-bg)'};color:${d.id === state.dayId ? '#FFFFFF' : 'var(--blue-d)'}">${autoPick.reason}</span>` : ''}</div>
               <div class="mono" style="font-size:10px;opacity:.9">${esc(formatDaySummary(d, 'lift'))}</div>
-            </button>`).join('')}
+            </button>`;
+          }).join('')}
           </div>
-          <div class="row">
-            <div class="f1"><label class="lbl">Block Tag</label><input class="inp ism" value="${esc(state.block)}" oninput="state.block=this.value" /></div>
-            ${!must ? `<button class="btn bsm b-white s0" style="align-self:flex-end" onclick="state.optCI=!state.optCI;render()">${state.optCI ? 'Hide Check-In' : '+ Check-In'}</button>` : ''}
-          </div>
+          ${autoBlk ? `
+            <div class="sub-blue rb" style="padding:9px 11px">
+              <div class="mw0">
+                <div class="dm" style="font-size:9.5px;font-weight:800;text-transform:uppercase">Auto Block &amp; Week</div>
+                <div class="mono h3 c-blue" style="margin-top:2px">${esc(blkTag)} <span class="dm">(${bs.weekSessionsDone || 0}/${wkGoal} this wk · ${bs.blockWeeks || 4}w block)</span></div>
+              </div>
+              <button class="bxs b-white c-blue s0" onclick="openBlockSummaryM(${bs.blockNum || 1},true)">Start New Block</button>
+            </div>
+            ${!must ? `<button class="btn bsm b-white bf" onclick="state.optCI=!state.optCI;render()">${state.optCI ? 'Hide Pre-Session Check-In' : '+ Optional Pre-Session Check-In'}</button>` : ''}
+          ` : `
+            <div class="row">
+              <div class="f1"><label class="lbl">Block Tag</label><input class="inp ism" value="${esc(state.block)}" oninput="state.block=this.value" /></div>
+              ${!must ? `<button class="btn bsm b-white s0" style="align-self:flex-end" onclick="state.optCI=!state.optCI;render()">${state.optCI ? 'Hide Check-In' : '+ Check-In'}</button>` : ''}
+            </div>
+          `}
         </section>
 
-        ${show ? `<section class="card col">
+        ${show ? `<section id="checkin-card" class="card col">
           <div class="rb"><div><h2 class="h2">Pre-Session Check-In</h2><div class="dm">${must ? 'Required on SBD days · auto-adjusts loads' : 'Optional readiness check-in'}</div></div><span id="readyScore" class="tag t-blue mono">Score ${ready.score}</span></div>
           <div class="g2">
             <div class="sub"><div class="lbl">Sleep Hours</div><div class="rb"><button class="stpb" onclick="stepCI('sleep',-.5,4,10)">-</button><span class="mono" style="font-weight:900">${state.ci.sleep <= 4.5 ? '<5h' : state.ci.sleep >= 9 ? '9+h' : state.ci.sleep.toFixed(1) + 'h'}</span><button class="stpb" onclick="stepCI('sleep',.5,4,10)">+</button></div></div>
@@ -1663,11 +1963,15 @@
         const sets = Array.from({ length: Math.max(1, Number(it.sets) || 1) }, () => ({ w: sw, r: rn, e: Number(it.effort ?? 1), dn: false, top: false }));
         exs.push({ liftId: ex.id, name: ex.name, isSbd: false, muscle: ex.muscle, secMuscle: ex.secMuscle, region: ex.region, equip: ex.equip, cenMult: ex.cenMult || 0.75, eimdTier: ex.eimdTier || 'Mod', ss: it.superset || null, etype: it.effortType || 'RIR', spec: `${sets.length}×${it.repRange} @ ${it.effort} ${it.effortType || 'RIR'}`, sets });
       });
+      if (isAutoBlock()) seedBlockBaselines();
       U.activeSession = {
-        id: uid('s'), dayId: day.id, dayName: day.name, block: (state.block || '').trim() || 'Block 1', started: new Date().toISOString(),
-        readiness: (sbd.length || state.optCI) ? { status: ready.status, score: ready.score, ovr: state.ovr, t7: ready.t7, ci: JSON.parse(JSON.stringify(state.ci)) } : null,
+        id: uid('s'), dayId: day.id, dayName: day.name, block: currentBlockTag(),
+        blockNum: isAutoBlock() ? (U.blockState?.blockNum || 1) : null,
+        started: new Date().toISOString(),
+        readiness: (sbd.length || state.optCI) ? { status: ready.status, score: ready.score, ovr: state.ovr, ci: JSON.parse(JSON.stringify(state.ci)) } : null,
         exercises: exs
       };
+      ensureLiveClock();
       save(); render(); toast(`${day.name} started`, 'mint');
     }
 
@@ -1683,12 +1987,13 @@
 
     function renderLive() {
       const s = U.activeSession, u = U.profile.unit, ws = stepW(u), tot = liveTotals();
+      const cap = Number(U.profile.timeCap) || 60, elap = elapsedMins();
       const rc = !s.readiness ? '' : s.readiness.status === 'green' ? 't-mint' : s.readiness.status === 'amber' ? 't-amb' : 't-red';
       return `
         <section class="kpi-grid">
           <div class="kpi kpi-blue"><div class="kpi-num c-blue mono">${tot.dn}/${tot.tot}</div><div class="kpi-lbl">Sets Done</div></div>
-          <div class="kpi kpi-amb"><div class="kpi-num c-amb mono">${tot.cen.toFixed(1)}</div><div class="kpi-lbl">Central Load</div></div>
           <div class="kpi kpi-mint"><div class="kpi-num c-mint mono">${tot.loc.toFixed(1)}</div><div class="kpi-lbl">Local Load</div></div>
+          <div class="kpi ${elap > cap ? 'kpi-red' : 'kpi-amb'}"><div id="live-elapsed-val" class="kpi-num ${elap > cap ? 'c-red' : 'c-amb'} mono" style="font-size:17px">${elap}m/${cap}m</div><div class="kpi-lbl">Elapsed Time</div></div>
         </section>
 
         <section class="card rb" style="padding:11px 14px">
@@ -1698,18 +2003,26 @@
 
         ${s.exercises.map((ex, ei) => {
           const last = lastLog(ex.liftId), ramp = ex.isSbd && ex.warmOpen ? warmupRamp(ex.warmW, u) : [];
+          const noteTxt = (U.exNotes?.[ex.liftId] || '').trim();
           return `<section class="card ${ex.ss ? 'ss-bar' : ''} col" style="gap:9px">
-            <div class="rb">
+            <div class="rb" style="align-items:flex-start">
               <div class="mw0">
-                <div class="row" style="gap:6px">
+                <div class="row" style="gap:5px;flex-wrap:wrap">
                   ${ex.isSbd ? '<span class="tag t-blue">SBD</span>' : ''}
                   ${ex.ss ? `<span class="tag t-amb">SS-${esc(ex.ss)}</span>` : ''}
+                  ${ex.swapped ? '<span class="tag t-mint">Swapped</span>' : ''}
                   <h3 class="h2 tr">${esc(ex.name)}</h3>
                 </div>
                 <div class="dm" style="margin-top:2px">${esc(ex.region || ex.muscle)}</div>
+                <div class="mono dm" style="font-size:10.5px;color:var(--blue-d);font-weight:800;margin-top:2px">${esc(ex.spec.split('(')[0].trim())}</div>
               </div>
-              <span class="mono dm s0" style="font-size:10.5px;color:var(--blue-d);font-weight:800">${esc(ex.spec.split('(')[0].trim())}</span>
+              <button class="bxs b-white s0" onclick="openSwapM(${ei})" title="Swap exercise for today only">⇄ Swap</button>
             </div>
+
+            <button class="ex-note-btn ${noteTxt ? '' : 'empty-n'}" onclick="openExNoteM('${escJs(ex.liftId)}','${escJs(ex.name)}')">
+              <span class="tr">${noteTxt ? `📝 ${esc(noteTxt)}` : '+ Setup note (seat, pin, cue...)'}</span>
+              <span class="dm s0" style="font-size:10px">${noteTxt ? 'Edit' : '+'}</span>
+            </button>
 
             <div class="sub-flat rb" style="padding:6px 10px;font-size:11.5px">
               <span class="dm">Last Time:</span>
@@ -1719,18 +2032,22 @@
             ${ex.isSbd ? `<div class="sub-blue col" style="gap:7px;padding:9px 11px">
               <div class="rb">
                 <button class="c-blue" style="font-size:11.5px;font-weight:800" onclick="togWarm(${ei})">${ex.warmOpen ? '▾ Hide Warm-Up Ramp' : '▸ Auto Warm-Up Ramp'}</button>
-                <div class="row" style="gap:5px"><span class="dm">Target (${u}):</span><input type="number" step="${ws}" value="${ex.warmW}" onchange="setWarm(${ei},this.value)" style="width:60px;height:26px;background:var(--white);border:var(--bdr);border-radius:7px;text-align:center;font-family:var(--mono);font-size:11.5px;font-weight:900" /></div>
+                <div class="row" style="gap:5px"><span class="dm">Target (${u}):</span><input type="number" step="${ws}" value="${ex.warmW}" onchange="setWarm(${ei},this.value)" style="width:68px;height:30px;background:var(--white);border:var(--bdr);border-radius:7px;text-align:center;font-family:var(--mono);font-size:16px;font-weight:900" /></div>
               </div>
-              ${ex.warmOpen ? `<div class="rw">${ramp.map((st, i) => `<span class="tag t-blue mono" style="border:1.5px solid var(--ink)">${st.l}: ${st.w}${u}×${st.r}</span>${i < ramp.length - 1 ? '<span class="dm" style="align-self:center">→</span>' : ''}`).join('')}</div>` : ''}
+              ${ex.warmOpen ? `<div class="col" style="gap:5px">${ramp.map(st => `<div class="warm-row mono">
+                <div><strong class="c-blue">${st.l}</strong> · <strong>${st.w}${u}×${st.r}</strong></div>
+                <div class="dm" style="font-size:10px;font-weight:800">${esc(plateBreakdown(st.w, u))}</div>
+              </div>`).join('')}</div>` : ''}
             </div>` : ''}
 
             <div class="col" style="gap:7px">${ex.sets.map((st, si) => {
               const e1 = calcE1RM(st.w, st.r, st.e, ex.etype, ex.isSbd);
               return `<div class="setrow ${st.dn ? 'dn' : ''}">
                 <div class="rb">
-                  <div class="row" style="gap:6px">
+                  <div class="row mw0" style="gap:5px;flex-wrap:wrap">
                     <span class="tag ${st.top ? 't-blue' : ''}" style="border:1.5px solid var(--ink)">${st.top ? 'TOP 1×1' : `SET ${si + 1}`}</span>
                     <span class="mono dm">e1RM <strong style="color:var(--ink)">${e1 || '—'}</strong>${e1 ? u : ''}</span>
+                    ${st.dn && st.pr ? '<span class="pr-tag">🏆 NEW PR</span>' : ''}
                   </div>
                   <button class="lbtn ${st.dn ? 'dn' : ''}" onclick="togSet(${ei},${si})">${st.dn ? '✓ Logged' : 'Log Set'}</button>
                 </div>
@@ -1760,7 +2077,9 @@
       if (f === 'w') v = e.isSbd ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, v);
       if (f === 'r') v = Math.max(1, Math.round(v));
       if (f === 'e') v = e.etype === 'RIR' ? snapHalf(v, 0, 6) : snapHalf(v, 5, 10);
-      s[f] = v; save(); renderKeepScroll(null);
+      s[f] = v;
+      if (s.dn) { const pb = histBestE1RM(e.liftId); s.pr = pb > 0 && calcE1RM(s.w, s.r, s.e, e.etype, e.isSbd) > pb; }
+      save(); renderKeepScroll(null);
     }
     function edS(ei, si, f, raw) {
       const e = U.activeSession?.exercises?.[ei], s = e?.sets?.[si]; let v = Number(raw);
@@ -1768,13 +2087,101 @@
       if (f === 'w') v = e.isSbd ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, v);
       if (f === 'r') v = Math.max(1, Math.round(v));
       if (f === 'e') v = e.etype === 'RIR' ? snapHalf(v, 0, 6) : snapHalf(v, 5, 10);
-      s[f] = v; save(); renderKeepScroll(null);
+      s[f] = v;
+      if (s.dn) { const pb = histBestE1RM(e.liftId); s.pr = pb > 0 && calcE1RM(s.w, s.r, s.e, e.etype, e.isSbd) > pb; }
+      save(); renderKeepScroll(null);
     }
+    function openExNoteM(liftId, exName) {
+      const cur = U.exNotes?.[liftId] || '';
+      openM(`<div class="mhead"><div class="mw0"><h3 class="h2 tr">Setup Note</h3><div class="dm tr">${esc(exName)}</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <form onsubmit="saveExNote(event,'${escJs(liftId)}')"><div class="mbody">
+          <label class="lbl">1-Line Machine / Setup Note</label>
+          <input id="exNoteIn" class="inp" name="n" maxlength="90" placeholder="e.g. Seat 3 · Pin 5 · Neutral grip" value="${esc(cur)}" />
+          <div class="dm">Saved automatically for every future session on this lift.</div>
+        </div><div class="mfoot">${cur ? `<button type="button" class="btn bsm b-red-p" onclick="clearExNote('${escJs(liftId)}')">Clear</button>` : ''}<button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Save Note</button></div></form>`);
+      setTimeout(() => document.getElementById('exNoteIn')?.focus(), 40);
+    }
+    function saveExNote(ev, liftId) {
+      ev.preventDefault();
+      const v = String(new FormData(ev.target).get('n') || '').trim();
+      if (!U.exNotes) U.exNotes = {};
+      if (v) U.exNotes[liftId] = v; else delete U.exNotes[liftId];
+      save(); closeM(); renderKeepScroll(null); toast(v ? 'Setup note saved' : 'Note cleared', 'mint');
+    }
+    function clearExNote(liftId) {
+      if (U.exNotes) delete U.exNotes[liftId];
+      save(); closeM(); renderKeepScroll(null); toast('Note cleared', 'blue');
+    }
+
+    function swapCandidates(ex, q = '') {
+      const ql = q.trim().toLowerCase(), curMeta = findEx(ex.liftId);
+      const list = allEx().filter(e => e.id !== ex.liftId);
+      const filtered = list.filter(e => {
+        if (ql) return e.name.toLowerCase().includes(ql) || e.muscle.toLowerCase().includes(ql) || (e.region || '').toLowerCase().includes(ql);
+        if (curMeta?.sbdKey && e.sbdKey === curMeta.sbdKey) return true;
+        return e.muscle === ex.muscle || e.secMuscle === ex.muscle;
+      });
+      return filtered.sort((a, b) => {
+        const aSbd = (curMeta?.sbdKey && a.sbdKey === curMeta.sbdKey) ? 0 : 1;
+        const bSbd = (curMeta?.sbdKey && b.sbdKey === curMeta.sbdKey) ? 0 : 1;
+        if (aSbd !== bSbd) return aSbd - bSbd;
+        const aPri = a.muscle === ex.muscle ? 0 : 1, bPri = b.muscle === ex.muscle ? 0 : 1;
+        return aPri - bPri || a.name.localeCompare(b.name);
+      });
+    }
+    function renderSwapList(ei) {
+      const ex = U.activeSession?.exercises?.[ei]; if (!ex) return '';
+      const cands = swapCandidates(ex, state.swapQ);
+      if (!cands.length) return '<div class="empty">No matching exercises found.</div>';
+      return cands.map(c => `<button type="button" class="sub-white rb bf" style="padding:9px 11px;text-align:left" onclick="doSwapEx(${ei},'${escJs(c.id)}')">
+        <div class="mw0"><div class="h3 tr">${esc(c.name)}</div><div class="dm">${esc(c.region || c.muscle)} · ${esc(c.equip)}</div></div>
+        <span class="bxs b-blue-p s0">Use Today</span>
+      </button>`).join('');
+    }
+    function handleSwapSearch(ei, val) {
+      state.swapQ = val;
+      const box = document.getElementById('swap-list');
+      if (box) box.innerHTML = renderSwapList(ei);
+    }
+    function openSwapM(ei) {
+      const ex = U.activeSession?.exercises?.[ei]; if (!ex) return;
+      state.swapQ = '';
+      openM(`<div class="mhead"><div class="mw0"><h3 class="h2 tr">Swap "${esc(ex.name)}"</h3><div class="dm">Today only · keeps your saved Program untouched</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <div class="mbody">
+          <input class="inp ism" type="search" autocomplete="off" placeholder="Filter ${esc(ex.muscle)} or search any lift..." oninput="handleSwapSearch(${ei},this.value)" />
+          <div id="swap-list" class="col" style="gap:7px;max-height:360px;overflow-y:auto">${renderSwapList(ei)}</div>
+        </div>
+        <div class="mfoot"><button class="btn bsm b-white" onclick="closeM()">Cancel</button></div>`);
+    }
+    function doSwapEx(ei, newId) {
+      const ex = U.activeSession?.exercises?.[ei], nx = findEx(newId); if (!ex || !nx) return;
+      const last = lastLog(nx.id);
+      ex.liftId = nx.id; ex.name = nx.name; ex.muscle = nx.muscle; ex.secMuscle = nx.secMuscle || null;
+      ex.region = nx.region; ex.equip = nx.equip; ex.cenMult = nx.cenMult || 0.75; ex.eimdTier = nx.eimdTier || 'Mod';
+      ex.isSbd = !!(ex.isSbd && nx.sbdKey);
+      ex.swapped = true;
+      if (last?.best?.weight) {
+        ex.sets.forEach(st => { if (!st.dn) st.w = last.best.weight; });
+        if (ex.isSbd) ex.warmW = roundLoad(last.best.weight, U.profile.unit);
+      }
+      save(); closeM(); renderKeepScroll(null); toast(`Swapped to ${nx.name} for today`, 'mint');
+    }
+
     function togSet(ei, si) {
+      unlockAudio();
       const e = U.activeSession?.exercises?.[ei], s = e?.sets?.[si]; if (!s) return;
       s.dn = !s.dn;
+      const u = U.profile.unit;
+      if (s.dn) {
+        const curE1 = calcE1RM(s.w, s.r, s.e, e.etype, e.isSbd);
+        const prevBest = histBestE1RM(e.liftId);
+        s.pr = prevBest > 0 && curE1 > prevBest;
+        if (s.pr) toast(`🏆 NEW PR on ${e.name}! e1RM ${curE1}${u}`, 'amb');
+      } else {
+        s.pr = false;
+      }
       if (s.dn && e.isSbd && s.top && s.w > 0) {
-        const u = U.profile.unit, l1 = calcE1RM(s.w, s.r, s.e, 'RPE', true), sl = e.slot || {};
+        const l1 = calcE1RM(s.w, s.r, s.e, 'RPE', true), sl = e.slot || {};
         let bw = 0;
         if (sl.mode === '%Single') bw = roundLoad(s.w * ((Number(sl.val) || 80) / 100), u);
         else if (sl.mode === '%1RM') bw = roundLoad(l1 * ((Number(sl.val) || 75) / 100), u);
@@ -1785,24 +2192,243 @@
       if (s.dn) { const sr = smartRestForSet(e, s); startTm(sr.sec, sr.why); }
       save(); renderKeepScroll(null);
     }
-    const addLS = ei => { const e = U.activeSession?.exercises?.[ei]; if (!e) return; const p = e.sets[e.sets.length - 1] || { w: 0, r: 6, e: 1 }; e.sets.push({ w: p.w, r: p.r, e: p.e, dn: false, top: false }); save(); renderKeepScroll(null); };
+    const addLS = ei => { const e = U.activeSession?.exercises?.[ei]; if (!e) return; const p = e.sets[e.sets.length - 1] || { w: 0, r: 6, e: 1 }; e.sets.push({ w: p.w, r: p.r, e: p.e, dn: false, top: false, pr: false }); save(); renderKeepScroll(null); };
     const delLS = ei => { const e = U.activeSession?.exercises?.[ei]; if (e && e.sets.length > 1) { e.sets.pop(); save(); renderKeepScroll(null); } };
     function finSes() {
       const s = U.activeSession, tot = liveTotals(); if (!s) return;
       if (!tot.dn) return toast('Log at least 1 set first', 'amb');
+      const unlogged = tot.tot - tot.dn;
+      if (unlogged >= 2) {
+        return ask({
+          title: 'Unlogged Sets Remaining',
+          body: `${unlogged} planned sets are still unchecked (${tot.dn}/${tot.tot} logged). Finish and save session anyway?`,
+          ok: 'Finish & Save',
+          onOk: commitFinSes
+        });
+      }
+      commitFinSes();
+    }
+    function commitFinSes() {
+      const s = U.activeSession, tot = liveTotals(); if (!s) return;
       const logged = [];
       s.exercises.forEach(ex => {
         const sets = ex.sets.filter(x => x.dn).map(x => {
           const ld = calcSetLoad(x.r, x.e, ex.etype, ex.cenMult);
-          return { weight: Number(x.w) || 0, reps: Number(x.r) || 1, effort: Number(x.e), top: !!x.top, e1rm: calcE1RM(x.w, x.r, x.e, ex.etype, ex.isSbd), localLoad: ld.local, centralLoad: ld.central };
+          return { weight: Number(x.w) || 0, reps: Number(x.r) || 1, effort: Number(x.e), top: !!x.top, pr: !!x.pr, e1rm: calcE1RM(x.w, x.r, x.e, ex.etype, ex.isSbd), localLoad: ld.local, centralLoad: ld.central };
         });
         if (sets.length) logged.push({ liftId: ex.liftId, name: ex.name, isSbd: !!ex.isSbd, muscle: ex.muscle, secMuscle: ex.secMuscle || null, equip: ex.equip, cenMult: ex.cenMult, eimdTier: ex.eimdTier || 'Mod', effortType: ex.etype, sets });
       });
-      const rec = { id: s.id, date: new Date().toISOString(), dayId: s.dayId, dayName: s.dayName, blockTag: s.block, unit: U.profile.unit, readiness: s.readiness, totalSets: tot.dn, totalLocal: tot.loc, totalCentral: tot.cen, exercises: logged };
-      U.history.unshift(rec); U.activeSession = null; clrTm(); tm.run = false; tm.open = false; state.ovr = false;
+      const rec = { id: s.id, date: new Date().toISOString(), dayId: s.dayId, dayName: s.dayName, blockTag: s.block, blockNum: s.blockNum || null, unit: U.profile.unit, readiness: s.readiness, totalSets: tot.dn, totalLocal: tot.loc, totalCentral: tot.cen, exercises: logged };
+      U.history.unshift(rec); U.activeSession = null; clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; tm.open = false; state.ovr = false;
+      state.dayManual = false; state.dayId = pickAutoDay().id;
+
+      let rolledBlockNum = null;
+      if (isAutoBlock()) {
+        if (!U.blockState) U.blockState = defBlockState(U.sbdBaselines);
+        const bs = U.blockState, target = Math.max(1, Number(U.profile.weeklyDays) || 3), bWks = Math.max(1, Number(bs.blockWeeks) || 4);
+        bs.weekSessionsDone = (Number(bs.weekSessionsDone) || 0) + 1;
+        if (bs.weekSessionsDone >= target) {
+          bs.weekSessionsDone = 0;
+          if ((bs.weekNum || 1) < bWks) {
+            bs.weekNum = (bs.weekNum || 1) + 1;
+            toast(`Advanced to Block ${bs.blockNum} · Wk ${bs.weekNum}`, 'blue');
+          } else {
+            rolledBlockNum = bs.blockNum || 1;
+            const prevStarts = { ...(bs.startBaselines || {}) };
+            U.blockState = {
+              blockNum: rolledBlockNum + 1, weekNum: 1, blockWeeks: bWks, weekSessionsDone: 0,
+              startBaselines: { squat: anchor1RM('squat'), bench: anchor1RM('bench'), deadlift: anchor1RM('deadlift') },
+              lastCompletedStarts: prevStarts
+            };
+          }
+        }
+      }
       save(); state.tab = 'progress'; render(); window.scrollTo({ top: 0, behavior: 'instant' }); toast(`Saved ${rec.dayName}`, 'mint');
+      if (rolledBlockNum != null) setTimeout(() => openBlockSummaryM(rolledBlockNum, false), 220);
     }
-    const discSes = () => ask({ title: 'Discard Session?', body: 'Unsaved sets will be lost.', ok: 'Discard', danger: true, onOk: () => { U.activeSession = null; clrTm(); tm.run = false; tm.open = false; save(); render(); } });
+    const discSes = () => ask({ title: 'Discard Session?', body: 'Unsaved sets will be lost.', ok: 'Discard', danger: true, onOk: () => { U.activeSession = null; clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; tm.open = false; save(); render(); } });
+
+    /* =====================================================================
+       7B. END-OF-BLOCK SUMMARY MODAL & FLEXIBLE TRAINING CALENDAR MODAL
+       ===================================================================== */
+    function computeBlockBestSbd(blockNum) {
+      const best = { squat: 0, bench: 0, deadlift: 0 };
+      let sesCount = 0;
+      const prefix = `Block ${blockNum}`;
+      (U?.history || []).forEach(s => {
+        if (s.isSample) return;
+        const match = s.blockNum === blockNum || (s.blockTag && (s.blockTag === prefix || s.blockTag.startsWith(prefix + ' ')));
+        if (!match) return;
+        sesCount++;
+        (s.exercises || []).forEach(ex => {
+          const k = findEx(ex.liftId)?.sbdKey;
+          if (!k) return;
+          (ex.sets || []).forEach(st => {
+            const v = roundLoad(st.e1rm || 0, U.profile.unit);
+            if (v > best[k]) best[k] = v;
+          });
+        });
+      });
+      return { best, sesCount };
+    }
+    function openBlockSummaryM(completedNum, isManual = false) {
+      const u = U.profile.unit, bs = U.blockState || defBlockState(U.sbdBaselines);
+      const srcStarts = (!isManual && bs.lastCompletedStarts) ? bs.lastCompletedStarts : bs.startBaselines;
+      const startB = {
+        squat: Number(srcStarts?.squat) || anchor1RM('squat'),
+        bench: Number(srcStarts?.bench) || anchor1RM('bench'),
+        deadlift: Number(srcStarts?.deadlift) || anchor1RM('deadlift')
+      };
+      const { best, sesCount } = computeBlockBestSbd(completedNum);
+      const nextNum = completedNum + 1;
+      const rows = [['squat', 'Comp Squat'], ['bench', 'Comp Bench'], ['deadlift', 'Comp Deadlift']].map(([k, lbl]) => {
+        const st = startB[k] || 0, hi = best[k] || 0, diff = (hi > 0 && st > 0) ? +(hi - st).toFixed(1) : null;
+        const dCls = diff == null ? 'dm' : diff > 0 ? 'c-mint' : diff < 0 ? 'c-red' : 'dm';
+        return `<div class="sub-white rb" style="padding:9px 11px">
+          <div><div class="h3">${lbl}</div><div class="dm mono">Start: ${st ? st + u : '—'}</div></div>
+          <div style="text-align:right" class="mono">
+            <div class="h3 c-blue">Best: ${hi ? hi + u : 'No logs'}</div>
+            ${diff != null ? `<div class="${dCls}" style="font-size:10.5px;font-weight:900">${diff > 0 ? '+' : ''}${diff}${u}</div>` : '<div class="dm" style="font-size:10px">—</div>'}
+          </div>
+        </div>`;
+      }).join('');
+      const hasBest = best.squat > 0 || best.bench > 0 || best.deadlift > 0;
+      openM(`<div class="mhead"><div><h3 class="h2">Block ${completedNum} Summary</h3><div class="dm">${sesCount} session${sesCount === 1 ? '' : 's'} logged · Ready for Block ${nextNum}</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <div class="mbody">
+          <div class="sub-blue dm" style="color:var(--ink)">Starting 1RMs vs. best e1RMs hit during Block ${completedNum}.</div>
+          <div class="col" style="gap:7px">${rows}</div>
+        </div>
+        <div class="mfoot" style="flex-wrap:wrap">
+          ${isManual ? '<button class="btn bsm b-white" onclick="closeM()">Cancel</button>' : ''}
+          <button class="btn bsm b-white" onclick="rollToBlock(${nextNum},false)">Keep 1RMs → Block ${nextNum}</button>
+          <button class="btn bsm b-blue" ${!hasBest ? 'disabled' : ''} onclick="rollToBlock(${nextNum},true)">Update 1RMs for Block ${nextNum}</button>
+        </div>`);
+    }
+    function rollToBlock(nextNum, updateRms) {
+      const completedNum = Math.max(1, nextNum - 1), u = U.profile.unit;
+      const { best } = computeBlockBestSbd(completedNum);
+      if (updateRms) {
+        ['squat', 'bench', 'deadlift'].forEach(k => {
+          if (best[k] > 0) U.sbdBaselines[k] = roundLoad(best[k], u);
+        });
+      }
+      U.blockState = {
+        blockNum: nextNum, weekNum: 1, blockWeeks: U.blockState?.blockWeeks || 4, weekSessionsDone: 0,
+        startBaselines: { squat: anchor1RM('squat'), bench: anchor1RM('bench'), deadlift: anchor1RM('deadlift') }
+      };
+      save(); closeM(); render();
+      toast(updateRms ? `Updated 1RMs & started Block ${nextNum} · Wk 1` : `Started Block ${nextNum} · Wk 1`, 'mint');
+    }
+
+    function openCalendarM(year, month) {
+      const now = new Date();
+      state.calYear = year != null ? year : now.getFullYear();
+      state.calMonth = month != null ? month : now.getMonth();
+      if (!state.calSel) state.calSel = dateKey(now);
+      renCalendarM();
+    }
+    function navCal(delta) {
+      let y = state.calYear, m = state.calMonth + delta;
+      if (m < 0) { m = 11; y--; } else if (m > 11) { m = 0; y++; }
+      state.calYear = y; state.calMonth = m;
+      renCalendarM();
+    }
+    function jumpCalToday() {
+      const now = new Date();
+      state.calYear = now.getFullYear(); state.calMonth = now.getMonth(); state.calSel = dateKey(now);
+      renCalendarM();
+    }
+    function assignCalDay(dk, dayId) {
+      if (!U.schedule) U.schedule = {};
+      if (dayId) U.schedule[dk] = dayId; else delete U.schedule[dk];
+      if (dk === dateKey()) {
+        state.dayManual = false;
+        state.dayId = pickAutoDay().id;
+      }
+      save(); renCalendarM(); render();
+      const dn = U.days.find(d => d.id === dayId)?.name;
+      toast(dn ? `Scheduled ${dn} on ${dk}` : `Cleared ${dk}`, 'mint');
+    }
+    function shortDayTag(name) {
+      const m = String(name || '').match(/^Day\s+(\S+)/i);
+      if (m) return 'D' + m[1];
+      return String(name || '').slice(0, 4);
+    }
+    function renCalendarM() {
+      const y = state.calYear, m = state.calMonth, today = dateKey(), u = U.profile.unit;
+      const monthLabel = new Date(y, m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      const firstDow = (new Date(y, m, 1).getDay() + 6) % 7; // Mon=0..Sun=6
+      const daysInMonth = new Date(y, m + 1, 0).getDate();
+      const prevDays = new Date(y, m, 0).getDate();
+
+      const histByDate = {};
+      (U.history || []).forEach(s => {
+        const dk = dateKey(s.date);
+        if (!histByDate[dk]) histByDate[dk] = [];
+        histByDate[dk].push(s);
+      });
+
+      const cells = [];
+      for (let i = firstDow - 1; i >= 0; i--) cells.push({ dt: new Date(y, m - 1, prevDays - i), out: true });
+      for (let d = 1; d <= daysInMonth; d++) cells.push({ dt: new Date(y, m, d), out: false });
+      while (cells.length % 7 !== 0) {
+        const nextD = cells.length - (firstDow + daysInMonth) + 1;
+        cells.push({ dt: new Date(y, m + 1, nextD), out: true });
+      }
+
+      const sel = state.calSel || today;
+      const selLogs = histByDate[sel] || [];
+      const selSchedId = U.schedule?.[sel] || null;
+      const isPast = sel < today;
+      const selDateNice = new Date(sel + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      const rDotCol = s => !s.readiness ? 'var(--blue)' : s.readiness.status === 'green' ? 'var(--mint)' : s.readiness.status === 'amber' ? 'var(--amb)' : 'var(--red)';
+
+      openM(`<div class="mhead">
+          <div><h3 class="h2">Training Calendar</h3><div class="dm">Tap past dates for logs · upcoming dates to schedule</div></div>
+          <button class="bxs b-white" onclick="closeM()">✕</button>
+        </div>
+        <div class="mbody" style="gap:10px">
+          <div class="rb">
+            <button class="bxs b-white" onclick="navCal(-1)">‹ Prev</button>
+            <div class="row" style="gap:6px"><span class="h3">${esc(monthLabel)}</span><button class="bxs b-blue-p" onclick="jumpCalToday()">Today</button></div>
+            <button class="bxs b-white" onclick="navCal(1)">Next ›</button>
+          </div>
+          <div class="cal-wk"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+          <div class="cal-grid">${cells.map(c => {
+            const dk = dateKey(c.dt), logs = histByDate[dk] || [], scId = U.schedule?.[dk];
+            const scDay = scId ? U.days.find(d => d.id === scId) : null;
+            const cls = ['cal-cell', c.out ? 'out' : '', dk === today ? 'tod' : '', dk === sel ? 'sel' : ''].filter(Boolean).join(' ');
+            return `<button type="button" class="${cls}" onclick="state.calSel='${dk}';renCalendarM()">
+              <span>${c.dt.getDate()}</span>
+              ${logs.length ? `<div class="cal-dots">${logs.slice(0, 3).map(s => `<span class="cal-dot" style="background:${rDotCol(s)}"></span>`).join('')}</div>` : (scDay ? `<span class="cal-tag">${esc(shortDayTag(scDay.name))}</span>` : '')}
+            </button>`;
+          }).join('')}</div>
+
+          <div class="sub col" style="gap:8px">
+            <div class="rb"><span class="h3">${esc(selDateNice)}</span><span class="tag ${sel === today ? 't-blue' : ''}">${sel === today ? 'Today' : isPast ? 'Past' : 'Upcoming'}</span></div>
+            ${selLogs.length ? `<div class="col" style="gap:7px">${selLogs.map(s => {
+              const rc = !s.readiness ? 't-blue' : s.readiness.status === 'green' ? 't-mint' : s.readiness.status === 'amber' ? 't-amb' : 't-red';
+              return `<div class="sub-white col" style="gap:5px;padding:9px 10px">
+                <div class="rb"><div class="row mw0" style="gap:5px"><span class="h3 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.blockTag || 'Block 1')}</span></div>${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()} ${s.readiness.score}</span>` : `<span class="tag t-blue mono">${s.totalSets} sets</span>`}</div>
+                ${(s.exercises || []).map(ex => `<div class="sub-flat" style="padding:5px 8px">
+                  <div style="font-size:11.5px;font-weight:800">${esc(ex.name)}</div>
+                  ${(ex.sets || []).map((st, si) => `<div class="rb mono" style="font-size:10.5px;padding-top:2px"><span>${st.top ? 'Top 1' : `Set ${si + 1}`}: <strong>${st.weight}${s.unit || u}×${st.reps}</strong> @ ${st.effort} ${ex.effortType || 'RIR'}</span><span class="c-blue">e1RM ${st.e1rm}</span></div>`).join('')}
+                </div>`).join('')}
+              </div>`;
+            }).join('')}</div>` : (isPast ? '<div class="dm">No workouts logged on this date.</div>' : '')}
+
+            ${!isPast ? `<div class="col" style="gap:6px">
+              <div class="dm" style="font-weight:700">${selSchedId ? `Scheduled: ${esc(U.days.find(d => d.id === selSchedId)?.name || '—')}` : 'Assign a training day (flexible):'}</div>
+              <div class="rw">
+                ${U.days.map(d => `<button type="button" class="bxs ${selSchedId === d.id ? 'b-blue' : 'b-white'}" onclick="assignCalDay('${sel}','${d.id}')">${esc(d.name)}</button>`).join('')}
+                ${selSchedId ? `<button type="button" class="bxs b-red-p" onclick="assignCalDay('${sel}',null)">Clear</button>` : ''}
+              </div>
+              <div class="dm" style="font-size:10.5px">Flexible schedule — you can still launch any day manually on Train.</div>
+            </div>` : ''}
+          </div>
+        </div>
+        <div class="mfoot"><button class="btn bsm b-blue" onclick="closeM()">Done</button></div>`);
+    }
 
     /* =====================================================================
        8. TAB 2: PROGRAM (FREQUENCY, DAY BUILDER, NON-RERENDERING SEARCH + SCROLL MEMORY)
@@ -1880,7 +2506,11 @@
             <div class="sub-blue rb">
               <div class="mw0">
                 <div class="dm" style="font-size:10px;text-transform:uppercase;font-weight:800">1RM Baselines (${stepW(u)}${u} steps)</div>
-                <div class="mono" style="font-size:12px;font-weight:800;margin-top:2px">SQ <span class="c-blue">${sq ? sq + u : '—'}</span> · BP <span class="c-blue">${bp ? bp + u : '—'}</span> · DL <span class="c-blue">${dl ? dl + u : '—'}</span></div>
+                <div class="mono rm-row" style="font-size:12px;font-weight:800">
+                  <span class="rm-pair">SQ <span class="c-blue">${sq ? sq + u : '—'}</span></span>
+                  <span class="rm-pair">BP <span class="c-blue">${bp ? bp + u : '—'}</span></span>
+                  <span class="rm-pair">DL <span class="c-blue">${dl ? dl + u : '—'}</span></span>
+                </div>
               </div>
               <button class="bxs b-white c-blue s0" onclick="openBaseM()">1RM / Estimate</button>
             </div>
@@ -1909,6 +2539,13 @@
             </div>
 
             ${p.sbdMode === 'auto' ? `
+              <div class="sub-white rb" style="padding:9px 11px">
+                <div class="mw0">
+                  <div class="dm" style="font-size:9.5px;font-weight:800;text-transform:uppercase">Active Block Cycle</div>
+                  <div class="mono h3 c-blue" style="margin-top:2px">${esc(currentBlockTag())} <span class="dm">(${U.blockState?.weekSessionsDone || 0}/${U.profile.weeklyDays} · ${U.blockState?.blockWeeks || 4}w)</span></div>
+                </div>
+                <button class="bxs b-blue-p s0" onclick="openBlockSummaryM(${U.blockState?.blockNum || 1},true)">Start New Block</button>
+              </div>
               <div class="sub-flat col" style="gap:8px">
                 <div class="rb"><span class="h3">Preferences</span><button class="bxs b-blue-p" onclick="applySbdMethod(recommendMethod())">Auto-Pick</button></div>
                 <div class="g2" style="gap:6px">
@@ -2005,7 +2642,7 @@
     }
     const delSbdSlot = (dId, si) => { const d = U.days.find(x => x.id === dId); if (d) { d.sbdSlots.splice(si, 1); syncFreqFromSlots(); save(); renderKeepScroll(); } };
 
-    function openAddDay() { openM(`<div class="mhead"><h3 class="h2">Add Training Day</h3><button class="bxs b-white" onclick="closeM()">✕</button></div><form onsubmit="addDay(event)"><div class="mbody"><input class="inp" name="n" required placeholder="e.g. Day D, Upper, Lower" /></div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Add Day</button></div></form>`); }
+    function openAddDay() { openM(`<div class="mhead"><h3 class="h2">Add Training Day</h3><button class="bxs b-white" onclick="closeM()">✕</button></div><form onsubmit="addDay(event)"><div class="mbody"><input class="inp" name="n" required placeholder="e.g. Day 4, Upper, Lower" /></div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Add Day</button></div></form>`); }
     function addDay(e) { e.preventDefault(); const n = String(new FormData(e.target).get('n') || '').trim(); if (!n) return; U.days.push({ id: uid('d'), name: n, sbdSlots: [], items: [] }); save(); closeM(); renderKeepScroll(); }
     function openRenDay(id) { const d = U.days.find(x => x.id === id); if (!d) return; openM(`<div class="mhead"><h3 class="h2">Rename Day</h3><button class="bxs b-white" onclick="closeM()">✕</button></div><form onsubmit="renDay(event,'${id}')"><div class="mbody"><input class="inp" name="n" required value="${esc(d.name)}" /></div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Save</button></div></form>`); }
     function renDay(e, id) { e.preventDefault(); const d = U.days.find(x => x.id === id), v = String(new FormData(e.target).get('n') || '').trim(); if (d && v) d.name = v; save(); closeM(); renderKeepScroll(); }
@@ -2227,7 +2864,7 @@
         </div>
       </div>`;
     }
-    const pickNd = i => { if (state.pNode !== i) { state.pNode = i; renderKeepScroll(null); } };
+    const pickNd = i => { if (state.pNode !== i) { state.pNode = i; refreshProgBody(); } };
 
     function svgLoadChart() {
       const mp = new Map();
@@ -2262,7 +2899,7 @@
       </div>`;
     }
 
-    function renderProgress() {
+    function renderProgressLiftBody() {
       const hist = U.history || [], u = U.profile.unit, allL = trackedLifts(), q = state.pSearch.trim().toLowerCase();
       const filt = allL.filter(l => {
         if (state.pMuscle === 'SBD' && !l.isSbd) return false;
@@ -2276,7 +2913,38 @@
         state.pLift = filt.find(l => logged.has(l.id))?.id || filt[0]?.id || null; state.pNode = null;
       }
       const act = filt.find(l => l.id === state.pLift) || null, ser = act ? liftSeries(act.id) : null;
+      const mTag = document.getElementById('prog-muscle-tag');
+      if (mTag) { mTag.textContent = act ? act.muscle : ''; mTag.style.display = act ? '' : 'none'; }
+      return `
+        ${filt.length ? `<select class="sel ism" style="font-weight:800" onchange="state.pLift=this.value;state.pNode=null;refreshProgBody()">${filt.map(l => `<option value="${l.id}" ${l.id === state.pLift ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>` : '<div class="empty">No matching lifts.</div>'}
+        ${act && ser ? `
+          <div class="seg seg3"><button class="sb ${state.pMetric === 'e1rm' ? 'on' : ''}" onclick="state.pMetric='e1rm';refreshProgBody()">e1RM</button><button class="sb ${state.pMetric === 'topWeight' ? 'on' : ''}" onclick="state.pMetric='topWeight';refreshProgBody()">Top Set</button><button class="sb ${state.pMetric === 'localLoad' ? 'on' : ''}" onclick="state.pMetric='localLoad';refreshProgBody()">Local Load</button></div>
+          <div class="g4">${[['4w','4W'],['12w','12W'],['block','Block'],['all','All']].map(([id, l]) => `<button class="bxs ${state.pWin === id ? 'b-blue' : 'b-white'}" onclick="state.pWin='${id}';state.pNode=null;refreshProgBody()">${l}</button>`).join('')}</div>
+          <div class="kpi-grid">
+            <div class="kpi kpi-blue" style="padding:9px 5px"><div class="mono c-blue" style="font-size:13px;font-weight:900">${ser.pr ? `${ser.pr.weight}${u}×${ser.pr.reps}` : '—'}</div><div class="kpi-lbl">PR</div></div>
+            <div class="kpi kpi-mint" style="padding:9px 5px"><div class="mono c-mint" style="font-size:13px;font-weight:900">${ser.b1 ? `${ser.b1}${u}` : '—'}</div><div class="kpi-lbl">Best e1RM</div></div>
+            <div class="kpi kpi-amb" style="padding:9px 5px"><div class="mono ${ser.dlt == null ? '' : ser.dlt >= 0 ? 'c-mint' : 'c-red'}" style="font-size:13px;font-weight:900">${ser.dlt == null ? '—' : `${ser.dlt >= 0 ? '+' : ''}${ser.dlt}%`}</div><div class="kpi-lbl">Trend</div></div>
+          </div>
+          ${svgLiftChart(ser.win, state.pMetric, u)}` : ''}`;
+    }
+    function refreshProgBody() {
+      const box = document.getElementById('prog-lift-body');
+      if (box) box.innerHTML = renderProgressLiftBody();
+    }
+    function handleProgSearch(val) { state.pSearch = val; refreshProgBody(); }
+    function setProgEquip(val) { state.pEquip = val; refreshProgBody(); }
+    function setProgMuscle(m) {
+      state.pMuscle = m;
+      document.querySelectorAll('#prog-ms-pills .pill').forEach(b => b.classList.toggle('hi', b.dataset.v === m));
+      refreshProgBody();
+    }
+
+    function renderProgress() {
+      const hist = U.history || [], u = U.profile.unit, wkSets = weekSetsCount();
+      const sbdTot = U.profile.isPowerlifter ? (anchor1RM('squat') + anchor1RM('bench') + anchor1RM('deadlift')) : 0;
       const recoveringCnt = Object.values(computeMuscleRecovery()).filter(m => m.status !== 'Ready').length;
+      const liftBody = renderProgressLiftBody();
+      const actLift = trackedLifts().find(l => l.id === state.pLift);
 
       return `
         <section class="hero-mesh">
@@ -2284,13 +2952,16 @@
             <div class="hero-ico">
               <svg width="17" height="17" fill="none" viewBox="0 0 24 24" stroke="#FFFFFF" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M5 19V11M12 19V6M19 19v-8"/></svg>
             </div>
-            <button class="hero-act" onclick="openRecoveryModal()" title="Muscle Recovery Status">↗</button>
+            <button class="hero-act" onclick="openCalendarM()" title="Training Calendar">📅</button>
           </div>
           <div>
-            <div style="font-size:12px;font-weight:700;opacity:0.9">Performance &amp; Load Index</div>
-            <div class="rb" style="align-items:flex-end;margin-top:4px">
-              <div><span class="mono" style="font-size:28px;font-weight:900;line-height:1">${t7Central(true)}</span><span style="font-size:12px;font-weight:700;opacity:0.88;margin-left:5px">7D Central</span></div>
-              <div class="mono" style="font-size:11.5px;font-weight:800;opacity:0.92">${hist.length} sessions · ${t7Sets()} 7D sets</div>
+            <div style="font-size:12px;font-weight:700;opacity:0.9">Performance Summary</div>
+            <div class="rb" style="align-items:flex-end;margin-top:4px;gap:8px;flex-wrap:wrap">
+              <div><span class="mono" style="font-size:28px;font-weight:900;line-height:1">${wkSets}</span><span style="font-size:12px;font-weight:700;opacity:0.9;margin-left:5px">Weekly Sets</span></div>
+              <div class="mono" style="font-size:11.5px;font-weight:800;opacity:0.95;text-align:right">
+                ${U.profile.isPowerlifter ? `<div>SBD Total: ${sbdTot ? sbdTot + u : '—'}</div>` : ''}
+                <div>${hist.length} total session${hist.length === 1 ? '' : 's'}</div>
+              </div>
             </div>
           </div>
         </section>
@@ -2304,19 +2975,10 @@
         </section>
 
         <section class="card col">
-          <div class="rb"><div><h2 class="h2">Per-Lift Progress</h2><div class="dm">Tap or hover any node to inspect set telemetry.</div></div>${act ? `<span class="tag t-blue">${esc(act.muscle)}</span>` : ''}</div>
-          <div class="g2"><input class="inp ism" placeholder="Search lift..." value="${esc(state.pSearch)}" oninput="state.pSearch=this.value;render()" /><select class="sel ism" onchange="state.pEquip=this.value;render()">${EQUIPS.map(e => `<option value="${e}" ${state.pEquip === e ? 'selected' : ''}>Equip: ${e}</option>`).join('')}</select></div>
-          <div class="pills nosb">${['All','SBD',...MUSCLES].map(m => `<button class="pill ${state.pMuscle === m ? 'hi' : ''}" onclick="state.pMuscle='${m}';render()">${m}</button>`).join('')}</div>
-          ${filt.length ? `<select class="sel ism" style="font-weight:800" onchange="state.pLift=this.value;state.pNode=null;render()">${filt.map(l => `<option value="${l.id}" ${l.id === state.pLift ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>` : '<div class="empty">No matching lifts.</div>'}
-          ${act && ser ? `
-            <div class="seg seg3"><button class="sb ${state.pMetric === 'e1rm' ? 'on' : ''}" onclick="state.pMetric='e1rm';renderKeepScroll(null)">e1RM</button><button class="sb ${state.pMetric === 'topWeight' ? 'on' : ''}" onclick="state.pMetric='topWeight';renderKeepScroll(null)">Top Set</button><button class="sb ${state.pMetric === 'localLoad' ? 'on' : ''}" onclick="state.pMetric='localLoad';renderKeepScroll(null)">Local Load</button></div>
-            <div class="g4">${[['4w','4W'],['12w','12W'],['block','Block'],['all','All']].map(([id, l]) => `<button class="bxs ${state.pWin === id ? 'b-blue' : 'b-white'}" onclick="state.pWin='${id}';state.pNode=null;renderKeepScroll(null)">${l}</button>`).join('')}</div>
-            <div class="kpi-grid">
-              <div class="kpi kpi-blue" style="padding:9px 5px"><div class="mono c-blue" style="font-size:13px;font-weight:900">${ser.pr ? `${ser.pr.weight}${u}×${ser.pr.reps}` : '—'}</div><div class="kpi-lbl">PR</div></div>
-              <div class="kpi kpi-mint" style="padding:9px 5px"><div class="mono c-mint" style="font-size:13px;font-weight:900">${ser.b1 ? `${ser.b1}${u}` : '—'}</div><div class="kpi-lbl">Best e1RM</div></div>
-              <div class="kpi kpi-amb" style="padding:9px 5px"><div class="mono ${ser.dlt == null ? '' : ser.dlt >= 0 ? 'c-mint' : 'c-red'}" style="font-size:13px;font-weight:900">${ser.dlt == null ? '—' : `${ser.dlt >= 0 ? '+' : ''}${ser.dlt}%`}</div><div class="kpi-lbl">Trend</div></div>
-            </div>
-            ${svgLiftChart(ser.win, state.pMetric, u)}` : ''}
+          <div class="rb"><div><h2 class="h2">Per-Lift Progress</h2><div class="dm">Tap or hover any node to inspect set telemetry.</div></div><span id="prog-muscle-tag" class="tag t-blue">${actLift ? esc(actLift.muscle) : ''}</span></div>
+          <div class="g2"><input id="prog-search-input" class="inp ism" type="search" autocomplete="off" placeholder="Search lift..." value="${esc(state.pSearch)}" oninput="handleProgSearch(this.value)" /><select class="sel ism" onchange="setProgEquip(this.value)">${EQUIPS.map(e => `<option value="${e}" ${state.pEquip === e ? 'selected' : ''}>Equip: ${e}</option>`).join('')}</select></div>
+          <div id="prog-ms-pills" class="pills nosb">${['All','SBD',...MUSCLES].map(m => `<button class="pill ${state.pMuscle === m ? 'hi' : ''}" data-v="${esc(m)}" onclick="setProgMuscle('${escJs(m)}')">${m}</button>`).join('')}</div>
+          <div id="prog-lift-body" class="col">${liftBody}</div>
         </section>
 
         <section class="card col">
@@ -2325,7 +2987,7 @@
         </section>
 
         <section class="card col">
-          <div class="rb"><div><h2 class="h2">Session History</h2><div class="dm">Tap any workout to inspect, edit sets, or delete.</div></div><span class="tag t-blue mono">${hist.length}</span></div>
+          <div class="rb"><div><h2 class="h2">Session History</h2><div class="dm">Tap any workout to inspect, edit sets, or delete.</div></div><div class="row s0" style="gap:5px"><button class="bxs b-white" onclick="openCalendarM()">📅 Calendar</button><span class="tag t-blue mono">${hist.length}</span></div></div>
           ${!hist.length ? '<div class="empty">No saved workouts yet.</div>' : `<div class="col" style="gap:8px">${hist.map(s => {
             const op = state.openHist.has(s.id), rc = !s.readiness ? '' : s.readiness.status === 'green' ? 't-mint' : s.readiness.status === 'amber' ? 't-amb' : 't-red';
             return `<div class="sub-white col" style="gap:7px">
@@ -2368,7 +3030,7 @@
       s.totalSets = ts; s.totalLocal = +tl.toFixed(2); s.totalCentral = +tc.toFixed(2);
       save(); closeM(); renderKeepScroll(null); toast('Set updated', 'mint');
     }
-    const delHist = id => ask({ title: 'Delete Workout?', body: 'Updates all charts, 7D Central & Recovery estimates.', ok: 'Delete', danger: true, onOk: () => { U.history = U.history.filter(x => x.id !== id); state.openHist.delete(id); save(); renderKeepScroll(null); } });
+    const delHist = id => ask({ title: 'Delete Workout?', body: 'Updates all charts, weekly totals & Recovery estimates.', ok: 'Delete', danger: true, onOk: () => { U.history = U.history.filter(x => x.id !== id); state.openHist.delete(id); save(); renderKeepScroll(null); } });
 
     /* =====================================================================
        10. TAB 4: ACCOUNT (PROFILE, AUTO RPE MATRIX, SENSITIVITY, SAMPLE, JSON)
@@ -2391,21 +3053,28 @@
       U.rpeTable[r][c] = +n.toFixed(1); save(); refreshRpeWeights();
     }
 
+    function pickAcctSens(presetId) {
+      const sp = SENS_PRESETS.find(x => x.id === presetId) || SENS_PRESETS[1];
+      U.profile.sysSens = sp.sens; U.profile.recovery = sp.recovery;
+      save(); renderKeepScroll(null);
+      toast(`Sensitivity: ${sp.name} (${sp.sens.toFixed(2)}× · ${sp.recovery})`, 'blue');
+    }
+
     function renderAccount() {
       const p = U.profile, u = p.unit, st = stepW(u), demoN = (U.history || []).filter(s => s.isSample).length;
       const sq = anchor1RM('squat'), bp = anchor1RM('bench'), dl = anchor1RM('deadlift');
+      const sp = getSensPreset(p.sysSens, p.recovery);
       return `
         <section class="card col">
-          <div class="rb"><div><h2 class="h2">Profile &amp; Settings</h2><div class="dm">${p.weeklyDays}d/wk · ${p.timeCap}m cap · ${esc(p.recovery)} recovery</div></div><button class="bxs b-blue-p" onclick="openProfM(false)">Edit Profile</button></div>
+          <div class="rb"><div><h2 class="h2">Profile &amp; Settings</h2><div class="dm">${p.weeklyDays}d/wk · ${p.timeCap}m cap · ${esc(sp.name)} (${sp.recovery})</div></div><button class="bxs b-blue-p" onclick="openProfM(false)">Edit Profile</button></div>
           <div class="sub rb"><div class="mw0"><div class="h3">Powerlifter Mode</div><div class="dm">${p.isPowerlifter ? (p.sbdMode === 'auto' ? 'App-Programmed SBD' : 'Manual SBD') : 'Off'}</div></div><button class="sw ${p.isPowerlifter ? 'on' : ''}" onclick="togPL()"><span class="sw-k"></span></button></div>
-          ${p.isPowerlifter ? `<div class="sub-blue rb"><div class="mw0"><div class="dm" style="font-size:10px;font-weight:800">SBD 1RM BASELINES</div><div class="mono" style="font-size:11.5px;font-weight:800;margin-top:2px">SQ <span class="c-blue">${sq || '—'}${sq ? u : ''}</span> · BP <span class="c-blue">${bp || '—'}${bp ? u : ''}</span> · DL <span class="c-blue">${dl || '—'}${dl ? u : ''}</span></div></div><button class="bxs b-white c-blue s0" onclick="openBaseM()">1RM Calculator</button></div>` : ''}
+          ${p.isPowerlifter ? `<div class="sub-blue rb"><div class="mw0"><div class="dm" style="font-size:10px;font-weight:800">SBD 1RM BASELINES</div><div class="mono rm-row" style="font-size:11.5px;font-weight:800"><span class="rm-pair">SQ <span class="c-blue">${sq || '—'}${sq ? u : ''}</span></span><span class="rm-pair">BP <span class="c-blue">${bp || '—'}${bp ? u : ''}</span></span><span class="rm-pair">DL <span class="c-blue">${dl || '—'}${dl ? u : ''}</span></span></div></div><button class="bxs b-white c-blue s0" onclick="openBaseM()">1RM Calculator</button></div>` : ''}
         </section>
 
         <section class="card col">
-          <div class="rb"><h2 class="h2">Central Load Sensitivity</h2><span id="sLbl" class="tag t-amb mono" style="font-size:12px">${Number(p.sysSens).toFixed(2)}×</span></div>
-          <p class="dm" style="margin:0">Calibrates Central Load buildup and Muscle Recovery windows. Lower (&lt;1.0×) for high sleep/recovery; higher (&gt;1.0×) for short sleep or demanding shifts.</p>
-          <input type="range" min="0.70" max="1.40" step="0.05" value="${p.sysSens}" oninput="U.profile.sysSens=Number(this.value);save();document.getElementById('sLbl').textContent=Number(this.value).toFixed(2)+'×'" />
-          <div class="rb dm mono"><span>0.70× High Tolerance</span><span>1.00× Neutral</span><span>1.40× High Sensitivity</span></div>
+          <div class="rb"><h2 class="h2">Stress &amp; Recovery Sensitivity</h2><span class="tag t-blue mono" style="font-size:11px">${sp.name} · ${sp.sens.toFixed(2)}×</span></div>
+          <p class="dm" style="margin:0">Calibrates Daily Readiness stress deductions, Smart Flags, and Muscle Recovery windows.</p>
+          ${renderSensSelector(p.sysSens, p.recovery, 'pickAcctSens')}
         </section>
 
         <section class="card col">
@@ -2463,11 +3132,11 @@
       const sq = anchor1RM('squat') || roundLoad(160 * sc, u), bp = anchor1RM('bench') || roundLoad(100 * sc, u), dl = anchor1RM('deadlift') || roundLoad(190 * sc, u);
       const mk = (w, r, e, et, cm, sbd, top = false) => { const rw = roundLoad(w, u), ld = calcSetLoad(r, e, et, cm); return { weight: rw, reps: r, effort: e, top, e1rm: calcE1RM(rw, r, e, et, sbd), localLoad: ld.local, centralLoad: ld.central }; };
       const rows = [
-        [41*24,'Day A','Block 1','green',86,.92,'A'],[38*24,'Day B','Block 1','green',84,.93,'B'],[35*24,'Day C','Block 1','amber',68,.93,'C'],
-        [31*24,'Day A','Block 1','green',85,.94,'A'],[28*24,'Day B','Block 1','green',88,.95,'B'],[25*24,'Day C','Block 1','red',44,.91,'C'],
-        [21*24,'Day A','Block 1','green',83,.96,'A'],[18*24,'Day B','Block 2','amber',66,.96,'B'],[15*24,'Day C','Block 2','green',87,.97,'C'],
-        [12*24,'Day A','Block 2','green',89,.98,'A'],[9*24,'Day B','Block 2','green',85,.99,'B'],[5*24,'Day C','Block 2','amber',65,.99,'C'],
-        [30,'Day A','Block 2','green',90,1.01,'A'],[10,'Day B','Block 2','green',88,1.02,'B']
+        [41*24,'Day 1','Block 1 · Wk 1','green',86,.92,'A'],[38*24,'Day 2','Block 1 · Wk 1','green',84,.93,'B'],[35*24,'Day 3','Block 1 · Wk 1','amber',68,.93,'C'],
+        [31*24,'Day 1','Block 1 · Wk 2','green',85,.94,'A'],[28*24,'Day 2','Block 1 · Wk 2','green',88,.95,'B'],[25*24,'Day 3','Block 1 · Wk 2','red',44,.91,'C'],
+        [21*24,'Day 1','Block 1 · Wk 3','green',83,.96,'A'],[18*24,'Day 2','Block 2 · Wk 1','amber',66,.96,'B'],[15*24,'Day 3','Block 2 · Wk 1','green',87,.97,'C'],
+        [12*24,'Day 1','Block 2 · Wk 2','green',89,.98,'A'],[9*24,'Day 2','Block 2 · Wk 2','green',85,.99,'B'],[5*24,'Day 3','Block 2 · Wk 2','amber',65,.99,'C'],
+        [30,'Day 1','Block 2 · Wk 3','green',90,1.01,'A'],[10,'Day 2','Block 2 · Wk 3','green',88,1.02,'B']
       ].map(([hrsAgo, day, blk, st, scR, p, t]) => {
         const exs = [];
         if (t === 'A') {
@@ -2506,8 +3175,16 @@
         try {
           const p = JSON.parse(r.result), imp = p.data || p;
           if (!imp?.profile || !Array.isArray(imp.days)) throw 0;
-          U = { ...blankUser(activeId, U.username), ...imp, id: activeId, username: U.username, onboarded: true };
-          syncCI(); save(); render(); toast('JSON backup restored', 'mint');
+          const b = blankUser(activeId, U.username);
+          U = {
+            ...b, ...imp, id: activeId, username: U.username, onboarded: true,
+            profile: { ...b.profile, ...(imp.profile || {}) },
+            blockState: imp.blockState ? { ...b.blockState, ...imp.blockState } : defBlockState(imp.sbdBaselines),
+            schedule: (imp.schedule && typeof imp.schedule === 'object') ? imp.schedule : {},
+            exNotes: (imp.exNotes && typeof imp.exNotes === 'object') ? imp.exNotes : {},
+            days: imp.days.map(d => ({ sbdSlots: [], items: [], ...d, name: DAY_MIG[d.name] || d.name }))
+          };
+          syncCI(); state.dayManual = false; state.dayId = pickAutoDay().id; save(); render(); toast('JSON backup restored', 'mint');
         } catch { toast('Invalid JSON file', 'red'); }
       };
       r.readAsText(f);
