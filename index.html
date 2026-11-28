@@ -526,7 +526,7 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.3';
+    const APP_VERSION = 'v1.3.1';
     const K_REG = 'kinetic_accounts_v8', K_ACT = 'kinetic_active_v8', K_PFX = 'kinetic_u_';
     const MUSCLES = ['Quads','Hamstrings','Glutes','Adductors','Chest','Lats','Upper Back','Shoulders','Biceps','Triceps','Calves/Core'];
     const EQUIPS = ['All','Machine','Cable','Dumbbell','Barbell'];
@@ -3251,8 +3251,19 @@
     function saveEdIt(e, dId, i) { e.preventDefault(); const fd = new FormData(e.target), it = U.days.find(x => x.id === dId)?.items?.[i]; if (!it) return; it.sets = Math.max(1, Number(fd.get('s')) || 1); it.repRange = String(fd.get('r') || '4-6').trim(); it.effortType = String(fd.get('t')); it.effort = snapHalf(fd.get('e'), 0, 10); delete it.setPlan; save(); closeM(); renderKeepScroll(); }
 
     /* =====================================================================
-       8B. EVIDENCE-BASED AUTO-ARRANGE ENGINE (WITHIN & BETWEEN SESSIONS)
+       8B. EVIDENCE-BASED AUTO-ARRANGE ENGINE (v1.3.1 DIRECTIONAL SOLVER)
+       - Hard per-day uniqueness & exact weekly frequency preservation
+       - Directional SBD (Practice) vs. Accessory (Tissue) recoverability model
+       - Strict SBD & total lift balance caps + Superset atomicity
+       - Honest no-op detection, verified <- Day X badges & real reason bullets
        ===================================================================== */
+    function shortLiftLbl(name) {
+      const n = String(name || 'Lift');
+      const m = n.match(/\(([^)]{2,8})\)/);
+      if (m) return m[1];
+      return n.replace(/^Elbow-Padded\s+/i, '').replace(/^Chest-Supported\s+/i, '');
+    }
+
     function liftProfile(liftId, setsCount = 1) {
       const ex = findEx(liftId) || { id: liftId, name: 'Lift', muscle: 'Quads', muscles: { Quads: 1 }, cenMult: 0.75, eimdTier: 'Mod' };
       const mw = getMuscleWeights(ex);
@@ -3262,49 +3273,89 @@
       const isHeavyComp = (Number(ex.cenMult) || 0.75) >= 1.0 || mKeys.filter(k => mw[k] >= 0.5).length >= 3;
       const baseMax = Math.max(28, ...mKeys.map(m => MUSCLE_BASE_HOURS[m] || 32));
       const stim = Math.max(1, Number(setsCount) || 1) * eimd * (baseMax / 36);
-      return { ex, mw, eimd, isCompound, isHeavyComp, baseMax, stim };
+      return { ex, mw, eimd, cenMult: Number(ex.cenMult) || 0.75, isCompound, isHeavyComp, baseMax, stim };
     }
 
     function buildAtomicBlocks(items) {
       const blocks = [], ssMap = new Map();
-      (items || []).forEach(it => {
+      (items || []).forEach((it, origIdx) => {
         if (it.superset) {
           if (ssMap.has(it.superset)) {
             ssMap.get(it.superset).items.push(it);
           } else {
-            const blk = { ss: it.superset, items: [it] };
+            const blk = { ss: it.superset, items: [it], origIdx };
             ssMap.set(it.superset, blk);
             blocks.push(blk);
           }
         } else {
-          blocks.push({ ss: null, items: [it] });
+          blocks.push({ ss: null, items: [it], origIdx });
         }
       });
       return blocks.map(b => {
         const mw = {};
-        let maxEimd = 0.8, isCompound = false, isHeavyComp = false, stim = 0, pinned = false;
-        const primarySet = new Set();
+        let maxEimd = 0.8, maxCen = 0.75, isCompound = false, isHeavyComp = false, stim = 0, pinned = false;
+        const primarySet = new Set(), liftIds = [];
         b.items.forEach(it => {
           const pr = liftProfile(it.liftId, Array.isArray(it.setPlan) ? it.setPlan.length : it.sets);
           Object.entries(pr.mw).forEach(([m, w]) => { mw[m] = Math.max(mw[m] || 0, w); if (w >= 0.99) primarySet.add(m); });
           if (pr.eimd > maxEimd) maxEimd = pr.eimd;
+          if (pr.cenMult > maxCen) maxCen = pr.cenMult;
           if (pr.isCompound) isCompound = true;
           if (pr.isHeavyComp) isHeavyComp = true;
           if (it.pinned) pinned = true;
+          liftIds.push(it.liftId);
           stim += pr.stim;
         });
         const tier = isHeavyComp ? 0 : isCompound ? 1 : 2;
-        return { ...b, mw, primarySet, maxEimd, isCompound, isHeavyComp, tier, stim, pinned };
+        return { ...b, mw, primarySet, liftIds, count: b.items.length, maxEimd, maxCen, isCompound, isHeavyComp, tier, stim, pinned };
       });
     }
 
-    function blockMuscleOverlap(mwA, eimdA, mwB, eimdB) {
+    function rawMuscleOverlap(mwA, mwB) {
       let sc = 0;
-      Object.entries(mwA).forEach(([m, wA]) => {
-        const wB = mwB[m] || 0;
-        if (wB > 0) sc += wA * wB * ((MUSCLE_BASE_HOURS[m] || 36) / 36) * eimdA * eimdB;
+      Object.entries(mwA || {}).forEach(([m, wA]) => {
+        const wB = (mwB || {})[m] || 0;
+        if (wB > 0) sc += wA * wB * ((MUSCLE_BASE_HOURS[m] || 36) / 36);
       });
       return sc;
+    }
+
+    function directMuscleOverlap(mwA, mwB) {
+      let sc = 0;
+      Object.entries(mwA || {}).forEach(([m, wA]) => {
+        if (wA >= 0.99 && ((mwB || {})[m] || 0) >= 0.99) sc += (MUSCLE_BASE_HOURS[m] || 36) / 36;
+      });
+      return sc;
+    }
+
+    function scoreWithinOrder(blocks, seedMw) {
+      let cost = 0, prevMw = seedMw || {};
+      let seenUnpinned = false;
+      for (let i = 0; i < blocks.length; i++) {
+        const b = blocks[i];
+        if (!b.pinned) seenUnpinned = true;
+        else if (seenUnpinned) cost += 500; // pinned must come first
+        // Penalize isolation appearing before a compound relying on its primary muscle (>=0.5)
+        if (!b.pinned && !b.isCompound) {
+          for (let j = i + 1; j < blocks.length; j++) {
+            const later = blocks[j];
+            if (later.pinned || !later.isCompound) continue;
+            for (const m of b.primarySet) {
+              if ((later.mw[m] || 0) >= 0.5) cost += 120;
+            }
+          }
+        }
+        // Penalize lower-priority tier ahead of higher-priority compound tier (among unpinned)
+        if (!b.pinned) {
+          for (let j = i + 1; j < blocks.length; j++) {
+            if (!blocks[j].pinned && b.tier > blocks[j].tier) cost += 20 * (b.tier - blocks[j].tier);
+          }
+        }
+        // Light adjacent overlap penalty for acute interleaving
+        cost += rawMuscleOverlap(b.mw, prevMw) * 1.5;
+        prevMw = b.mw;
+      }
+      return cost;
     }
 
     function arrangeWithinDay(day, target, reasons) {
@@ -3320,12 +3371,18 @@
       if (target === 'sbd' || !(day.items || []).length) return;
 
       const origNames = day.items.map(it => findEx(it.liftId)?.name || '');
-      const blocks = buildAtomicBlocks(day.items);
-      const pinnedBlks = blocks.filter(b => b.pinned);
-      const pool = blocks.filter(b => !b.pinned);
+      const origBlocks = buildAtomicBlocks(day.items);
+      let seedMw = {};
+      if (hasSbd) {
+        const lastSbd = day.sbdSlots[day.sbdSlots.length - 1];
+        if (lastSbd) seedMw = getMuscleWeights(findEx(lastSbd.liftId));
+      }
+
+      const pinnedBlks = origBlocks.filter(b => b.pinned);
+      const pool = origBlocks.filter(b => !b.pinned);
 
       // Build synergist pre-fatigue precedence: compound needing muscle M (>=0.5) must precede isolation targeting M
-      const mustComeAfter = new Map(); // isoIdx -> Set of compIdx
+      const mustComeAfter = new Map();
       pool.forEach((bIso, i) => {
         if (bIso.isCompound) return;
         const deps = new Set();
@@ -3339,12 +3396,7 @@
       });
 
       const placed = [], used = new Set();
-      let prevMw = {};
-      if (hasSbd) {
-        const lastSbd = day.sbdSlots[day.sbdSlots.length - 1];
-        if (lastSbd) prevMw = getMuscleWeights(findEx(lastSbd.liftId));
-      }
-      if (pinnedBlks.length) prevMw = pinnedBlks[pinnedBlks.length - 1].mw;
+      let prevMw = pinnedBlks.length ? pinnedBlks[pinnedBlks.length - 1].mw : seedMw;
 
       while (used.size < pool.length) {
         const avail = [];
@@ -3359,13 +3411,13 @@
         }
         const minTier = Math.min(...avail.map(i => pool[i].tier));
         const tierCands = avail.filter(i => pool[i].tier === minTier);
-        // Lightly interleave non-overlapping regions / antagonists while keeping high-demand lifts early
         tierCands.sort((ia, ib) => {
           const a = pool[ia], b = pool[ib];
-          const ovA = blockMuscleOverlap(a.mw, 1, prevMw, 1);
-          const ovB = blockMuscleOverlap(b.mw, 1, prevMw, 1);
+          const ovA = rawMuscleOverlap(a.mw, prevMw);
+          const ovB = rawMuscleOverlap(b.mw, prevMw);
           if (Math.abs(ovA - ovB) > 0.15) return ovA - ovB;
-          return b.stim - a.stim;
+          if (Math.abs(b.stim - a.stim) > 0.15) return b.stim - a.stim;
+          return a.origIdx - b.origIdx;
         });
         const pick = tierCands[0];
         used.add(pick);
@@ -3373,8 +3425,22 @@
         prevMw = pool[pick].mw;
       }
 
-      const ordered = [...pinnedBlks, ...placed].flatMap(b => b.items);
-      // Detect a concrete human-readable reason if an isolation moved after a compound
+      const candBlocks = [...pinnedBlks, ...placed];
+      // Check if non-contiguous supersets were unified or score strictly improved
+      const ssContiguousOrig = (() => {
+        const seen = new Set(); let prev = null;
+        for (const it of day.items) {
+          if (it.superset && it.superset !== prev && seen.has(it.superset)) return false;
+          if (it.superset) seen.add(it.superset);
+          prev = it.superset || null;
+        }
+        return true;
+      })();
+      const origScore = scoreWithinOrder(origBlocks, seedMw);
+      const candScore = scoreWithinOrder(candBlocks, seedMw);
+      if (ssContiguousOrig && candScore >= origScore - 0.05) return;
+
+      const ordered = candBlocks.flatMap(b => b.items);
       if (reasons.length < 3) {
         for (let ni = 0; ni < ordered.length; ni++) {
           const curEx = findEx(ordered[ni].liftId);
@@ -3385,7 +3451,7 @@
               return pr.isCompound && (pr.mw[curEx.muscle] || 0) >= 0.5;
             });
             if (beforeComp) {
-              reasons.push(`Moved ${curEx.name} after ${findEx(beforeComp.liftId)?.name}`);
+              reasons.push(`Moved ${shortLiftLbl(curEx.name)} after ${shortLiftLbl(findEx(beforeComp.liftId)?.name)}`);
               break;
             }
           }
@@ -3399,144 +3465,386 @@
       if (N < 2) return;
       const isPL = !!U.profile.isPowerlifter;
 
-      // Represent each day's locked & movable items
       const dayLocked = days.map(() => []);
       const movable = [];
+      const liftTotals = {}, sbdKeyTotals = {};
+      let totalSbdAll = 0, totalLiftsAll = 0;
 
       days.forEach((d, di) => {
         const sbdList = isPL ? (d.sbdSlots || []) : [];
         sbdList.forEach(sl => {
-          const pr = liftProfile(sl.liftId, (sl.topSingle ? 1 : 0) + (Number(sl.sets) || 2));
-          const unit = { kind: 'sbd', data: sl, origDay: di, mw: pr.mw, eimd: pr.eimd, stim: pr.stim, sbdKey: pr.ex.sbdKey, name: pr.ex.name };
+          const ts = Array.isArray(sl.setPlan) && sl.setPlan.length ? sl.setPlan.length : (sl.topSingle ? 1 : 0) + (Number(sl.sets) || 2);
+          const pr = liftProfile(sl.liftId, ts);
+          const unit = {
+            kind: 'sbd', data: sl, origDay: di, mw: pr.mw, eimd: pr.eimd, cenMult: pr.cenMult,
+            stim: pr.stim, sbdKey: pr.ex.sbdKey, liftIds: [sl.liftId], count: 1, name: pr.ex.name
+          };
+          liftTotals[sl.liftId] = (liftTotals[sl.liftId] || 0) + 1;
+          if (pr.ex.sbdKey) sbdKeyTotals[pr.ex.sbdKey] = (sbdKeyTotals[pr.ex.sbdKey] || 0) + 1;
+          totalSbdAll++; totalLiftsAll++;
           if (target === 'sbd' || target === 'both') movable.push(unit);
           else dayLocked[di].push(unit);
         });
+
         const accBlks = buildAtomicBlocks(d.items || []);
         accBlks.forEach(blk => {
           const firstEx = findEx(blk.items[0]?.liftId);
-          const unit = { kind: 'acc', data: blk, origDay: di, mw: blk.mw, eimd: blk.maxEimd, stim: blk.stim, sbdKey: null, name: firstEx?.name || 'Lift' };
+          blk.liftIds.forEach(lid => { liftTotals[lid] = (liftTotals[lid] || 0) + 1; });
+          totalLiftsAll += blk.count;
+          const unit = {
+            kind: 'acc', data: blk, origDay: di, mw: blk.mw, eimd: blk.maxEimd, cenMult: blk.maxCen,
+            stim: blk.stim, sbdKey: null, liftIds: blk.liftIds, count: blk.count, name: firstEx?.name || 'Lift'
+          };
           if (target === 'acc' || target === 'both') movable.push(unit);
           else dayLocked[di].push(unit);
         });
       });
 
       if (!movable.length) return;
-      // Sort heaviest / highest-EIMD movable blocks first (SBD first if both)
-      movable.sort((a, b) => (a.kind === 'sbd' ? 0 : 1) - (b.kind === 'sbd' ? 0 : 1) || b.stim - a.stim);
 
-      const assign = new Array(movable.length).fill(0);
-      const circDist = (a, b) => { const diff = Math.abs(a - b); return Math.min(diff, N - diff); };
+      const maxLiftPerDay = {}, maxSbdKeyPerDay = {};
+      Object.entries(liftTotals).forEach(([lid, cnt]) => { maxLiftPerDay[lid] = Math.max(1, Math.ceil(cnt / N)); });
+      Object.entries(sbdKeyTotals).forEach(([k, cnt]) => { maxSbdKeyPerDay[k] = Math.max(1, Math.ceil(cnt / N)); });
+      const minSbdCap = Math.floor(totalSbdAll / N), maxSbdCap = Math.ceil(totalSbdAll / N);
+      const minLiftCap = Math.floor(totalLiftsAll / N), maxLiftCap = Math.ceil(totalLiftsAll / N);
+      const hasAnySbd = totalSbdAll > 0;
 
-      const scoreState = (asg) => {
+      const evalState = (asg) => {
         const buckets = days.map((_, di) => [...dayLocked[di]]);
         asg.forEach((di, mi) => buckets[di].push(movable[mi]));
-        let cost = 0;
 
-        // Adjacent / cyclic spacing cost + same-day conflict cost
-        for (let d1 = 0; d1 < N; d1++) {
-          for (let d2 = d1; d2 < N; d2++) {
-            const dist = circDist(d1, d2);
-            if (dist > 2) continue;
-            const wDist = dist === 0 ? 0.55 : dist === 1 ? 1.45 : 0.22;
-            const b1 = buckets[d1], b2 = buckets[d2];
-            for (let i = 0; i < b1.length; i++) {
-              const startJ = d1 === d2 ? i + 1 : 0;
-              for (let j = startJ; j < b2.length; j++) {
-                const u1 = b1[i], u2 = b2[j];
-                if (dist === 0 && u1.sbdKey && u2.sbdKey && u1.sbdKey === u2.sbdKey) cost += 25;
-                const ov = blockMuscleOverlap(u1.mw, u1.eimd, u2.mw, u2.eimd);
-                if (ov > 0) {
-                  // Heavy same-pattern overlap (e.g. Comp Deadlift + SLDL) gets extra same-day & adjacent-day separation
-                  const heavyPair = (u1.eimd >= 1.2 && u2.eimd >= 1.2) ? 1.4 : 1.0;
-                  cost += ov * wDist * heavyPair;
-                }
+        let hard = 0, soft = 0;
+        const daySbdCnts = [], dayLiftCnts = [];
+
+        // 1. Hard per-day uniqueness & balance caps
+        for (let di = 0; di < N; di++) {
+          const b = buckets[di], lc = {}, skc = {};
+          let scnt = 0, lcnt = 0;
+          for (let i = 0; i < b.length; i++) {
+            const u = b[i];
+            lcnt += u.count;
+            if (u.kind === 'sbd') {
+              scnt++;
+              if (u.sbdKey) skc[u.sbdKey] = (skc[u.sbdKey] || 0) + 1;
+            }
+            for (let k = 0; k < u.liftIds.length; k++) {
+              const lid = u.liftIds[k];
+              lc[lid] = (lc[lid] || 0) + 1;
+            }
+          }
+          Object.entries(lc).forEach(([lid, c]) => {
+            if (c > maxLiftPerDay[lid]) hard += 10000 * (c - maxLiftPerDay[lid]);
+          });
+          Object.entries(skc).forEach(([k, c]) => {
+            if (c > maxSbdKeyPerDay[k]) hard += 10000 * (c - maxSbdKeyPerDay[k]);
+          });
+          daySbdCnts.push(scnt);
+          dayLiftCnts.push(lcnt);
+        }
+
+        if ((target === 'sbd' || target === 'both') && totalSbdAll > 0) {
+          if (Math.max(...daySbdCnts) - Math.min(...daySbdCnts) > 1) {
+            daySbdCnts.forEach(c => {
+              if (c > maxSbdCap) hard += 2500 * (c - maxSbdCap);
+              if (c < minSbdCap) hard += 2500 * (minSbdCap - c);
+            });
+          }
+        }
+        if (target === 'acc' || target === 'both') {
+          if (Math.max(...dayLiftCnts) - Math.min(...dayLiftCnts) > 1) {
+            dayLiftCnts.forEach(c => {
+              if (c > maxLiftCap) hard += 1500 * (c - maxLiftCap);
+              if (c < minLiftCap) hard += 1500 * (minLiftCap - c);
+            });
+          }
+        }
+
+        // 2. Same-Day Interactions (Practice + Tissue Consolidation Bonus, Axial SBD separation, Tissue Clumping Penalty)
+        for (let d = 0; d < N; d++) {
+          const b = buckets[d];
+          for (let i = 0; i < b.length; i++) {
+            for (let j = i + 1; j < b.length; j++) {
+              const u1 = b[i], u2 = b[j];
+              const ov = rawMuscleOverlap(u1.mw, u2.mw);
+              if (u1.kind === 'sbd' && u2.kind === 'sbd') {
+                if (u1.cenMult >= 1.3 && u2.cenMult >= 1.3) soft += 7.5;
+                if (ov > 0) soft += 3.5 * ov * u1.eimd * u2.eimd;
+              } else if (ov > 0 && u1.kind !== u2.kind) {
+                const tU = u1.kind === 'acc' ? u1 : u2;
+                soft -= 2.4 * ov * tU.eimd;
+              } else if (ov > 0) {
+                const dov = directMuscleOverlap(u1.mw, u2.mw);
+                if (dov > 0) soft += 2.6 * dov * u1.eimd * u2.eimd;
+                const syn = Math.max(0, ov - dov);
+                if (syn > 0) soft += (hasAnySbd ? 0.30 : 0.55) * syn * u1.eimd * u2.eimd;
               }
             }
           }
         }
-        // Day stimulus balance
-        const loads = buckets.map(b => b.reduce((acc, u) => acc + u.stim, 0));
-        const mean = loads.reduce((a, v) => a + v, 0) / N;
-        loads.forEach(l => { cost += Math.pow(l - mean, 2) * 0.14; });
-        return cost;
+
+        // 3. Directional Next-Day Interactions (Day d -> Day (d + 1) % N including cyclic wrap-around)
+        for (let d = 0; d < N; d++) {
+          const nd = (d + 1) % N;
+          if (nd === d) continue;
+          const bPrev = buckets[d], bNext = buckets[nd];
+          for (let i = 0; i < bPrev.length; i++) {
+            const uP = bPrev[i];
+            for (let j = 0; j < bNext.length; j++) {
+              const uN = bNext[j];
+              const ov = rawMuscleOverlap(uP.mw, uN.mw);
+              if (ov <= 0) continue;
+              if (uP.kind === 'acc' && uN.kind === 'sbd') {
+                // Heavy directional penalty: Tissue(D) -> Overlapping SBD(D+1)
+                soft += 4.8 * ov * uP.eimd;
+              } else if (uP.kind === 'sbd' && uN.kind === 'acc') {
+                // Light directional penalty: SBD(D) -> Overlapping Tissue(D+1)
+                soft += 0.55 * ov * uN.eimd;
+              } else if (uP.kind === 'sbd' && uN.kind === 'sbd') {
+                soft += 2.2 * ov * uP.eimd * uN.eimd;
+              } else {
+                // High recovery spacing penalty: Tissue(D) -> Overlapping Tissue(D+1)
+                soft += 2.6 * ov * uP.eimd * uN.eimd;
+              }
+            }
+          }
+        }
+
+        // 4. Mild stimulus balance + tiny stability tie-breaker
+        const stims = buckets.map(b => b.reduce((a, u) => a + u.stim, 0));
+        const meanS = stims.reduce((a, v) => a + v, 0) / N;
+        stims.forEach(s => { soft += Math.pow(s - meanS, 2) * 0.06; });
+        let movedCnt = 0;
+        for (let mi = 0; mi < asg.length; mi++) if (asg[mi] !== movable[mi].origDay) movedCnt++;
+        return { total: hard + soft + movedCnt * 0.001, hard, soft };
       };
 
-      // Greedy initial placement
-      const placedBuckets = days.map((_, di) => [...dayLocked[di]]);
-      movable.forEach((u, mi) => {
-        let bestD = u.origDay, bestInc = Infinity;
-        for (let d = 0; d < N; d++) {
-          let inc = 0;
-          for (let od = 0; od < N; od++) {
-            const dist = circDist(d, od);
-            if (dist > 2) continue;
-            const wDist = dist === 0 ? 0.55 : dist === 1 ? 1.45 : 0.22;
-            placedBuckets[od].forEach(exU => {
-              if (dist === 0 && u.sbdKey && exU.sbdKey && u.sbdKey === exU.sbdKey) inc += 25;
-              const ov = blockMuscleOverlap(u.mw, u.eimd, exU.mw, exU.eimd);
-              inc += ov * wDist * (u.eimd >= 1.2 && exU.eimd >= 1.2 ? 1.4 : 1.0);
-            });
+      const origAsg = movable.map(u => u.origDay);
+      const origEval = evalState(origAsg);
+
+      const localSearch = (startAsg) => {
+        const asg = [...startAsg];
+        let best = evalState(asg);
+        for (let iter = 0; iter < 12; iter++) {
+          let improved = false;
+          for (let i = 0; i < asg.length; i++) {
+            const cur = asg[i];
+            let bestD = cur;
+            for (let d = 0; d < N; d++) {
+              if (d === cur) continue;
+              asg[i] = d;
+              const ev = evalState(asg);
+              if (ev.total < best.total - 1e-5) { best = ev; bestD = d; improved = true; }
+            }
+            asg[i] = bestD;
           }
-          const dLoad = placedBuckets[d].reduce((a, x) => a + x.stim, 0);
-          inc += dLoad * 0.22;
-          if (inc < bestInc - 1e-6) { bestInc = inc; bestD = d; }
+          for (let i = 0; i < asg.length; i++) {
+            for (let j = i + 1; j < asg.length; j++) {
+              if (asg[i] === asg[j]) continue;
+              const tmp = asg[i]; asg[i] = asg[j]; asg[j] = tmp;
+              const ev = evalState(asg);
+              if (ev.total < best.total - 1e-5) { best = ev; improved = true; }
+              else { asg[j] = asg[i]; asg[i] = tmp; }
+            }
+          }
+          if (!improved) break;
         }
-        assign[mi] = bestD;
-        placedBuckets[bestD].push(u);
+        return { asg, ...best };
+      };
+
+      // Candidate 1: Refine directly from current assignment
+      const cand1 = localSearch(origAsg);
+
+      // Candidate 2: Fresh greedy-feasible construction (SBD first, then heaviest accessories) + refine
+      const order = movable.map((_, i) => i).sort((a, b) =>
+        (movable[a].kind === 'sbd' ? 0 : 1) - (movable[b].kind === 'sbd' ? 0 : 1) || movable[b].stim - movable[a].stim
+      );
+      const greedy = new Array(movable.length).fill(0);
+      const partial = days.map((_, di) => [...dayLocked[di]]);
+      order.forEach(idx => {
+        const u = movable[idx];
+        let bestD = u.origDay, bestSc = Infinity;
+        for (let d = 0; d < N; d++) {
+          const b = partial[d];
+          let pen = 0;
+          u.liftIds.forEach(lid => {
+            const c = b.reduce((a, x) => a + x.liftIds.filter(xl => xl === lid).length, 0) + 1;
+            if (c > maxLiftPerDay[lid]) pen += 10000 * (c - maxLiftPerDay[lid]);
+          });
+          if (u.kind === 'sbd' && u.sbdKey) {
+            const c = b.filter(x => x.kind === 'sbd' && x.sbdKey === u.sbdKey).length + 1;
+            if (c > maxSbdKeyPerDay[u.sbdKey]) pen += 10000;
+          }
+          if (u.kind === 'sbd') {
+            const scnt = b.filter(x => x.kind === 'sbd').length + 1;
+            if (scnt > maxSbdCap) pen += 2500 * (scnt - maxSbdCap);
+          }
+          const lcnt = b.reduce((a, x) => a + x.count, 0) + u.count;
+          if (lcnt > maxLiftCap) pen += 1500 * (lcnt - maxLiftCap);
+          b.forEach(x => {
+            const ov = rawMuscleOverlap(u.mw, x.mw);
+            if (u.kind === 'sbd' && x.kind === 'sbd') {
+              if (u.cenMult >= 1.3 && x.cenMult >= 1.3) pen += 7.5;
+              if (ov > 0) pen += 3.5 * ov * u.eimd * x.eimd;
+            } else if (ov > 0 && u.kind !== x.kind) {
+              const tu = u.kind === 'acc' ? u : x;
+              pen -= 2.4 * ov * tu.eimd;
+            } else if (ov > 0) {
+              const dov = directMuscleOverlap(u.mw, x.mw);
+              pen += 2.6 * dov * u.eimd * x.eimd;
+            }
+          });
+          const nd = (d + 1) % N, pd = (d - 1 + N) % N;
+          partial[nd].forEach(x => {
+            const ov = rawMuscleOverlap(u.mw, x.mw);
+            if (ov <= 0) return;
+            if (u.kind === 'acc' && x.kind === 'sbd') pen += 4.8 * ov * u.eimd;
+            else if (u.kind === 'sbd' && x.kind === 'acc') pen += 0.55 * ov * x.eimd;
+            else if (u.kind === 'sbd' && x.kind === 'sbd') pen += 2.2 * ov * u.eimd * x.eimd;
+            else pen += 2.6 * ov * u.eimd * x.eimd;
+          });
+          partial[pd].forEach(x => {
+            const ov = rawMuscleOverlap(x.mw, u.mw);
+            if (ov <= 0) return;
+            if (x.kind === 'acc' && u.kind === 'sbd') pen += 4.8 * ov * x.eimd;
+            else if (x.kind === 'sbd' && u.kind === 'acc') pen += 0.55 * ov * u.eimd;
+            else if (x.kind === 'sbd' && u.kind === 'sbd') pen += 2.2 * ov * x.eimd * u.eimd;
+            else pen += 2.6 * ov * x.eimd * u.eimd;
+          });
+          pen += lcnt * 0.15;
+          if (pen < bestSc - 1e-6) { bestSc = pen; bestD = d; }
+        }
+        greedy[idx] = bestD;
+        partial[bestD].push(u);
+      });
+      const cand2 = localSearch(greedy);
+      const winner = cand1.total <= cand2.total ? cand1 : cand2;
+
+      // Honest No-Op Gate: keep original days untouched unless hard violations drop or soft score strictly improves
+      const strictlyBetter = (winner.hard < origEval.hard - 0.5) || (winner.hard <= origEval.hard + 0.5 && winner.soft < origEval.soft - 0.05);
+      if (!strictlyBetter) return;
+
+      const finalAsg = [...winner.asg];
+
+      // Preserve identical-lift copies on their original days so unchanged lifts never show bogus <- Day X badges
+      const rematchGroup = (idxs) => {
+        if (idxs.length <= 1) return;
+        const targetDays = idxs.map(i => finalAsg[i]);
+        const used = new Array(targetDays.length).fill(false);
+        const mapped = new Map();
+        idxs.forEach(i => {
+          const od = movable[i].origDay;
+          const ti = targetDays.findIndex((td, k) => !used[k] && td === od);
+          if (ti >= 0) { used[ti] = true; mapped.set(i, od); }
+        });
+        const rem = targetDays.filter((_, k) => !used[k]);
+        idxs.forEach(i => { if (!mapped.has(i)) mapped.set(i, rem.shift()); });
+        idxs.forEach(i => { finalAsg[i] = mapped.get(i); });
+      };
+      const byAccLid = new Map(), bySbdLid = new Map();
+      movable.forEach((u, mi) => {
+        if (u.kind === 'acc' && !u.data.ss) {
+          const lid = u.liftIds[0];
+          if (!byAccLid.has(lid)) byAccLid.set(lid, []);
+          byAccLid.get(lid).push(mi);
+        } else if (u.kind === 'sbd') {
+          const lid = u.liftIds[0];
+          if (!bySbdLid.has(lid)) bySbdLid.set(lid, []);
+          bySbdLid.get(lid).push(mi);
+        }
+      });
+      byAccLid.forEach(rematchGroup);
+      bySbdLid.forEach(rematchGroup);
+
+      // Snapshot original SBD counts & duplicate status for accurate reason generation
+      const origSbdCnts = days.map(d => isPL ? (d.sbdSlots || []).length : 0);
+      let hadDupLift = null;
+      days.forEach(d => {
+        const seen = {};
+        (d.items || []).forEach(it => {
+          seen[it.liftId] = (seen[it.liftId] || 0) + 1;
+          if (!hadDupLift && seen[it.liftId] > maxLiftPerDay[it.liftId]) hadDupLift = findEx(it.liftId)?.name || 'duplicate lift';
+        });
       });
 
-      // Local search refinement (moves + swaps)
-      let bestCost = scoreState(assign);
-      for (let iter = 0; iter < 6; iter++) {
-        let improved = false;
-        for (let i = 0; i < movable.length; i++) {
-          const origD = assign[i];
-          for (let d = 0; d < N; d++) {
-            if (d === origD) continue;
-            assign[i] = d;
-            const c = scoreState(assign);
-            if (c < bestCost - 0.02) { bestCost = c; improved = true; break; }
-            assign[i] = origD;
-          }
-        }
-        for (let i = 0; i < movable.length; i++) {
-          for (let j = i + 1; j < movable.length; j++) {
-            if (assign[i] === assign[j]) continue;
-            const tmp = assign[i]; assign[i] = assign[j]; assign[j] = tmp;
-            const c = scoreState(assign);
-            if (c < bestCost - 0.02) { bestCost = c; improved = true; }
-            else { assign[j] = assign[i]; assign[i] = tmp; }
-          }
-        }
-        if (!improved) break;
-      }
-
-      // Rebuild days from final assignment
+      // Rebuild days and resolve any superset letter collisions on destination day
       days.forEach(d => {
         if (target === 'sbd' || target === 'both') d.sbdSlots = [];
         if (target === 'acc' || target === 'both') d.items = [];
       });
-      let movedCount = 0;
-      let spacedPair = null;
-      assign.forEach((di, mi) => {
+      const usedSsByDay = days.map((_, di) => {
+        const s = new Set();
+        dayLocked[di].forEach(u => { if (u.kind === 'acc' && u.data.ss) s.add(u.data.ss); });
+        return s;
+      });
+      finalAsg.forEach((di, mi) => {
         const u = movable[mi];
-        if (di !== u.origDay) {
-          movedCount++;
-          if (!spacedPair && u.eimd >= 1.2) {
-            const clash = [...dayLocked[u.origDay], ...movable.filter((x, j) => j !== mi && assign[j] === u.origDay)]
-              .find(x => blockMuscleOverlap(u.mw, u.eimd, x.mw, x.eimd) > 0.6);
-            if (clash) spacedPair = `Spaced ${u.name} and ${clash.name} across non-adjacent days`;
+        if (u.kind === 'sbd') {
+          days[di].sbdSlots.push(u.data);
+        } else {
+          if (u.data.ss && usedSsByDay[di].has(u.data.ss)) {
+            const alt = ['A', 'B', 'C'].find(l => !usedSsByDay[di].has(l)) || u.data.ss;
+            u.data.items.forEach(it => { it.superset = alt; });
+            usedSsByDay[di].add(alt);
+          } else if (u.data.ss) {
+            usedSsByDay[di].add(u.data.ss);
+          }
+          days[di].items.push(...u.data.items);
+        }
+      });
+
+      // Build truthful, specific WHY THIS ARRANGEMENT bullets from verified moves
+      const newSbdCnts = days.map(d => isPL ? (d.sbdSlots || []).length : 0);
+      if (hadDupLift) reasons.push(`Separated duplicate ${shortLiftLbl(hadDupLift)} onto distinct training days`);
+
+      if ((target === 'sbd' || target === 'both') && totalSbdAll > 0 && (Math.max(...origSbdCnts) - Math.min(...origSbdCnts) > 1)) {
+        reasons.push(`Balanced SBD slots evenly across days (${newSbdCnts.join('/')} per day)`);
+      }
+
+      // Check for directional SBD + Tissue consolidation and off-pre-SBD moves
+      let addedConsol = false, addedPreSbd = false;
+      for (let mi = 0; mi < movable.length; mi++) {
+        const u = movable[mi], di = finalAsg[mi], od = u.origDay;
+        if (u.kind !== 'acc' || di === od) continue;
+        const accNm = shortLiftLbl(u.name);
+        const destSbds = isPL ? (days[di].sbdSlots || []) : [];
+        const origNextSbds = isPL ? (days[(od + 1) % N].sbdSlots || []) : [];
+        const destNextSbds = isPL ? (days[(di + 1) % N].sbdSlots || []) : [];
+
+        if (!addedPreSbd && origNextSbds.length) {
+          const hitSbd = origNextSbds.find(sl => rawMuscleOverlap(u.mw, getMuscleWeights(findEx(sl.liftId))) >= 0.35);
+          const stillBefore = hitSbd && destNextSbds.some(sl => sl.liftId === hitSbd.liftId);
+          if (hitSbd && !stillBefore) {
+            reasons.push(`Moved ${accNm} off the day before ${findEx(hitSbd.liftId)?.name || 'SBD'}`);
+            addedPreSbd = true;
+            continue;
           }
         }
-        if (u.kind === 'sbd') days[di].sbdSlots.push(u.data);
-        else days[di].items.push(...u.data.items);
-      });
-      if (spacedPair) reasons.unshift(spacedPair);
-      else if (movedCount > 0) reasons.unshift(`Balanced ${movedCount} lift${movedCount === 1 ? '' : 's'} across days for 36–48h muscle recovery`);
+        if (!addedConsol && destSbds.length) {
+          const matchSbd = destSbds.find(sl => rawMuscleOverlap(u.mw, getMuscleWeights(findEx(sl.liftId))) >= 0.35);
+          if (matchSbd) {
+            const primM = (findEx(u.liftIds[0])?.muscle || 'muscles').toLowerCase();
+            const recVerb = (primM === 'chest' || primM === 'upper back') ? 'recovers' : 'recover';
+            reasons.push(`Consolidated ${accNm} onto ${findEx(matchSbd.liftId)?.name || 'SBD'} day so ${primM} ${recVerb} fully before next touch`);
+            addedConsol = true;
+          }
+        }
+        if (reasons.length >= 2) break;
+      }
+
+      const movedCount = finalAsg.filter((di, mi) => di !== movable[mi].origDay).length;
+      if (!reasons.length && movedCount > 0) {
+        reasons.push(`Spaced ${movedCount} lift${movedCount === 1 ? '' : 's'} across days for 36–48h muscle recovery`);
+      }
     }
 
     function computeAutoArrange(scope, dayScope, target) {
       const clone = JSON.parse(JSON.stringify(U.days));
+      // Stamp original day provenance on every cloned SBD slot & accessory item for exact <- Day X badges
+      clone.forEach((d, di) => {
+        (d.sbdSlots || []).forEach(sl => { sl._origDayIdx = di; sl._origDayName = d.name; });
+        (d.items || []).forEach(it => { it._origDayIdx = di; it._origDayName = d.name; });
+      });
+
       const reasons = [];
       const hasSbd = !!(U.profile.isPowerlifter && clone.some(d => (d.sbdSlots || []).length));
       const effTarget = hasSbd ? target : 'acc';
@@ -3551,18 +3859,23 @@
         });
       }
 
-      const changed = JSON.stringify(clone.map(d => ({
-        s: (d.sbdSlots || []).map(x => x.id),
-        i: (d.items || []).map(x => x.liftId + ':' + (x.superset || ''))
-      }))) !== JSON.stringify(U.days.map(d => ({
-        s: (d.sbdSlots || []).map(x => x.id),
-        i: (d.items || []).map(x => x.liftId + ':' + (x.superset || ''))
+      const daySig = ds => JSON.stringify(ds.map(d => ({
+        s: (d.sbdSlots || []).map(x => x.liftId + ':' + (x.pinned ? 1 : 0)),
+        i: (d.items || []).map(x => x.liftId + ':' + (x.superset || '') + ':' + (x.pinned ? 1 : 0))
       })));
+      const changed = daySig(clone) !== daySig(U.days);
 
-      if (!reasons.length) {
-        reasons.push(changed ? 'Reordered compounds ahead of isolations and interleaved non-overlapping muscles' : 'Current program order already minimizes overlap and interference');
+      if (!changed) {
+        return {
+          days: clone,
+          reasons: ['Already optimally spaced — no non-duplicate move improves recovery or lift balance.'],
+          changed: false
+        };
       }
-      return { days: clone, reasons: reasons.slice(0, 2), changed };
+      if (!reasons.length) {
+        reasons.push('Ordered SBD & heavy compounds fresh ahead of isolations with balanced day spacing');
+      }
+      return { days: clone, reasons: reasons.slice(0, 2), changed: true };
     }
 
     function openAutoArrangeM() {
@@ -3577,13 +3890,7 @@
       const hasSbd = !!(U.profile.isPowerlifter && U.days.some(d => (d.sbdSlots || []).length));
       const multiDay = U.days.length >= 2;
       const res = computeAutoArrange(state.arrScope, state.arrDay, state.arrTarget);
-      // Map original day index of each lift for subtle "Moved" badges
-      const origDayMap = new Map();
-      U.days.forEach((d, di) => {
-        (d.sbdSlots || []).forEach(sl => origDayMap.set('sbd:' + sl.id, d.name));
-        (d.items || []).forEach(it => origDayMap.set('acc:' + it.liftId + ':' + d.id, d.name));
-      });
-      openM(`<div class="mhead"><div><h3 class="h2">✨ Evidence-Based Auto-Arrange</h3><div class="dm">Optimizes recoverability spacing &amp; acute exercise order</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+      openM(`<div class="mhead"><div><h3 class="h2">✨ Evidence-Based Auto-Arrange</h3><div class="dm">Directional Practice-vs-Tissue spacing &amp; acute order</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <div class="mbody" style="gap:10px">
           <div>
             <label class="lbl">Scope</label>
@@ -3613,19 +3920,21 @@
             ${res.reasons.map(r => `<div style="font-size:11.5px;font-weight:700">• ${esc(r)}</div>`).join('')}
           </div>
           <div class="col" style="gap:7px">
-            <div class="rb"><span class="lbl" style="margin:0">Proposed Preview</span><span class="tag ${res.changed ? 't-mint' : ''}">${res.changed ? 'Changes Ready' : 'No Changes'}</span></div>
+            <div class="rb"><span class="lbl" style="margin:0">Proposed Preview</span><span class="tag ${res.changed ? 't-blue' : 't-mint'}">${res.changed ? 'Changes Ready' : 'Already Optimally Spaced'}</span></div>
             ${res.days.map((d, di) => {
               const sbd = U.profile.isPowerlifter ? (d.sbdSlots || []) : [];
               return `<div class="arr-prev-day">
                 <div class="rb"><span class="h3">${esc(d.name)}</span><span class="dm mono">${sbd.length + d.items.length} lifts</span></div>
                 ${!sbd.length && !d.items.length ? '<div class="dm">Rest / Empty</div>' : ''}
                 ${sbd.map(sl => {
-                  const ex = findEx(sl.liftId), from = origDayMap.get('sbd:' + sl.id);
-                  return `<div class="arr-item" style="background:var(--blue-soft)"><span class="tr"><strong>SBD</strong> · ${esc(ex?.name || 'SBD')}</span>${from && from !== d.name ? `<span class="tag t-amb">← ${esc(from)}</span>` : ''}</div>`;
+                  const ex = findEx(sl.liftId);
+                  const movedFrom = (sl._origDayIdx != null && sl._origDayIdx !== di) ? sl._origDayName : null;
+                  return `<div class="arr-item" style="background:var(--blue-soft)"><span class="tr"><strong>SBD</strong> · ${esc(ex?.name || 'SBD')}</span>${movedFrom ? `<span class="tag t-amb s0">← ${esc(movedFrom)}</span>` : ''}</div>`;
                 }).join('')}
                 ${d.items.map((it, idx) => {
                   const ex = findEx(it.liftId);
-                  return `<div class="arr-item"><span class="tr">${it.pinned ? '📌 ' : ''}${it.superset ? `[SS-${esc(it.superset)}] ` : `${idx + 1}. `}${esc(ex?.name || 'Lift')}</span><span class="dm s0" style="font-size:10px">${esc(ex?.muscle || '')}</span></div>`;
+                  const movedFrom = (it._origDayIdx != null && it._origDayIdx !== di) ? it._origDayName : null;
+                  return `<div class="arr-item"><span class="tr">${it.pinned ? '📌 ' : ''}${it.superset ? `[SS-${esc(it.superset)}] ` : `${idx + 1}. `}${esc(ex?.name || 'Lift')}</span>${movedFrom ? `<span class="tag t-amb s0">← ${esc(movedFrom)}</span>` : `<span class="dm s0" style="font-size:10px">${esc(ex?.muscle || '')}</span>`}</div>`;
                 }).join('')}
               </div>`;
             }).join('')}
@@ -3640,6 +3949,11 @@
       const res = computeAutoArrange(state.arrScope, state.arrDay, state.arrTarget);
       if (!res.changed) { closeM(); return; }
       state.undoArrange = { days: JSON.parse(JSON.stringify(U.days)), at: Date.now() };
+      // Strip temporary preview provenance fields before saving
+      res.days.forEach(d => {
+        (d.sbdSlots || []).forEach(sl => { delete sl._origDayIdx; delete sl._origDayName; });
+        (d.items || []).forEach(it => { delete it._origDayIdx; delete it._origDayName; });
+      });
       U.days = res.days;
       syncFreqFromSlots(); save(); closeM(); renderKeepScroll();
       toast('Program arranged — tap Undo anytime to revert', 'mint');
