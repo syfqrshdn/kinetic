@@ -1,0 +1,2519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FEF9EC" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="KINETIC" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='28' fill='%232563EB'/%3E%3Cpath d='M18 66h14l12-28 20 52 16-36 10 12h14' fill='none' stroke='%23FFFFFF' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='28' fill='%232563EB'/%3E%3Cpath d='M18 66h14l12-28 20 52 16-36 10 12h14' fill='none' stroke='%23FFFFFF' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <title>KINETIC — Strength &amp; Load Index</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    /* =====================================================================
+       KINETIC — CREDIT FACTORS MESH + NEO-BRUTALIST PASTEL HYBRID TOKENS
+       ===================================================================== */
+    :root {
+      --canvas: #F1F5FB;
+      --white: #FFFFFF;
+      --ink: #111827;
+      --slate: #64748B;
+      --line: #E2E8F0;
+      --blue: #2563EB;
+      --blue-d: #1D4ED8;
+      --blue-bg: #DBEAFE;
+      --blue-soft: #EFF6FF;
+      --amb: #B45309;
+      --amb-bg: #FEF3C7;
+      --amb-soft: #FFFBEB;
+      --orange: #F97316;
+      --mint: #15803D;
+      --mint-bg: #DCFCE7;
+      --mint-soft: #F0FDF4;
+      --red: #DC2626;
+      --red-bg: #FEE2E2;
+      --red-soft: #FEF2F2;
+      --bdr: 1.5px solid var(--ink);
+      --sh-lg: 0 3px 0 var(--ink);
+      --sh-md: 0 2.5px 0 var(--ink);
+      --sh-sm: 0 2px 0 var(--ink);
+      --sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background:
+        radial-gradient(circle at 92% 4%, rgba(253, 230, 138, 0.72) 0%, rgba(253, 230, 138, 0) 44%),
+        radial-gradient(circle at 8% 36%, rgba(219, 234, 254, 0.85) 0%, rgba(219, 234, 254, 0) 48%),
+        radial-gradient(circle at 92% 72%, rgba(253, 230, 138, 0.55) 0%, rgba(253, 230, 138, 0) 46%),
+        linear-gradient(160deg, #FEF9EC 0%, #F1F5FB 48%, #EBF3FE 100%);
+      background-attachment: fixed;
+      color: var(--ink);
+      font-family: var(--sans); font-size: 14px; line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+    button, input, select { font-family: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: none; padding: 0; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type=number] { -moz-appearance: textfield; }
+    .nosb::-webkit-scrollbar { display: none; }
+    .nosb { scrollbar-width: none; -ms-overflow-style: none; }
+
+    /* Centered Mobile-First App Shell */
+    #app { min-height: 100vh; width: 100%; display: flex; justify-content: center; }
+    .shell {
+      width: 100%; max-width: 480px; min-height: 100vh;
+      display: flex; flex-direction: column;
+      background: transparent; position: relative;
+    }
+    @media (min-width: 500px) { .shell { border-left: var(--bdr); border-right: var(--bdr); } }
+
+    /* Translucent Glass-Tactile Top Header (Safe-Area Ready) */
+    .hdr {
+      position: sticky; top: 0; z-index: 35;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-bottom: var(--bdr);
+      padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .brand-badge {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: var(--white); border: var(--bdr); box-shadow: var(--sh-sm);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .hdr-title { font-size: 16px; font-weight: 900; letter-spacing: 0.03em; line-height: 1.1; }
+    .hdr-date { font-size: 11px; font-weight: 600; color: var(--slate); margin-top: 2px; }
+    .hdr-pill {
+      min-height: 36px; padding: 0 11px; border-radius: 99px;
+      background: var(--white); border: var(--bdr); box-shadow: var(--sh-sm);
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 800; transition: transform 0.08s, box-shadow 0.08s;
+    }
+    .hdr-pill:active { transform: translateY(2px); box-shadow: none; }
+    .avatar-btn {
+      width: 38px; height: 38px; border-radius: 50%;
+      background: var(--ink); border: var(--bdr); box-shadow: var(--sh-sm);
+      color: var(--white); font-size: 12.5px; font-weight: 900;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+      transition: transform 0.08s, box-shadow 0.08s;
+    }
+    .avatar-btn:active { transform: translateY(2px); box-shadow: none; }
+
+    /* Floating Pill Navigation Bar */
+    .nav-wrap {
+      position: sticky; top: calc(61px + env(safe-area-inset-top, 0px)); z-index: 30;
+      padding: 10px 14px 4px;
+    }
+    .nav-pill {
+      background: rgba(255, 255, 255, 0.90);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: var(--bdr); border-radius: 99px;
+      box-shadow: var(--sh-lg); padding: 4px;
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px;
+    }
+    .nav-btn {
+      min-height: 38px; padding: 0 4px; border-radius: 99px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      font-size: 11px; font-weight: 800; letter-spacing: -0.01em; color: var(--slate);
+      border: 1.5px solid transparent; white-space: nowrap;
+      transition: all 0.12s ease;
+    }
+    .nav-btn.on {
+      background: var(--white); color: var(--ink);
+      border: var(--bdr); box-shadow: var(--sh-sm);
+    }
+    .nav-dot {
+      width: 5px; height: 5px; border-radius: 50%;
+      background: var(--orange); display: inline-block; flex-shrink: 0;
+    }
+
+    .main { flex: 1; padding: 10px 14px 100px; display: flex; flex-direction: column; gap: 14px; }
+
+    /* Neo-Brutalist + Soft Rounded Cards & Subcards */
+    .card {
+      background: rgba(255, 255, 255, 0.94);
+      border: var(--bdr); border-radius: 24px;
+      box-shadow: var(--sh-lg); padding: 15px;
+    }
+    .sub { background: rgba(241, 245, 251, 0.85); border: var(--bdr); border-radius: 18px; padding: 11px; }
+    .sub-flat { background: var(--canvas); border: 1.5px solid #CBD5E1; border-radius: 14px; padding: 8px 10px; }
+    .sub-white { background: var(--white); border: var(--bdr); border-radius: 18px; box-shadow: var(--sh-sm); padding: 10px 12px; }
+    .sub-blue { background: var(--blue-soft); border: var(--bdr); border-radius: 18px; box-shadow: var(--sh-sm); padding: 10px 12px; }
+
+    /* Credit Factors Warm-Teal to Golden-Amber Mesh Hero Card */
+    .hero-mesh {
+      background:
+        radial-gradient(circle at 12% 88%, #D99B4E 0%, rgba(217, 155, 78, 0) 56%),
+        radial-gradient(circle at 86% 18%, #1E5E74 0%, rgba(30, 94, 116, 0) 64%),
+        linear-gradient(135deg, #246A82 0%, #38829C 52%, #C98A42 100%);
+      color: var(--white);
+      border: var(--bdr); border-radius: 24px;
+      box-shadow: var(--sh-lg); padding: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .hero-ico {
+      width: 36px; height: 36px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1.5px solid rgba(255, 255, 255, 0.45);
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .hero-act {
+      width: 36px; height: 36px; border-radius: 50%;
+      background: var(--white); color: var(--ink);
+      border: var(--bdr); box-shadow: var(--sh-sm);
+      display: inline-flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 14px; flex-shrink: 0;
+      transition: transform 0.08s, box-shadow 0.08s;
+    }
+    .hero-act:active { transform: translateY(2px); box-shadow: none; }
+
+    /* 2x2 Bento Metric Grid (Credit Factors Inspired) */
+    .bento-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .bento {
+      background: rgba(255, 255, 255, 0.94);
+      border: var(--bdr); border-radius: 22px;
+      box-shadow: var(--sh-lg); padding: 12px 13px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+      text-align: left;
+    }
+    .bento-click { cursor: pointer; transition: transform 0.08s, box-shadow 0.08s; }
+    .bento-click:active { transform: translateY(2px); box-shadow: var(--sh-sm); }
+    .bento-ico {
+      width: 32px; height: 32px; border-radius: 50%;
+      border: 1.5px solid var(--ink);
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .bento-title { font-size: 11px; font-weight: 800; color: var(--ink); line-height: 1.2; }
+    .bento-val { font-size: 22px; font-weight: 900; line-height: 1; letter-spacing: -0.02em; }
+    .bento-unit { font-size: 11px; font-weight: 700; color: var(--slate); margin-left: 2px; }
+
+    /* 3 Pastel KPI Summary Cards */
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+    .kpi {
+      border: var(--bdr); border-radius: 20px; box-shadow: var(--sh-lg);
+      padding: 12px 6px; text-align: center;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    }
+    .kpi-click { cursor: pointer; transition: transform 0.08s, box-shadow 0.08s; }
+    .kpi-click:active { transform: translateY(2px); box-shadow: var(--sh-sm); }
+    .kpi-blue { background: var(--blue-bg); }
+    .kpi-amb { background: var(--amb-bg); }
+    .kpi-mint { background: var(--mint-bg); }
+    .kpi-red { background: var(--red-bg); }
+    .kpi-num { font-size: 20px; font-weight: 900; line-height: 1.05; }
+    .kpi-lbl { font-size: 11px; font-weight: 700; opacity: 0.85; }
+
+    /* Zero-Overflow 3-Column SBD Frequency Selector Grid */
+    .freq-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
+    .freq-card {
+      background: var(--white); border: var(--bdr); border-radius: 14px;
+      box-shadow: var(--sh-sm); padding: 8px; min-width: 0;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .freq-lbl { font-size: 11px; font-weight: 900; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .freq-sel-wrap { position: relative; width: 100%; min-width: 0; }
+    .freq-sel {
+      width: 100%; min-width: 0; appearance: none; -webkit-appearance: none;
+      background: var(--blue-bg); color: var(--blue-d);
+      border: var(--bdr); border-radius: 10px; padding: 7px 22px 7px 7px;
+      font-family: var(--mono); font-size: 11px; font-weight: 900;
+      cursor: pointer; outline: none;
+    }
+    .freq-chev { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); pointer-events: none; display: flex; }
+
+    /* Layout & Typography Helpers */
+    .row { display: flex; align-items: center; gap: 8px; }
+    .rb { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .rw { display: flex; flex-wrap: wrap; gap: 6px; }
+    .col { display: flex; flex-direction: column; gap: 10px; }
+    .g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .g5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+    .f1 { flex: 1; min-width: 0; } .s0 { flex-shrink: 0; } .mw0 { min-width: 0; }
+    .tr { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .div { height: 1.5px; background: var(--line); width: 100%; }
+    .h1 { font-size: 26px; font-weight: 900; letter-spacing: 0.04em; margin: 0; }
+    .h2 { font-size: 15px; font-weight: 900; margin: 0; }
+    .h3 { font-size: 13px; font-weight: 800; margin: 0; }
+    .mu { color: var(--slate); font-size: 12px; font-weight: 600; }
+    .dm { color: var(--slate); font-size: 11px; font-weight: 600; }
+    .lbl { display: block; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--slate); margin-bottom: 5px; }
+    .c-blue { color: var(--blue-d); } .c-amb { color: var(--amb); } .c-mint { color: var(--mint); } .c-red { color: var(--red); }
+
+    /* Tactile Buttons & Inputs */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 42px; padding: 0 14px; border-radius: 13px;
+      font-size: 12.5px; font-weight: 800;
+      border: var(--bdr); box-shadow: var(--sh-lg);
+      transition: transform 0.08s, box-shadow 0.08s;
+    }
+    .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: var(--sh-sm); }
+    .bsm { min-height: 35px; padding: 0 11px; font-size: 11.5px; border-radius: 11px; box-shadow: var(--sh-md); }
+    .bsm:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+    .bxs {
+      min-height: 29px; padding: 0 9px; font-size: 11px; font-weight: 800; border-radius: 9px;
+      border: var(--bdr); box-shadow: var(--sh-sm);
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      transition: transform 0.08s, box-shadow 0.08s;
+    }
+    .bxs:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+    .bf { width: 100%; }
+    .b-blue { background: var(--blue); color: var(--white); }
+    .b-white { background: var(--white); color: var(--ink); }
+    .b-blue-p { background: var(--blue-bg); color: var(--blue-d); }
+    .b-mint-p { background: var(--mint-bg); color: var(--mint); }
+    .b-amb-p { background: var(--amb-bg); color: var(--amb); }
+    .b-red-p { background: var(--red-bg); color: var(--red); }
+
+    .tag {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 8px; border-radius: 99px;
+      font-size: 10px; font-weight: 800; line-height: 1.2; letter-spacing: 0.01em;
+      white-space: nowrap; background: var(--canvas); color: var(--slate);
+    }
+    .t-blue { background: var(--blue-bg); color: var(--blue-d); }
+    .t-mint { background: var(--mint-bg); color: var(--mint); }
+    .t-amb { background: var(--amb-bg); color: var(--amb); }
+    .t-red { background: var(--red-bg); color: var(--red); }
+    .t-ink { background: var(--ink); color: var(--white); }
+
+    .inp, .sel {
+      width: 100%; min-width: 0; min-height: 40px; padding: 7px 11px;
+      border-radius: 12px; background: var(--white); border: var(--bdr);
+      color: var(--ink); font-size: 13px; font-weight: 600; outline: none;
+    }
+    .inp:focus, .sel:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-bg); }
+    .ism { min-height: 35px; padding: 5px 9px; font-size: 12px; border-radius: 10px; }
+
+    .seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 4px; background: var(--canvas); border: var(--bdr); border-radius: 14px; }
+    .seg3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .sb { min-height: 33px; border-radius: 10px; font-size: 11.5px; font-weight: 800; color: var(--slate); padding: 0 6px; border: 2px solid transparent; }
+    .sb.on { background: var(--blue); color: var(--white); border: var(--bdr); box-shadow: var(--sh-sm); }
+
+    .pills { display: flex; gap: 6px; overflow-x: auto; padding: 2px 1px 4px; }
+    .pill {
+      flex-shrink: 0; min-height: 32px; padding: 0 11px; border-radius: 11px;
+      background: var(--white); border: var(--bdr); box-shadow: var(--sh-sm);
+      color: var(--slate); font-size: 11.5px; font-weight: 800;
+      transition: transform 0.08s, box-shadow 0.08s;
+    }
+    .pill:active { transform: translateY(2px); box-shadow: none; }
+    .pill.on { background: var(--blue); color: var(--white); }
+    .pill.hi { background: var(--blue-bg); color: var(--blue-d); }
+
+    /* Tactile Switch & Smooth Continuous Range Sliders */
+    .sw { width: 50px; height: 28px; border-radius: 99px; background: var(--canvas); border: var(--bdr); padding: 3px; display: flex; align-items: center; flex-shrink: 0; transition: background 0.15s; }
+    .sw.on { background: var(--blue); }
+    .sw-k { width: 18px; height: 18px; border-radius: 50%; background: var(--white); border: var(--bdr); transition: transform 0.15s; }
+    .sw.on .sw-k { transform: translateX(22px); }
+
+    input[type=range] {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 8px;
+      border-radius: 99px; background: #CBD5E1; border: 1.5px solid var(--ink);
+      outline: none; cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 22px; height: 22px; border-radius: 50%;
+      background: var(--blue); border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink);
+    }
+    input[type=range]::-moz-range-thumb {
+      width: 22px; height: 22px; border-radius: 50%;
+      background: var(--blue); border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; border: 1.2px solid var(--ink); }
+    .ban-g { background: var(--mint-bg); border: var(--bdr); border-radius: 16px; padding: 11px 12px; font-size: 12px; }
+    .ban-a { background: var(--amb-bg); border: var(--bdr); border-radius: 16px; padding: 11px 12px; font-size: 12px; }
+    .ban-r { background: var(--red-bg); border: var(--bdr); border-radius: 16px; padding: 11px 12px; font-size: 12px; }
+    .empty { background: var(--canvas); border: 1.5px dashed #94A3B8; border-radius: 16px; padding: 18px 14px; text-align: center; color: var(--slate); font-size: 12px; font-weight: 600; }
+    .sbox { max-height: 440px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; padding-right: 2px; }
+    .ss-bar { border-left: 5px solid var(--orange) !important; }
+    .or-div { display: flex; align-items: center; gap: 10px; font-size: 10.5px; font-weight: 800; color: var(--slate); text-transform: uppercase; letter-spacing: 0.05em; }
+    .or-div::before, .or-div::after { content: ""; flex: 1; height: 1.5px; background: var(--line); }
+    .oauth-btn { width: 100%; min-height: 42px; padding: 0 14px; border-radius: 13px; border: var(--bdr); box-shadow: var(--sh-md); display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 12.5px; font-weight: 800; transition: transform 0.08s, box-shadow 0.08s; }
+    .oauth-btn:active { transform: translateY(2px); box-shadow: none; }
+    .oauth-g { background: var(--white); color: var(--ink); }
+    .oauth-a { background: var(--ink); color: var(--white); }
+
+    .setrow { background: var(--canvas); border: var(--bdr); border-radius: 18px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .setrow.dn { background: var(--mint-soft); }
+    .set-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.88fr) minmax(0, 1.08fr);
+      gap: 5px;
+      width: 100%;
+    }
+    .scell {
+      background: var(--white); border: 1.5px solid var(--ink); border-radius: 13px;
+      padding: 6px 4px; min-width: 0;
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+    }
+    .scell-rpe { min-width: 68px; background: var(--blue-soft); }
+    .slbl { font-size: 9px; font-weight: 800; text-transform: uppercase; color: var(--slate); letter-spacing: 0.02em; }
+    .sctl { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 2px; min-width: 0; }
+    .stpb {
+      width: 25px; height: 30px; border-radius: 8px;
+      background: var(--white); border: 1.5px solid var(--ink); box-shadow: 0 1.5px 0 var(--ink);
+      font-family: var(--mono); font-size: 14px; font-weight: 900;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .stpb:active { transform: translateY(1.5px); box-shadow: none; background: var(--blue-bg); }
+    .stpv {
+      flex: 1; width: 100%; min-width: 30px; background: none; border: none;
+      text-align: center; font-family: var(--mono); font-size: 13px; font-weight: 900;
+      padding: 6px 1px; outline: none;
+    }
+    .stpv-rpe {
+      font-size: 13px; min-width: 32px; padding: 6px 1px;
+      text-align: center; color: var(--blue-d);
+    }
+    .lbtn { min-height: 32px; padding: 0 11px; border-radius: 99px; background: var(--white); border: var(--bdr); box-shadow: var(--sh-sm); font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; }
+    .lbtn:active { transform: translateY(2px); box-shadow: none; }
+    .lbtn.dn { background: var(--mint-bg); color: var(--mint); }
+
+    /* Floating Rest Timer */
+    .tdock { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); right: 14px; z-index: 45; max-width: calc(100vw - 28px); }
+    @media (min-width: 500px) { .tdock { right: calc(50% - 226px); } }
+    .tpill { display: inline-flex; align-items: center; gap: 7px; padding: 10px 15px; border-radius: 99px; background: var(--white); border: var(--bdr); box-shadow: var(--sh-lg); font-family: var(--mono); font-size: 13px; font-weight: 900; }
+    .tpill.fin { background: var(--mint-bg); color: var(--mint); animation: tp 0.7s infinite alternate; }
+    @keyframes tp { from { transform: scale(1); } to { transform: scale(1.05); } }
+    .tcard { width: 292px; background: var(--white); border: var(--bdr); border-radius: 18px; box-shadow: 0 5px 0 var(--ink); padding: 13px; display: flex; flex-direction: column; gap: 9px; }
+
+    /* Charts, Bars & RPE Matrix */
+    .cwrap { background: var(--canvas); border: var(--bdr); border-radius: 14px; padding: 10px 8px 8px; overflow: hidden; }
+    .csvg { width: 100%; height: auto; display: block; overflow: visible; }
+    .hit { cursor: pointer; }
+    .bar-bg { width: 100%; height: 8px; background: var(--white); border: 1.5px solid var(--ink); border-radius: 99px; overflow: hidden; }
+    .bar-fg { height: 100%; border-radius: 99px; transition: width 0.25s ease; }
+
+    .twrap { overflow-x: auto; border-radius: 14px; border: var(--bdr); background: var(--white); }
+    table.mtx { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 10.5px; text-align: center; }
+    table.mtx th, table.mtx td { padding: 6px 2px; border-bottom: 1px solid var(--line); }
+    table.mtx thead { background: var(--blue-soft); }
+    table.mtx .rw-w { font-size: 11px; font-weight: 900; line-height: 1.2; }
+    table.mtx .rw-p { width: 42px; height: 24px; text-align: center; background: var(--canvas); border: 1.5px solid var(--ink); border-radius: 6px; color: var(--blue-d); font-family: var(--mono); font-size: 10px; font-weight: 800; }
+    table.mtx .rm1-inp { width: 56px; height: 28px; text-align: center; background: var(--white); border: var(--bdr); border-radius: 8px; color: var(--blue-d); font-family: var(--mono); font-size: 11.5px; font-weight: 900; outline: none; }
+
+    /* Modals & Toasts */
+    .mback { position: fixed; inset: 0; z-index: 50; background: rgba(17,24,39,0.55); backdrop-filter: blur(3px); display: none; align-items: flex-end; justify-content: center; }
+    .mback.open { display: flex; }
+    @media (min-width: 500px) { .mback { align-items: center; padding: 16px; } }
+    .msheet { width: 100%; max-width: 460px; max-height: 92vh; background: var(--white); border: var(--bdr); box-shadow: 0 6px 0 var(--ink); border-radius: 20px 20px 0 0; display: flex; flex-direction: column; overflow: hidden; }
+    @media (min-width: 500px) { .msheet { border-radius: 18px; } }
+    .mhead { padding: 13px 15px; border-bottom: var(--bdr); display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--canvas); }
+    .mbody { padding: 14px 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; }
+    .mfoot { padding: 11px 15px; border-top: var(--bdr); display: flex; gap: 8px; justify-content: flex-end; background: var(--canvas); }
+
+    .toasts { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 60; width: 92%; max-width: 420px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+    .toast { background: var(--white); border: var(--bdr); box-shadow: var(--sh-md); border-radius: 13px; padding: 10px 13px; font-size: 12px; font-weight: 800; display: flex; align-items: center; gap: 8px; transition: opacity 0.2s, transform 0.2s; }
+    .auth { width: 100%; max-width: 400px; min-height: 100vh; padding: 26px 16px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="timerHost"></div>
+  <div id="mBack" class="mback" onclick="if(event.target.id==='mBack')closeM()">
+    <div id="mSheet" class="msheet" onclick="event.stopPropagation()"></div>
+  </div>
+  <div id="toasts" class="toasts"></div>
+  <input type="file" id="jsonIn" accept=".json,application/json" style="display:none" onchange="onImport(event)" />
+
+  <script>
+    /* =====================================================================
+       1. LEVERAGE-CLASSIFIED EXERCISE CATALOG (COMPACT TUPLES)
+       Format: [id, name, primaryMuscle, secondaryMuscle, regionLabel, equip, cenMult, eimdTier, overlapKey, sbdKey]
+       - Includes 5 distinct Tricep Extensions + Pushdowns (Fix 3)
+       - Excludes Iliac Lat Pulldown
+       - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
+       ===================================================================== */
+    const K_REG = 'kinetic_accounts_v8', K_ACT = 'kinetic_active_v8', K_PFX = 'kinetic_u_';
+    const MUSCLES = ['Quads','Hamstrings','Glutes','Adductors','Chest','Lats','Upper Back','Shoulders','Biceps','Triceps','Calves/Core'];
+    const EQUIPS = ['All','Machine','Cable','Dumbbell','Barbell'];
+    const RPE_COLS = [10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6];
+
+    // Research-grounded baseline force-capacity recovery hours per muscle group
+    const MUSCLE_BASE_HRS = {
+      Quads: 34, Hamstrings: 36, Glutes: 32, Adductors: 30,
+      Chest: 30, Lats: 26, 'Upper Back': 26, Shoulders: 22,
+      Biceps: 26, Triceps: 26, 'Calves/Core': 20
+    };
+
+    const EX_TUPLES = [
+      // SBD & Close Competition Variations
+      ['sbd_sq','Comp Squat','Quads','Glutes','Quads · Glutes · Adductors','Barbell',1.35,'High','squat','squat'],
+      ['sbd_bp','Comp Bench','Chest','Triceps','Mid Chest · Triceps','Barbell',1.0,'Mod','press','bench'],
+      ['sbd_dl','Comp Deadlift','Hamstrings','Glutes','Hamstrings · Glutes · Erectors','Barbell',1.35,'Mod','hinge','deadlift'],
+      ['sbd_psq','Pause Squat','Quads','Glutes','Quads · Glutes','Barbell',1.35,'High','squat','squat'],
+      ['sbd_pbp','Pause Bench','Chest','Triceps','Mid Chest · Triceps','Barbell',1.0,'Mod','press','bench'],
+      ['sbd_pdl','Pause Deadlift','Hamstrings','Glutes','Hamstrings · Glutes','Barbell',1.35,'Mod','hinge','deadlift'],
+      ['ex_cgb','Close-Grip Bench','Triceps','Chest','Triceps · Mid Chest','Barbell',1.0,'Mod','press','bench'],
+      // Quads
+      ['ex_q1','Hack Squat','Quads','Glutes','Quads','Machine',1.0,'High','squat'],
+      ['ex_q2','Pendulum Squat','Quads','Glutes','Quads · Glutes','Machine',1.0,'High','squat'],
+      ['ex_q3','Leg Press','Quads','Glutes','Quads · Glutes','Machine',1.0,'Mod','squat'],
+      ['ex_q4','Leg Extension','Quads',null,'Quads · Rectus Femoris','Machine',0.75,'Low'],
+      ['ex_q5','High-Bar Squat','Quads','Glutes','Quads · Glutes','Barbell',1.35,'High','squat'],
+      ['ex_q6','Smith Machine Squat','Quads','Glutes','Quads · Glutes','Machine',1.0,'High','squat'],
+      // Hamstrings
+      ['ex_h1','Stiff-Legged Deadlift (SLDL)','Hamstrings','Glutes','Hamstrings · Glutes','Barbell',1.35,'High','hinge'],
+      ['ex_h2','Lying Hamstring Curl','Hamstrings',null,'Hamstrings','Machine',0.75,'Low'],
+      ['ex_h3','Seated Leg Curl','Hamstrings',null,'Hamstrings','Machine',0.75,'High'],
+      ['ex_h4','DB SLDL','Hamstrings','Glutes','Hamstrings · Glutes','Dumbbell',1.0,'High','hinge'],
+      // Glutes
+      ['ex_g1','Romanian Deadlift (RDL)','Glutes','Hamstrings','Hamstrings · Glutes','Barbell',1.25,'High','hinge'],
+      ['ex_g2','45° Back Extension','Glutes','Hamstrings','Glutes · Hamstrings','Machine',1.0,'Mod','hinge'],
+      ['ex_g3','Bulgarian Split Squat','Glutes','Quads','Glutes · Quads','Dumbbell',1.25,'High','squat'],
+      ['ex_g4','Hip Abductor Machine','Glutes',null,'Upper Glutes · Glute Medius','Machine',0.75,'Low'],
+      ['ex_g5','Hip Thrust Machine','Glutes',null,'Glute Max','Machine',0.75,'Low'],
+      // Adductors
+      ['ex_a1','Hip Adductor Machine','Adductors',null,'Adductors','Machine',0.75,'Mod'],
+      ['ex_a2','Cable Hip Adduction','Adductors',null,'Adductors','Cable',0.75,'Low'],
+      ['ex_a3','Sumo DB Squat','Adductors','Glutes','Adductors · Glutes','Dumbbell',1.0,'High','squat'],
+      // Chest
+      ['ex_c0','Top-Half DB Pullover','Chest','Triceps','Lower Chest · Triceps Long Head','Dumbbell',0.75,'Mod'],
+      ['ex_c1','Elbow-Padded Pec Deck','Chest',null,'Mid Chest','Machine',0.75,'Mod'],
+      ['ex_c2','Flat Machine Press','Chest','Triceps','Mid Chest · Triceps','Machine',0.75,'Mod','press'],
+      ['ex_c3','Incline Machine Press','Chest','Shoulders','Upper Chest · Front Delts','Machine',0.75,'Mod','press'],
+      ['ex_c4','Incline DB Press','Chest','Shoulders','Upper Chest · Front Delts','Dumbbell',1.0,'High','press'],
+      ['ex_c5','Weighted Dip','Chest','Triceps','Lower Chest · Triceps','Machine',1.0,'High','press'],
+      ['ex_c6','Seated Cable Fly','Chest',null,'Mid Chest','Cable',0.75,'Mod'],
+      // Lats
+      ['ex_l1','Wide-Grip Lat Pulldown','Lats','Upper Back','Upper Lats · Teres Major','Cable',0.75,'Mod'],
+      ['ex_l2','Neutral-Grip Lat Pulldown','Lats','Upper Back','Lats · Mid Back','Cable',0.75,'Mod'],
+      ['ex_l3','Single-Arm Cable Pulldown','Lats',null,'Lower Lats','Cable',0.75,'Mod'],
+      ['ex_l4','Straight-Arm Cable Pulldown','Lats','Triceps','Lats · Triceps Long Head','Cable',0.75,'Low'],
+      ['ex_l5','Pull-Up','Lats','Upper Back','Lats · Upper Back','Machine',1.0,'High'],
+      ['ex_l6','Machine Pullover','Lats','Chest','Lats · Lower Chest','Machine',0.75,'Mod'],
+      // Upper Back
+      ['ex_u1','Chest-Supported T-Bar Row','Upper Back','Lats','Mid Traps · Rhomboids','Machine',1.0,'Mod'],
+      ['ex_u2','Kelso Shrug','Upper Back',null,'Mid Traps · Rhomboids','Machine',0.75,'Low'],
+      ['ex_u3','Seated Wide Cable Row','Upper Back',null,'Mid Traps · Rhomboids · Rear Delts','Cable',1.0,'Mod'],
+      ['ex_u4','Chest-Supported DB Row','Upper Back','Lats','Mid Traps · Rhomboids','Dumbbell',1.0,'Mod'],
+      ['ex_u5','Pendlay Barbell Row','Upper Back','Hamstrings','Mid Traps · Rhomboids · Erectors','Barbell',1.25,'Mod','hinge'],
+      // Shoulders
+      ['ex_s1','Machine Shoulder Press','Shoulders','Triceps','Front · Side Delts','Machine',0.75,'Low'],
+      ['ex_s2','Cable Y-Raise','Shoulders','Upper Back','Side Delts','Cable',0.75,'Low'],
+      ['ex_s3','Lateral Raise Machine','Shoulders',null,'Side Delts','Machine',0.75,'Low'],
+      ['ex_s4','Rear Delt Fly','Shoulders','Upper Back','Rear Delts','Machine',0.75,'Low'],
+      ['ex_s5','Cable Lateral Raise','Shoulders',null,'Side Delts','Cable',0.75,'Low'],
+      // Biceps
+      ['ex_b1','Recline DB Curl','Biceps',null,'Biceps Long Head','Dumbbell',0.75,'High'],
+      ['ex_b2','Bayesian Cable Curl','Biceps',null,'Biceps Long Head','Cable',0.75,'High'],
+      ['ex_b3','Preacher Curl','Biceps',null,'Biceps Short Head · Brachialis','Machine',0.75,'Mod'],
+      ['ex_b4','Hammer Curl','Biceps',null,'Brachialis · Forearms','Dumbbell',0.75,'Low'],
+      ['ex_b5','EZ-Bar Curl','Biceps',null,'Biceps','Barbell',0.75,'Mod'],
+      // Triceps — Distinct Extensions (Long-Head Bias) vs. Pushdowns (Lateral/Medial Bias)
+      ['tri_oh_cab','Overhead Cable Tricep Extension','Triceps',null,'Triceps Long Head','Cable',0.75,'Mod'],
+      ['tri_sa_cab','Single-Arm Cable Tricep Extension','Triceps',null,'Triceps Long · Lateral Head','Cable',0.75,'Mod'],
+      ['tri_inc_db','Incline DB Tricep Extension','Triceps',null,'Triceps Long Head','Dumbbell',0.75,'High'],
+      ['tri_ez','EZ-Bar Tricep Extension','Triceps',null,'Triceps Long · Medial Head','Barbell',0.85,'High'],
+      ['tri_mach','Machine Tricep Extension','Triceps',null,'Triceps Lateral · Medial Head','Machine',0.75,'Low'],
+      ['tri_pd_bar','Cable Tricep Pushdown','Triceps',null,'Triceps Lateral · Medial Head','Cable',0.75,'Low'],
+      ['tri_pd_rope','Rope Pushdown','Triceps',null,'Triceps Lateral · Medial Head','Cable',0.75,'Low'],
+      ['ex_t1','JM Press','Triceps','Chest','Triceps','Barbell',1.0,'Mod'],
+      ['ex_t3','Seated Dip Machine','Triceps','Chest','Triceps · Lower Chest','Machine',0.75,'Mod'],
+      // Calves/Core
+      ['ex_k1','Standing Calf Raise','Calves/Core',null,'Gastrocnemius','Machine',0.75,'Mod'],
+      ['ex_k2','Seated Calf Raise','Calves/Core',null,'Soleus','Machine',0.75,'Low'],
+      ['ex_k3','Cable Crunch','Calves/Core',null,'Abs','Cable',0.75,'Low']
+    ];
+
+    const BASE_EX = EX_TUPLES.map(([id, name, m1, m2, reg, eq, cen, eimd, ov, sbd]) => ({
+      id, name, muscle: m1, secMuscle: m2 || null, region: reg, equip: eq,
+      cenMult: cen, eimdTier: eimd || 'Mod', overlap: ov || null,
+      sbdKey: sbd || null, isSbd: !!sbd && id.startsWith('sbd_')
+    }));
+    const SBD_VARS = BASE_EX.filter(e => e.sbdKey);
+    const SBD_MAIN = { squat: 'sbd_sq', bench: 'sbd_bp', deadlift: 'sbd_dl' };
+    const SBD_ALT = { squat: 'sbd_psq', bench: 'sbd_pbp', deadlift: 'sbd_pdl' };
+
+    // 5 Coach-Free App-Programmed SBD Methods
+    const SBD_METHODS = [
+      { id: 'anchor', name: 'Heavy Single + Back-Offs', desc: '1 crisp top single (RPE 7.5–8.0) followed by controlled % back-off sets.' },
+      { id: 'skill', name: 'Crisp Submax Skill', desc: 'Fast submaximal doubles (RPE 5.0–5.5) on a 2-minute clock for bar speed.' },
+      { id: 'minimal', name: 'Minimalist Heavy Sets', desc: 'Minimum effective dose (1×1 + 2 back-offs) designed for tight time caps.' },
+      { id: 'steady', name: 'Steady Rep Progression', desc: 'Zero singles. Straight 3–5 rep working sets at RPE 6.5–7.5.' },
+      { id: 'hybrid', name: 'Balanced Hybrid', desc: 'Pairs competition lifts with pause variations across submaximal rep ranges.' }
+    ];
+
+    // Standard RPE-to-%1RM Calibration Table (Reps 1-10 x RPE 10.0..6.0 in 0.5 steps)
+    const DEF_RPE = {
+      1: {10:100,9.5:97.8,9:95.5,8.5:93.9,8:92.2,7.5:90.7,7:89.2,6.5:87.8,6:86.3},
+      2: {10:95.5,9.5:93.9,9:92.2,8.5:90.7,8:89.2,7.5:87.8,7:86.3,6.5:85.0,6:83.7},
+      3: {10:92.2,9.5:90.7,9:89.2,8.5:87.8,8:86.3,7.5:85.0,7:83.7,6.5:82.4,6:81.1},
+      4: {10:89.2,9.5:87.8,9:86.3,8.5:85.0,8:83.7,7.5:82.4,7:81.1,6.5:79.9,6:78.6},
+      5: {10:86.3,9.5:85.0,9:83.7,8.5:82.4,8:81.1,7.5:79.9,7:78.6,6.5:77.4,6:76.3},
+      6: {10:83.7,9.5:82.4,9:81.1,8.5:79.9,8:78.6,7.5:77.4,7:76.3,6.5:75.1,6:74.0},
+      7: {10:81.1,9.5:79.9,9:78.6,8.5:77.4,8:76.3,7.5:75.1,7:74.0,6.5:72.9,6:71.8},
+      8: {10:78.6,9.5:77.4,9:76.3,8.5:75.1,8:74.0,7.5:72.9,7:71.8,6.5:70.7,6:69.7},
+      9: {10:76.3,9.5:75.1,9:74.0,8.5:72.9,8:71.8,7.5:70.7,7:69.7,6.5:68.7,6:67.7},
+      10:{10:74.0,9.5:72.9,9:71.8,8.5:70.7,8:69.7,7.5:68.7,7:67.7,6.5:66.7,6:65.7}
+    };
+
+    /* =====================================================================
+       2. STATE, ISOLATED STORAGE, SCROLL PRESERVATION & LOAD INDEX ENGINE
+       ===================================================================== */
+    let activeId = null, U = null, draftP = null, draftB = null, askCb = null;
+    let savedModalScroll = { winY: 0, boxY: 0 }; // Captured before opening Add-to-Day modal
+    const state = {
+      auth: 'signin', tab: 'train', dayId: null, block: 'Block 1', optCI: false, ovr: false,
+      ci: { sleep: 7.0, fatigue: 2, energy: 4, time: 60, joints: {} },
+      libSearch: '', lMuscle: 'All', lEquip: 'All', lastAddDayId: null,
+      pSearch: '', pMuscle: 'All', pEquip: 'All', pLift: null, pMetric: 'e1rm', pWin: 'all', pNode: null,
+      rpe1rm: 0, rpeEditPct: false, openHist: new Set()
+    };
+    const tm = { open: false, run: false, dn: false, dur: 120, rem: 120, why: 'PCr Resynthesis', iid: null };
+
+    const uid = p => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,5)}`;
+    const esc = v => v == null ? '' : String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    const escJs = v => String(v || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+    const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
+    const stepW = u => u === 'lb' ? 5 : 2.5;
+    const roundLoad = (v, u) => { const n = Number(v); if (!n || n <= 0) return 0; const s = stepW(u || U?.profile?.unit); return Math.max(s, Math.round(n / s) * s); };
+    const snapHalf = (v, lo = 5, hi = 10) => Math.max(lo, Math.min(hi, Math.round(Number(v) * 2) / 2));
+    const fmtToday = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const initials = n => { const p = String(n || 'KI').trim().split(/\s+/); return (p.length > 1 ? p[0][0] + p[1][0] : p[0].slice(0, 2)).toUpperCase(); };
+
+    const getReg = () => { try { return JSON.parse(localStorage.getItem(K_REG) || '{}'); } catch { return {}; } };
+    const setReg = r => { try { localStorage.setItem(K_REG, JSON.stringify(r)); } catch { toast('Storage error', 'red'); } };
+    const save = () => { if (activeId && U) try { localStorage.setItem(K_PFX + activeId, JSON.stringify(U)); } catch { toast('Storage full — export JSON', 'red'); } };
+
+    // FIX 2: Scroll-preserving re-render helper (preserves window.scrollY + inner container scrollTop)
+    function renderKeepScroll(boxSelector = '#lib-list', preset = null) {
+      const winY = preset ? preset.winY : window.scrollY;
+      const box = boxSelector ? document.querySelector(boxSelector) : null;
+      const boxY = preset ? preset.boxY : (box ? box.scrollTop : 0);
+      render();
+      const applyScroll = () => {
+        window.scrollTo({ top: winY, left: 0, behavior: 'instant' });
+        if (boxSelector) {
+          const restored = document.querySelector(boxSelector);
+          if (restored) restored.scrollTop = boxY;
+        }
+      };
+      applyScroll();
+      requestAnimationFrame(applyScroll);
+    }
+
+    const defBase = () => ({ squat: 0, bench: 0, deadlift: 0, meta: { squat: { m:'known', w:0, r:5, rpe:8 }, bench: { m:'known', w:0, r:5, rpe:8 }, deadlift: { m:'known', w:0, r:5, rpe:8 } } });
+    function blankUser(id, name) {
+      const days = ['A','B','C'].map(l => ({ id: uid('d'), name: `Day ${l}`, sbdSlots: [], items: [] }));
+      return {
+        v: 8, id, username: name, onboarded: false,
+        profile: { displayName: name, unit: 'kg', weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], isPowerlifter: false, sbdMode: 'auto', sysSens: 1.0 },
+        sbdPrefs: { avoidSingles: false, fastSessions: false, volPref: 'Moderate', method: 'anchor', freq: { squat: 1, bench: 2, deadlift: 1 } },
+        sbdBaselines: defBase(),
+        rpeTable: JSON.parse(JSON.stringify(DEF_RPE)),
+        customEx: [], days, activeSession: null, history: []
+      };
+    }
+    function loadUser(id, fb) {
+      try {
+        const raw = localStorage.getItem(K_PFX + id);
+        if (!raw) return blankUser(id, fb || id);
+        const p = JSON.parse(raw), b = blankUser(id, p.username || fb || id);
+        return {
+          ...b, ...p,
+          profile: { ...b.profile, ...(p.profile || {}) },
+          sbdPrefs: { ...b.sbdPrefs, ...(p.sbdPrefs || {}), freq: { ...b.sbdPrefs.freq, ...(p.sbdPrefs?.freq || {}) } },
+          sbdBaselines: {
+            ...defBase(), ...(p.sbdBaselines || {}),
+            meta: {
+              squat: { ...defBase().meta.squat, ...(p.sbdBaselines?.meta?.squat || {}) },
+              bench: { ...defBase().meta.bench, ...(p.sbdBaselines?.meta?.bench || {}) },
+              deadlift: { ...defBase().meta.deadlift, ...(p.sbdBaselines?.meta?.deadlift || {}) }
+            }
+          },
+          rpeTable: p.rpeTable || b.rpeTable,
+          customEx: Array.isArray(p.customEx) ? p.customEx : [],
+          days: (Array.isArray(p.days) && p.days.length ? p.days : b.days).map(d => ({ sbdSlots: [], items: [], ...d })),
+          history: Array.isArray(p.history) ? p.history : []
+        };
+      } catch { return blankUser(id, fb || id); }
+    }
+
+    const allEx = () => [...BASE_EX, ...(U?.customEx || [])];
+    const findEx = id => allEx().find(e => e.id === id) || null;
+
+    // FIX 4: Specific SBD Day Summary Formatter ("Squat + 6 lifts", "Squat & Bench + 4 lifts", etc.)
+    function formatDaySummary(day, noun = 'lift') {
+      if (!day) return 'No lifts';
+      const sbdSlots = U?.profile?.isPowerlifter ? (day.sbdSlots || []) : [];
+      const sbdNames = [];
+      const labelMap = { squat: 'Squat', bench: 'Bench', deadlift: 'Deadlift' };
+      sbdSlots.forEach(sl => {
+        const ex = findEx(sl.liftId);
+        if (!ex) return;
+        const shortName = (ex.sbdKey && labelMap[ex.sbdKey]) ? labelMap[ex.sbdKey] : ex.name;
+        if (!sbdNames.includes(shortName)) sbdNames.push(shortName);
+      });
+      const accCount = (day.items || []).length;
+      const sbdLabel =
+        sbdNames.length === 0 ? '' :
+        sbdNames.length === 1 ? sbdNames[0] :
+        sbdNames.length === 2 ? `${sbdNames[0]} & ${sbdNames[1]}` :
+        `${sbdNames.slice(0, -1).join(', ')} & ${sbdNames[sbdNames.length - 1]}`;
+      const accLabel = accCount > 0 ? `${accCount} ${accCount === 1 ? noun : noun + 's'}` : '';
+      if (sbdLabel && accLabel) return `${sbdLabel} + ${accLabel}`;
+      return sbdLabel || accLabel || 'No lifts';
+    }
+
+    function pct1RM(reps, rpe) {
+      const r = Math.min(10, Math.max(1, Math.round(Number(reps) || 1)));
+      const e = snapHalf(rpe, 5, 10);
+      const row = U?.rpeTable?.[r] || DEF_RPE[r];
+      if (e >= 6) return Number(row[e] ?? DEF_RPE[r][e] ?? 85);
+      return Math.max(50, Number(row[6] ?? DEF_RPE[r][6]) - (6 - e) * 2.6);
+    }
+    function calcE1RM(w, reps, eff, etype, roundSbd = false) {
+      const wt = Number(w) || 0, r = Number(reps) || 0;
+      if (wt <= 0 || r <= 0) return 0;
+      const rpe = etype === 'RIR' ? snapHalf(10 - Number(eff), 5, 10) : snapHalf(eff, 5, 10);
+      const raw = wt / (pct1RM(r, rpe) / 100);
+      return roundSbd ? roundLoad(raw, U?.profile?.unit) : +raw.toFixed(1);
+    }
+
+    // Load Index Engine: Local Load (peripheral) & Central Load (supraspinal/afferent)
+    function calcSetLoad(reps, eff, etype, cenMult) {
+      const r = Math.max(1, Math.round(Number(reps) || 1));
+      const rpe = etype === 'RIR' ? Math.max(5, Math.min(10, 10 - Number(eff))) : Math.max(5, Math.min(10, Number(eff)));
+      const rir = Math.max(0, 10 - rpe);
+      const sens = Number(U?.profile?.sysSens) || 1.0;
+
+      const local = rir <= 3 ? +(1.05 - rir * 0.18).toFixed(2) : Math.max(0.22, +(0.51 - (rir - 3) * 0.11).toFixed(2));
+      const effFactor = rpe >= 9 ? 0.85 + (rpe - 9) * 0.22 : rpe >= 7 ? 0.50 + (rpe - 7) * 0.175 : Math.max(0.22, 0.50 - (7 - rpe) * 0.12);
+      let affFactor = 1.0;
+      if (r <= 5 && rpe <= 7.0) affFactor = 0.85;
+      else if (r >= 8 && rir <= 2.5) affFactor = 1.18 + Math.min(0.14, (r - 8) * 0.025);
+      else if (r >= 8) affFactor = 1.08;
+
+      const central = +(effFactor * (Number(cenMult) || 0.75) * affFactor * sens).toFixed(2);
+      return { local, central };
+    }
+
+    function t7Central(incLive = false) {
+      const cut = Date.now() - 7 * 864e5;
+      let sum = (U?.history || []).reduce((a, s) => new Date(s.date).getTime() >= cut ? a + (Number(s.totalCentral) || 0) : a, 0);
+      if (incLive && U?.activeSession) sum += liveTotals().cen;
+      return +sum.toFixed(1);
+    }
+    function t7Sets() {
+      const cut = Date.now() - 7 * 864e5;
+      return (U?.history || []).reduce((a, s) => new Date(s.date).getTime() >= cut ? a + (Number(s.totalSets) || 0) : a, 0);
+    }
+
+    // Opt-In Research-Based Muscle Recovery Status Calculator
+    function computeMuscleRecovery() {
+      const now = Date.now(), sens = Number(U?.profile?.sysSens) || 1.0, sensScale = 1 + (sens - 1) * 0.45;
+      const map = {};
+      MUSCLES.forEach(m => { map[m] = { muscle: m, pct: 100, status: 'Ready', hrsSince: null, estWindow: 0, hrsLeft: 0 }; });
+
+      const sessions = [];
+      if (U?.activeSession) {
+        const liveEx = U.activeSession.exercises
+          .map(e => ({ ...e, sets: e.sets.filter(x => x.dn).map(x => ({ effort: x.e })) }))
+          .filter(e => e.sets.length);
+        if (liveEx.length) sessions.push({ ts: now, exercises: liveEx });
+      }
+      (U?.history || []).forEach(s => {
+        const ts = new Date(s.date).getTime();
+        if (now - ts <= 120 * 36e5) sessions.push({ ts, exercises: s.exercises || [] });
+      });
+
+      MUSCLES.forEach(m => {
+        let worstDeficit = 0, lastTrainedHrs = null, activeWindow = 0, maxHrsLeft = 0;
+        sessions.forEach(ses => {
+          const hrsAgo = Math.max(0, (now - ses.ts) / 36e5);
+          let effSets = 0, maxProxAdd = 0, eimdMult = 1.0, touched = false;
+
+          ses.exercises.forEach(ex => {
+            const meta = findEx(ex.liftId);
+            const m1 = ex.muscle || meta?.muscle, m2 = ex.secMuscle || meta?.secMuscle;
+            if (m1 !== m && m2 !== m) return;
+            const roleW = m1 === m ? 1.0 : 0.45;
+            const tier = ex.eimdTier || meta?.eimdTier || 'Mod';
+            const et = ex.effortType || (ex.isSbd ? 'RPE' : 'RIR');
+            const sets = ex.sets || [];
+            if (!sets.length) return;
+            touched = true;
+
+            let hardCount = 0;
+            sets.forEach(st => {
+              const rpe = et === 'RIR' ? 10 - Number(st.effort ?? st.e ?? 1) : Number(st.effort ?? st.e ?? 7);
+              const rir = Math.max(0, 10 - rpe);
+              if (rir <= 1.0) { maxProxAdd = Math.max(maxProxAdd, (rir <= 0.5 ? 20 : 15) * roleW); hardCount += 1.0 * roleW; }
+              else if (rir <= 2.5) { maxProxAdd = Math.max(maxProxAdd, 8 * roleW); hardCount += 0.78 * roleW; }
+              else { hardCount += 0.42 * roleW; }
+            });
+            effSets += hardCount;
+            if (tier === 'High' && roleW === 1.0) eimdMult = Math.max(eimdMult, 1.18);
+            else if (tier === 'Low' && eimdMult === 1.0) eimdMult = 0.88;
+          });
+
+          if (!touched) return;
+          if (lastTrainedHrs === null || hrsAgo < lastTrainedHrs) lastTrainedHrs = hrsAgo;
+
+          const base = MUSCLE_BASE_HRS[m] || 28;
+          let winHrs;
+          if (maxProxAdd === 0 && effSets <= 2.2) {
+            winHrs = Math.min(24, Math.max(18, base * 0.68));
+          } else {
+            const volAdd = effSets <= 1.1 ? 0 : Math.min(26, (effSets - 1) * 7.5);
+            winHrs = (base * 0.72 + maxProxAdd + volAdd) * eimdMult;
+          }
+          winHrs = Math.round(Math.max(18, Math.min(84, winHrs * sensScale)));
+
+          if (hrsAgo < winHrs) {
+            const remFrac = Math.pow(1 - hrsAgo / winHrs, 1.15);
+            const deficit = Math.min(82, remFrac * (maxProxAdd >= 14 ? 72 : maxProxAdd >= 8 ? 50 : 34));
+            if (deficit > worstDeficit) { worstDeficit = deficit; activeWindow = winHrs; maxHrsLeft = Math.ceil(winHrs - hrsAgo); }
+          } else if (activeWindow === 0) activeWindow = winHrs;
+        });
+
+        const pct = Math.max(18, Math.min(100, Math.round(100 - worstDeficit)));
+        map[m] = {
+          muscle: m, pct,
+          status: pct >= 85 ? 'Ready' : pct >= 55 ? 'Recovering' : 'Fatigued',
+          hrsSince: lastTrainedHrs !== null ? Math.round(lastTrainedHrs) : null,
+          estWindow: activeWindow, hrsLeft: pct >= 85 ? 0 : maxHrsLeft
+        };
+      });
+      return map;
+    }
+
+    function smartRestForSet(ex, set) {
+      const rpe = ex.etype === 'RIR' ? 10 - Number(set.e) : Number(set.e);
+      if (ex.isSbd && rpe <= 6.5) return { sec: 120, why: 'PCr Resynthesis (Submax SBD)' };
+      if ((ex.isSbd && rpe >= 7.5) || (Number(ex.cenMult) >= 1.0 && rpe >= 7.5)) return { sec: 180, why: 'Central Clearance' };
+      if (Number(ex.cenMult) <= 0.75) return { sec: 90, why: 'Local Clearance' };
+      return { sec: 150, why: 'Balanced Recovery' };
+    }
+
+    function lastLog(liftId) {
+      for (const s of (U?.history || [])) {
+        const ex = (s.exercises || []).find(x => x.liftId === liftId && (x.sets || []).length);
+        if (ex) {
+          let best = ex.sets[0];
+          ex.sets.forEach(st => { if ((st.e1rm || 0) > (best.e1rm || 0)) best = st; });
+          return { date: s.date, best, etype: ex.effortType || (ex.isSbd ? 'RPE' : 'RIR') };
+        }
+      }
+      return null;
+    }
+
+    function anchor1RM(sbdKey) {
+      if (!sbdKey) return 0;
+      const b = Number(U?.sbdBaselines?.[sbdKey]) || 0;
+      return b > 0 ? b : roundLoad(lastLog(SBD_MAIN[sbdKey])?.best?.e1rm || 0, U?.profile?.unit);
+    }
+
+    function suggestSlotW(slot) {
+      const ex = findEx(slot.liftId), u = U?.profile?.unit || 'kg', rm = anchor1RM(ex?.sbdKey);
+      if (rm <= 0) return { rm: 0, topW: 0, backW: 0 };
+      const isVar = !['sbd_sq','sbd_bp','sbd_dl'].includes(slot.liftId);
+      const effRm = rm * (isVar ? 0.93 : 1.0);
+      const topW = slot.topSingle ? roundLoad(effRm * (pct1RM(1, slot.topRpe || 7.5) / 100), u) : 0;
+      const br = parseInt(String(slot.reps), 10) || 2;
+      let backW = 0;
+      if (slot.mode === '%Single' && topW > 0) backW = roundLoad(topW * ((Number(slot.val) || 80) / 100), u);
+      else if (slot.mode === '%1RM') backW = roundLoad(effRm * ((Number(slot.val) || 75) / 100), u);
+      else backW = roundLoad(effRm * (pct1RM(br, snapHalf(slot.val || 6.5, 5, 10)) / 100), u);
+      return { rm, topW, backW };
+    }
+
+    function fmtSlot(slot) {
+      const u = U?.profile?.unit || 'kg', s = suggestSlotW(slot);
+      const tW = s.topW ? ` (~${s.topW}${u})` : '', bW = s.backW ? ` (~${s.backW}${u})` : '';
+      const top = slot.topSingle ? `1×1 @ RPE ${Number(slot.topRpe).toFixed(1)}${tW} + ` : '';
+      if (slot.mode === '%Single') return `${top}${slot.sets}×${slot.reps} @ ${slot.val}% single${bW}`;
+      if (slot.mode === '%1RM') return `${top}${slot.sets}×${slot.reps} @ ${slot.val}% 1RM${bW}`;
+      return `${top}${slot.sets}×${slot.reps} @ RPE ${Number(slot.val).toFixed(1)}${bW}`;
+    }
+
+    /* =====================================================================
+       3. SBD FREQUENCY, APP-PROGRAMMED METHODS & SMART CIRCUMSTANCE FLAGS
+       ===================================================================== */
+    function recommendMethod() {
+      const p = U.profile, pr = U.sbdPrefs;
+      const sc = { anchor: 62, skill: 60, minimal: 56, steady: 55, hybrid: 52 };
+      if (pr.avoidSingles) { sc.steady += 36; sc.skill += 28; sc.hybrid += 22; sc.anchor -= 42; sc.minimal -= 22; }
+      if (pr.fastSessions || p.timeCap <= 50) { sc.minimal += 34; sc.skill += 18; sc.hybrid -= 22; }
+      if (pr.volPref === 'Low') { sc.minimal += 22; sc.anchor += 10; sc.hybrid -= 18; }
+      if (pr.volPref === 'High') { sc.hybrid += 22; sc.skill += 18; sc.steady += 12; sc.minimal -= 16; }
+      if (p.weeklyDays >= 4) { sc.hybrid += 20; sc.skill += 16; }
+      if (p.weeklyDays <= 2) { sc.minimal += 18; sc.anchor += 14; sc.hybrid -= 24; }
+      if (p.recovery === 'Low') { sc.minimal += 18; sc.skill += 16; sc.hybrid -= 16; }
+      if (p.recovery === 'High' && p.timeCap >= 60) { sc.hybrid += 14; sc.anchor += 12; }
+      return Object.entries(sc).sort((a, b) => b[1] - a[1])[0][0];
+    }
+
+    function buildSbdSlot(liftKey, occIdx, totalFreq, methodId) {
+      const p = U.profile, pr = U.sbdPrefs;
+      const lowRec = p.recovery === 'Low', fast = pr.fastSessions || p.timeCap <= 45;
+      const jStr = (p.jointFlags || []).join(' ').toLowerCase();
+      const upJ = /(elbow|shoulder|wrist|pec|tricep)/.test(jStr);
+      const loJ = /(knee|hip|back|lumbar|ham|groin)/.test(jStr);
+      const jCap = (liftKey === 'bench' && upJ) || (liftKey !== 'bench' && loJ);
+      const vMod = pr.volPref === 'High' ? 1 : pr.volPref === 'Low' ? -1 : 0;
+      const cl = v => Math.max(2, Math.min(6, v + vMod));
+      const mainId = SBD_MAIN[liftKey], varId = SBD_ALT[liftKey];
+      const baseReps = liftKey === 'deadlift' ? '2' : '3', baseRest = liftKey === 'deadlift' ? 150 : 120;
+
+      if (occIdx > 0) {
+        if (methodId === 'hybrid') return { id: uid('sbd'), liftId: occIdx % 2 === 1 ? varId : mainId, topSingle: false, topRpe: 6.5, sets: cl(3), reps: baseReps, mode: 'RPE', val: jCap ? 5.5 : 6.0, rest: 120 };
+        if (methodId === 'steady') return { id: uid('sbd'), liftId: occIdx === 1 && liftKey === 'bench' ? varId : mainId, topSingle: false, topRpe: 6.5, sets: cl(3), reps: liftKey === 'deadlift' ? '3' : '4', mode: 'RPE', val: jCap || lowRec ? 6.0 : 6.5, rest: 120 };
+        return { id: uid('sbd'), liftId: mainId, topSingle: false, topRpe: 6.0, sets: cl(fast ? 3 : 4), reps: '2', mode: 'RPE', val: 5.0, rest: 120 };
+      }
+
+      if (methodId === 'skill') return { id: uid('sbd'), liftId: mainId, topSingle: !pr.avoidSingles && !fast, topRpe: jCap ? 6.0 : 6.5, sets: cl(fast ? 4 : 5), reps: '2', mode: 'RPE', val: 5.5, rest: 120 };
+      if (methodId === 'minimal') return { id: uid('sbd'), liftId: mainId, topSingle: !pr.avoidSingles, topRpe: jCap ? 6.5 : lowRec ? 7.0 : 8.0, sets: 2, reps: baseReps, mode: '%Single', val: liftKey === 'deadlift' ? 78 : 80, rest: baseRest };
+      if (methodId === 'hybrid') return { id: uid('sbd'), liftId: mainId, topSingle: false, topRpe: 6.5, sets: cl(4), reps: baseReps, mode: '%1RM', val: jCap ? 72 : 75, rest: baseRest };
+      if (methodId === 'steady') return { id: uid('sbd'), liftId: mainId, topSingle: false, topRpe: 7.0, sets: cl(3), reps: liftKey === 'deadlift' ? '3' : '4', mode: 'RPE', val: jCap ? 6.0 : lowRec ? 6.5 : 7.0, rest: baseRest };
+      const anchorRpe = jCap ? 6.5 : lowRec ? 7.0 : (totalFreq === 1 ? 8.0 : 7.5);
+      return { id: uid('sbd'), liftId: mainId, topSingle: !pr.avoidSingles, topRpe: anchorRpe, sets: cl(fast ? 2 : 3), reps: baseReps, mode: pr.avoidSingles ? 'RPE' : '%Single', val: pr.avoidSingles ? (jCap ? 6.0 : 7.0) : 80, rest: baseRest };
+    }
+
+    function spreadDayIndices(n, k, offset) {
+      if (n <= 0 || k <= 0) return [];
+      const res = [];
+      for (let i = 0; i < k; i++) res.push((offset + Math.floor((i * n) / k)) % n);
+      return res;
+    }
+
+    function applySbdMethod(methodId, silent = false) {
+      const m = methodId || U.sbdPrefs.method || recommendMethod();
+      U.sbdPrefs.method = m;
+      const days = U.days; if (!days.length) return;
+      const n = days.length, freq = U.sbdPrefs.freq || { squat: 1, bench: 2, deadlift: 1 };
+      days.forEach(d => { d.sbdSlots = []; });
+      const offsets = { squat: 0, bench: n > 1 ? 1 : 0, deadlift: n > 2 ? 2 : (n - 1) };
+      ['squat', 'bench', 'deadlift'].forEach(lk => {
+        const f = Math.max(1, Number(freq[lk]) || 1);
+        spreadDayIndices(n, f, offsets[lk]).forEach((di, occ) => {
+          days[di].sbdSlots.push(buildSbdSlot(lk, occ, f, m));
+        });
+      });
+      save();
+      if (!silent) { renderKeepScroll(); toast(`Applied ${SBD_METHODS.find(x => x.id === m)?.name}`, 'mint'); }
+    }
+
+    function setSbdFreq(liftKey, rawVal) {
+      const val = Math.max(1, Number(rawVal) || 1);
+      if (!U.sbdPrefs.freq) U.sbdPrefs.freq = { squat: 1, bench: 2, deadlift: 1 };
+      U.sbdPrefs.freq[liftKey] = val;
+
+      if (U.profile.sbdMode === 'auto') {
+        applySbdMethod(U.sbdPrefs.method, true);
+      } else {
+        const days = U.days, matches = [];
+        days.forEach((d, di) => (d.sbdSlots || []).forEach((sl, si) => {
+          if (findEx(sl.liftId)?.sbdKey === liftKey) matches.push({ di, si });
+        }));
+        if (matches.length < val) {
+          for (let k = 0; k < val - matches.length; k++) {
+            let bestDi = 0, bestScore = 999;
+            days.forEach((d, di) => {
+              const hasSame = (d.sbdSlots || []).some(sl => findEx(sl.liftId)?.sbdKey === liftKey) ? 10 : 0;
+              const score = hasSame + (d.sbdSlots || []).length;
+              if (score < bestScore) { bestScore = score; bestDi = di; }
+            });
+            days[bestDi].sbdSlots.push(buildSbdSlot(liftKey, matches.length + k, val, U.sbdPrefs.method || 'anchor'));
+          }
+        } else if (matches.length > val) {
+          let drop = matches.length - val;
+          for (let i = matches.length - 1; i >= 0 && drop > 0; i--) {
+            days[matches[i].di].sbdSlots.splice(matches[i].si, 1);
+            drop--;
+          }
+        }
+        save();
+      }
+      renderKeepScroll();
+      const lbl = liftKey === 'squat' ? 'Squat' : liftKey === 'bench' ? 'Bench' : 'Deadlift';
+      toast(`${lbl} set to ${val}× / wk`, 'blue');
+    }
+
+    function actualSbdCounts() {
+      const c = { squat: 0, bench: 0, deadlift: 0 };
+      (U?.days || []).forEach(d => (d.sbdSlots || []).forEach(sl => {
+        const k = findEx(sl.liftId)?.sbdKey; if (k && c[k] != null) c[k]++;
+      }));
+      return c;
+    }
+
+    function analyzeFreqFlags() {
+      if (!U?.profile?.isPowerlifter) return [];
+      const flags = [], p = U.profile, f = U.sbdPrefs.freq || actualSbdCounts(), wk = U.days.length;
+      const jStr = (p.jointFlags || []).join(' ').toLowerCase();
+      const upJ = /(elbow|shoulder|wrist|pec|tricep)/.test(jStr);
+      const loJ = /(knee|hip|back|lumbar|ham|groin)/.test(jStr);
+      [['Squat', f.squat], ['Bench', f.bench], ['Deadlift', f.deadlift]].forEach(([lbl, v]) => {
+        if (v > wk) flags.push({ tone: 'r', txt: `${lbl} ${v}×/wk exceeds ${wk} training days` });
+      });
+      if (f.deadlift >= 2 && p.recovery === 'Low') flags.push({ tone: 'r', txt: `Deadlift ${f.deadlift}×/wk vs Low Recovery` });
+      if (f.squat >= 3 && (p.recovery === 'Low' || loJ)) flags.push({ tone: 'a', txt: `Squat ${f.squat}×/wk with ${loJ ? 'lower-body Joint Watch' : 'Low Recovery'}` });
+      if (f.bench >= 3 && upJ) flags.push({ tone: 'r', txt: `Bench ${f.bench}×/wk with upper-body Joint Watch` });
+      if (p.timeCap <= 45 && (f.squat + f.bench + f.deadlift) > wk + 1) flags.push({ tone: 'a', txt: `${f.squat + f.bench + f.deadlift} SBD slots in a ${p.timeCap}m cap` });
+      return flags;
+    }
+
+    function analyzeDayFlags(day, dayIdx) {
+      const flags = [], p = U.profile, sbd = p.isPowerlifter ? (day.sbdSlots || []) : [];
+      let mins = 0;
+      sbd.forEach(sl => { const ts = (sl.topSingle ? 1 : 0) + (Number(sl.sets) || 2); mins += 5.5 + ts * ((Number(sl.rest) || 120) / 60 + 0.6); });
+      (day.items || []).forEach(it => { const sc = Number(it.sets) || 1; mins += it.superset ? sc * 1.5 : sc * 2.5 + 1.1; });
+      const estMin = Math.round(mins);
+      if (estMin > Number(p.timeCap || 60) + 3) flags.push({ tone: 'a', txt: `~${estMin}m exceeds ${p.timeCap}m cap` });
+
+      const seenSbd = new Set(), pats = {};
+      sbd.forEach(sl => {
+        const ex = findEx(sl.liftId);
+        if (ex?.sbdKey) {
+          if (seenSbd.has(ex.sbdKey)) flags.push({ tone: 'r', txt: `Duplicate ${ex.sbdKey} slot` });
+          seenSbd.add(ex.sbdKey);
+        }
+        if (ex?.overlap) pats[ex.overlap] = ex.name;
+      });
+      (day.items || []).forEach((it, idx) => {
+        const ex = findEx(it.liftId); if (!ex) return;
+        if (ex.overlap && pats[ex.overlap]) flags.push({ tone: 'a', txt: `Overlap: ${pats[ex.overlap]} + ${ex.name}`, moveIdx: idx });
+        else if (pats.press && ['ex_c1','ex_c2','ex_c6'].includes(ex.id)) flags.push({ tone: 'a', txt: `Overlap: ${pats.press} + ${ex.name}`, moveIdx: idx });
+      });
+
+      let estCen = 0, hiRpe = false;
+      const hiEimdMuscles = new Set();
+      sbd.forEach(sl => {
+        const ex = findEx(sl.liftId), cm = ex?.cenMult || 1.0;
+        if (ex?.eimdTier === 'High') hiEimdMuscles.add(ex.muscle);
+        if (sl.topSingle) { estCen += calcSetLoad(1, sl.topRpe, 'RPE', cm).central; if (sl.topRpe >= 8.5) hiRpe = true; }
+        const bRpe = sl.mode === 'RPE' ? sl.val : 6.5;
+        if (sl.mode === 'RPE' && sl.val >= 8.5) hiRpe = true;
+        estCen += calcSetLoad(parseInt(sl.reps, 10) || 3, bRpe, 'RPE', cm).central * (Number(sl.sets) || 2);
+      });
+      (day.items || []).forEach(it => {
+        const ex = findEx(it.liftId);
+        if (ex?.eimdTier === 'High') hiEimdMuscles.add(ex.muscle);
+        estCen += calcSetLoad(parseInt(it.repRange, 10) || 6, it.effort, it.effortType || 'RIR', ex?.cenMult || 0.75).central * (Number(it.sets) || 1);
+      });
+      if (hiRpe && (p.recovery === 'Low' || p.recovery === 'Moderate')) flags.push({ tone: 'r', txt: `High RPE (≥8.5) vs ${p.recovery} Recovery` });
+      if (p.recovery === 'Low' && estCen >= 8.5) flags.push({ tone: 'a', txt: `High Central Load (~${estCen.toFixed(1)}) for Low Recovery` });
+
+      if (dayIdx > 0 && hiEimdMuscles.size) {
+        const prev = U.days[dayIdx - 1], prevHi = new Set();
+        (p.isPowerlifter ? (prev.sbdSlots || []) : []).forEach(sl => { const e = findEx(sl.liftId); if (e?.eimdTier === 'High') prevHi.add(e.muscle); });
+        (prev.items || []).forEach(it => { const e = findEx(it.liftId); if (e?.eimdTier === 'High') prevHi.add(e.muscle); });
+        const clash = [...hiEimdMuscles].filter(m => prevHi.has(m));
+        if (clash.length) flags.push({ tone: 'a', txt: `Back-to-back high-EIMD ${clash.join(', ')} (${prev.name} → ${day.name})` });
+      }
+
+      const jStr = (p.jointFlags || []).join(' ').toLowerCase();
+      if (jStr && sbd.length) {
+        const upJ = /(elbow|shoulder|wrist|pec|tricep)/.test(jStr), loJ = /(knee|hip|back|lumbar|ham|groin)/.test(jStr);
+        sbd.forEach(sl => {
+          const ex = findEx(sl.liftId), pk = Math.max(sl.topSingle ? sl.topRpe : 0, sl.mode === 'RPE' ? sl.val : 0);
+          if (pk >= 7.5 && ((ex?.sbdKey === 'bench' && upJ) || (ex?.sbdKey !== 'bench' && loJ))) {
+            flags.push({ tone: 'r', txt: `Joint-Watch alert: ${ex.name} @ RPE ${pk.toFixed(1)}` });
+          }
+        });
+      }
+      return { estMin, estCen: +estCen.toFixed(1), flags };
+    }
+
+    /* =====================================================================
+       4. READINESS ENGINE, WARM-UP RAMP, MODALS & FLOATING REST TIMER
+       ===================================================================== */
+    function evalReadiness() {
+      const c = state.ci, cap = Number(U.profile.timeCap) || 60, sens = Number(U.profile.sysSens) || 1.0, t7 = t7Central(false);
+      let sc = 100; const why = [], notes = [];
+
+      if (c.sleep < 5.5) { sc -= 22; why.push(`Low sleep (${c.sleep.toFixed(1)}h)`); }
+      else if (c.sleep < 6.5) { sc -= 10; why.push(`Short sleep (${c.sleep.toFixed(1)}h)`); }
+      if (c.fatigue >= 5) { sc -= Math.round(22 * sens); why.push('Peak fatigue (5/5)'); }
+      else if (c.fatigue === 4) { sc -= Math.round(14 * sens); why.push('High fatigue (4/5)'); }
+      else if (c.fatigue === 3) sc -= 6;
+      if (c.energy <= 1) { sc -= 22; why.push('Depleted energy (1/5)'); }
+      else if (c.energy === 2) { sc -= 14; why.push('Low energy (2/5)'); }
+      else if (c.energy === 3) sc -= 6;
+      if (Number(c.time) < cap - 10) { sc -= 10; why.push(`Tight clock (${c.time}m)`); }
+      if (t7 >= 24) { sc -= Math.round(14 * sens); why.push(`High 7D Central (${t7})`); }
+      else if (t7 >= 16) { sc -= Math.round(7 * sens); why.push(`Elevated 7D Central (${t7})`); }
+
+      const jp = Object.entries(c.joints || {}).map(([k, v]) => [k, +Number(v || 0).toFixed(1)]);
+      const hotJ = jp.filter(([, v]) => v >= 5.0);
+      const maxJ = jp.reduce((a, b) => b[1] > a[1] ? b : a, ['', 0]);
+      const cappedPatterns = new Set();
+      hotJ.forEach(([jn, v]) => {
+        const jl = jn.toLowerCase();
+        if (/(elbow|shoulder|wrist|pec|tricep)/.test(jl)) cappedPatterns.add('bench');
+        if (/(knee|quad)/.test(jl)) cappedPatterns.add('squat');
+        if (/(back|hip|lumbar|ham|groin|glute)/.test(jl)) { cappedPatterns.add('deadlift'); cappedPatterns.add('squat'); }
+        notes.push(`Joint protection (${jn} ${v.toFixed(1)}/10): capping peak load on affected pattern.`);
+      });
+      if (maxJ[1] >= 7) { sc -= 26; why.push(`${maxJ[0]} flare (${maxJ[1].toFixed(1)}/10)`); }
+      else if (maxJ[1] >= 5) { sc -= 17; why.push(`${maxJ[0]} alert (${maxJ[1].toFixed(1)}/10)`); }
+      else if (maxJ[1] >= 3) { sc -= 8; why.push(`${maxJ[0]} mild (${maxJ[1].toFixed(1)}/10)`); }
+
+      sc = Math.max(10, Math.min(100, Math.round(sc)));
+      let status = 'green';
+      if (sc < 48 || maxJ[1] >= 7) status = 'red';
+      else if (sc < 74 || maxJ[1] >= 5) status = 'amber';
+
+      const msg = {
+        green: 'Readiness is solid. Execute planned SBD and accessory work as written.',
+        amber: 'Elevated fatigue: trimming SBD top-single RPE (−0.5 to −1.0) & 1 back-off set. Accessories untouched.',
+        red: 'High fatigue conservation: capping SBD top single at RPE 6.0 and trimming back-offs ~45%. Accessories untouched.'
+      }[status];
+
+      return { status, score: sc, t7, why, cappedPatterns, msg, notes };
+    }
+
+    function adjSlot(sl, ready, ovr) {
+      if (ovr) return { ...sl, adj: false };
+      const ex = findEx(sl.liftId);
+      const jointCap = ex?.sbdKey && ready.cappedPatterns.has(ex.sbdKey);
+      if (ready.status === 'green' && !jointCap) return { ...sl, adj: false };
+      const o = { ...sl, adj: true };
+      if (ready.status === 'amber') {
+        const d = ready.score < 62 ? 1.0 : 0.5;
+        if (o.topSingle) o.topRpe = snapHalf(Math.max(6.0, o.topRpe - d));
+        o.sets = Math.max(1, (Number(o.sets) || 2) - 1);
+        if (o.mode === '%Single' || o.mode === '%1RM') o.val = Math.max(65, +(Number(o.val) - (ready.score < 62 ? 5 : 2.5)).toFixed(1));
+        else o.val = snapHalf(Math.max(5.0, Number(o.val) - 0.5));
+      } else if (ready.status === 'red') {
+        if (o.topSingle) o.topRpe = 6.0;
+        else { o.reps = '2'; o.mode = '%1RM'; o.val = 72; }
+        o.sets = Math.max(1, Math.round((Number(o.sets) || 2) * 0.55));
+        if (o.mode === '%Single' || o.mode === '%1RM') o.val = Math.max(65, +(Number(o.val) - 5).toFixed(1));
+        else o.val = snapHalf(Math.max(5.0, Number(o.val) - 1.0));
+      }
+      if (jointCap) {
+        if (o.topSingle) o.topRpe = Math.min(o.topRpe, 6.0);
+        if (o.mode === 'RPE') o.val = Math.min(o.val, 6.0);
+        else o.val = Math.min(o.val, 75);
+      }
+      return o;
+    }
+
+    function warmupRamp(tw, u) {
+      const w = Number(tw) || 0, bar = u === 'lb' ? 45 : 20;
+      if (w <= bar) return [{ l: 'Bar', w: bar, r: 5 }];
+      const raw = [{ l:'Bar', w:bar, r:5, p:0 }, { l:'50%', w:roundLoad(w*.5,u), r:3, p:50 }, { l:'70%', w:roundLoad(w*.7,u), r:2, p:70 }, { l:'82%', w:roundLoad(w*.82,u), r:1, p:82 }, { l:'90%', w:roundLoad(w*.9,u), r:1, p:90 }];
+      const out = [];
+      raw.forEach(s => { const ld = Math.max(bar, s.w); if (s.p > 0 && ld >= w) return; if (!out.length || out[out.length - 1].w < ld) out.push({ ...s, w: ld }); });
+      return out;
+    }
+
+    function toast(msg, tone = 'blue') {
+      const h = document.getElementById('toasts'); if (!h) return;
+      const dot = { blue: 'var(--blue)', mint: 'var(--mint)', amb: 'var(--amb)', red: 'var(--red)' }[tone] || 'var(--blue)';
+      const d = document.createElement('div'); d.className = 'toast';
+      d.innerHTML = `<span class="dot" style="background:${dot}"></span><span>${esc(msg)}</span>`;
+      h.appendChild(d);
+      setTimeout(() => { d.style.opacity = '0'; d.style.transform = 'translateY(-6px)'; setTimeout(() => d.remove(), 210); }, 2300);
+    }
+    const openM = html => { document.getElementById('mSheet').innerHTML = html; document.getElementById('mBack').classList.add('open'); document.body.style.overflow = 'hidden'; };
+    const closeM = () => { document.getElementById('mBack').classList.remove('open'); document.body.style.overflow = ''; };
+    const ask = ({ title, body, ok = 'Confirm', danger = false, onOk }) => {
+      askCb = onOk;
+      openM(`<div class="mhead"><h3 class="h2">${esc(title)}</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <div class="mbody"><p class="mu" style="margin:0">${esc(body)}</p></div>
+        <div class="mfoot"><button class="btn bsm b-white" onclick="closeM()">Cancel</button><button class="btn bsm ${danger ? 'b-red-p' : 'b-blue'}" onclick="runAsk()">${esc(ok)}</button></div>`);
+    };
+    const runAsk = () => { const f = askCb; askCb = null; closeM(); if (f) f(); };
+
+    function showLoadInfo() {
+      const t7 = t7Central(true);
+      openM(`<div class="mhead"><h3 class="h2">Load Index Overview</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <div class="mbody">
+          <div class="sub-blue rb"><span class="h3">Rolling 7-Day Central Load</span><span class="mono h2 c-blue">${t7}</span></div>
+          <div class="sub-flat col" style="gap:3px"><div class="h3">Central Load</div><div class="dm">Tracks supraspinal/central cost from exercise demand, proximity to failure, rep range, and your Sensitivity slider.</div></div>
+          <div class="sub-flat col" style="gap:3px"><div class="h3">Local Load</div><div class="dm">Tracks peripheral stimulating reps (0–3 RIR) per lift silently under the hood.</div></div>
+          <div class="sub-flat col" style="gap:3px"><div class="h3">Joint-Watch Flags</div><div class="dm">Smooth 0.0–10.0 check-in sliders automatically cap heavy SBD targets when a flagged joint hits ≥5.0.</div></div>
+        </div>
+        <div class="mfoot"><button class="btn bsm b-blue" onclick="closeM()">Done</button></div>`);
+    }
+
+    function openRecoveryModal() {
+      const list = Object.values(computeMuscleRecovery()).sort((a, b) => a.pct - b.pct);
+      openM(`<div class="mhead"><div><h3 class="h2">Muscle Recovery Status</h3><div class="dm">Force-capacity recovery by muscle group</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <div class="mbody">
+          <div class="sub-blue dm" style="line-height:1.45;color:var(--ink)">Computed from recent set volume, proximity to failure (0–1 RIR vs. 3+ RIR), stretch-mediated EIMD tier, and your Central Sensitivity setting.</div>
+          <div class="col" style="gap:8px">${list.map(m => {
+            const bg = m.status === 'Ready' ? 'var(--mint-soft)' : m.status === 'Recovering' ? 'var(--amb-soft)' : 'var(--red-soft)';
+            const fg = m.status === 'Ready' ? 'var(--mint)' : m.status === 'Recovering' ? 'var(--amb)' : 'var(--red)';
+            const tc = m.status === 'Ready' ? 't-mint' : m.status === 'Recovering' ? 't-amb' : 't-red';
+            const sinceTxt = m.hrsSince === null ? 'Not trained recently' : (m.hrsSince < 1 ? 'Trained <1h ago' : `Trained ${m.hrsSince}h ago`);
+            const winTxt = m.estWindow ? `Window ~${m.estWindow}h${m.hrsLeft ? ` (${m.hrsLeft}h left)` : ''}` : 'Fully recovered';
+            return `<div class="sub-white col" style="gap:6px;background:${bg};padding:10px 12px">
+              <div class="rb"><div class="row" style="gap:7px"><span class="h3">${esc(m.muscle)}</span><span class="tag ${tc}" style="border:1.5px solid var(--ink);padding:2px 7px;font-size:10px">${m.status}</span></div><span class="mono" style="font-size:13px;font-weight:900;color:${fg}">${m.pct}%</span></div>
+              <div class="bar-bg"><div class="bar-fg" style="width:${m.pct}%;background:${fg}"></div></div>
+              <div class="rb dm" style="font-size:10.5px"><span>${sinceTxt}</span><span class="mono">${winTxt}</span></div>
+            </div>`;
+          }).join('')}</div>
+        </div>
+        <div class="mfoot"><button class="btn bsm b-blue" onclick="closeM()">Close</button></div>`);
+    }
+
+    // Web Audio Chime & Floating Rest Timer (90s, 2:00, 2:30, 3:00)
+    function beep() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+        const ctx = new AC();
+        [660, 880].forEach((f, i) => {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.frequency.value = f;
+          g.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.16);
+          g.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + i * 0.16 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.16 + 0.26);
+          o.connect(g); g.connect(ctx.destination);
+          o.start(ctx.currentTime + i * 0.16); o.stop(ctx.currentTime + i * 0.16 + 0.28);
+        });
+      } catch {}
+    }
+    const fmtT = s => { const n = Math.max(0, Math.floor(s)); return `${Math.floor(n / 60)}:${n % 60 < 10 ? '0' : ''}${n % 60}`; };
+    const clrTm = () => { if (tm.iid) { clearInterval(tm.iid); tm.iid = null; } };
+    const startTm = (s, why) => {
+      clrTm(); tm.dur = s; tm.rem = s; if (why) tm.why = why; tm.dn = false; tm.run = true;
+      tm.iid = setInterval(() => {
+        if (tm.rem > 1) tm.rem--;
+        else { tm.rem = 0; tm.run = false; tm.dn = true; clrTm(); beep(); toast('Rest complete — next set!', 'mint'); }
+        renderTm();
+      }, 1000);
+      renderTm();
+    };
+    const togTm = () => { if (tm.run) { clrTm(); tm.run = false; } else { if (tm.rem <= 0) tm.rem = tm.dur; tm.dn = false; startTm(tm.rem, tm.why); return; } renderTm(); };
+    const rstTm = () => { clrTm(); tm.run = false; tm.dn = false; tm.rem = tm.dur; renderTm(); };
+    function renderTm() {
+      const h = document.getElementById('timerHost'); if (!h) return;
+      if (!activeId || !U?.activeSession) { h.innerHTML = ''; return; }
+      if (!tm.open) {
+        h.innerHTML = `<div class="tdock"><button class="tpill ${tm.dn ? 'fin' : ''}" onclick="tm.open=true;tm.dn=false;renderTm();">⏱ ${tm.dn ? 'DONE' : fmtT(tm.rem)}</button></div>`;
+        return;
+      }
+      h.innerHTML = `<div class="tdock"><div class="tcard">
+        <div class="rb"><div class="mw0"><span class="lbl c-blue" style="margin:0">Rest Timer</span><div class="dm tr">${esc(tm.why)}</div></div><button class="bxs b-white" onclick="tm.open=false;renderTm()">Hide ✕</button></div>
+        <div class="mono" style="text-align:center;font-size:30px;font-weight:900;color:${tm.dn ? 'var(--mint)' : 'var(--ink)'}">${fmtT(tm.rem)}</div>
+        <div class="g4">${[[90,'90s','Local Clearance'],[120,'2:00','PCr Resynthesis'],[150,'2:30','Balanced Recovery'],[180,'3:00','Central Clearance']].map(([s,l,w]) => `<button class="bxs mono ${tm.dur === s ? 'b-blue' : 'b-white'}" onclick="startTm(${s},'${w}')">${l}</button>`).join('')}</div>
+        <div class="g3"><button class="btn bsm ${tm.run ? 'b-amb-p' : 'b-blue'}" onclick="togTm()">${tm.run ? 'Pause' : 'Start'}</button><button class="btn bsm b-white" onclick="rstTm()">Reset</button><button class="btn bsm b-white mono" onclick="tm.rem+=15;tm.dn=false;renderTm()">+15s</button></div>
+      </div></div>`;
+    }
+
+    /* =====================================================================
+       5. AUTHENTICATION, ONBOARDING & SBD 1RM / RECENT-SET ESTIMATOR
+       ===================================================================== */
+    function boot() {
+      const saved = localStorage.getItem(K_ACT), reg = getReg();
+      if (saved && reg[saved]) signIn(saved, true); else render();
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') closeM(); });
+    }
+    function syncCI() {
+      if (!U) return;
+      state.ci.time = Number(U.profile.timeCap) || 60;
+      const nx = {}; (U.profile.jointFlags || []).forEach(j => nx[j] = state.ci.joints[j] ?? 0);
+      state.ci.joints = nx;
+    }
+    function signIn(id, silent = false) {
+      const reg = getReg(); if (!reg[id]) return;
+      activeId = id; localStorage.setItem(K_ACT, id);
+      U = loadUser(id, reg[id].username); syncCI();
+      if (!state.dayId || !U.days.some(d => d.id === state.dayId)) state.dayId = U.days[0]?.id || null;
+      if (!state.lastAddDayId || !U.days.some(d => d.id === state.lastAddDayId)) state.lastAddDayId = U.days[0]?.id || null;
+      state.rpe1rm = anchor1RM('squat') || anchor1RM('bench') || anchor1RM('deadlift') || (U.profile.unit === 'lb' ? 225 : 100);
+      render();
+      if (!U.onboarded) openProfM(true);
+      else if (!silent) toast(`Welcome back, ${U.profile.displayName}`, 'mint');
+    }
+    function onAuth(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target), un = String(fd.get('u') || '').trim(), pw = String(fd.get('p') || '').trim();
+      if (un.length < 2) return toast('Username: min 2 characters', 'amb');
+      if (pw.length < 4) return toast('PIN/Password: min 4 characters', 'amb');
+      const id = un.toLowerCase().replace(/[^a-z0-9_-]/g, ''); if (!id) return toast('Use letters or numbers', 'amb');
+      const reg = getReg();
+      if (state.auth === 'signup') {
+        if (reg[id]) return toast('Account already exists', 'amb');
+        reg[id] = { id, username: un, h: hash(pw) }; setReg(reg);
+        localStorage.setItem(K_PFX + id, JSON.stringify(blankUser(id, un)));
+        signIn(id, false);
+      } else {
+        if (!reg[id]) return toast('Account not found', 'red');
+        if (reg[id].h !== hash(pw)) return toast('Wrong PIN/Password', 'red');
+        signIn(id, false);
+      }
+    }
+    function signOut() { clrTm(); tm.run = false; activeId = null; U = null; localStorage.removeItem(K_ACT); state.tab = 'train'; state.pLift = null; render(); toast('Signed out', 'blue'); }
+    function prefillU(n) { state.auth = 'signin'; render(); const i = document.querySelector('input[name=u]'), p = document.querySelector('input[name=p]'); if (i) i.value = n; if (p) p.focus(); }
+
+    function openProviderM(provider) {
+      // Cloud upgrade hook: after hosting, swap this modal with Firebase or Supabase signInWithOAuth(provider)
+      const isG = provider === 'google', lbl = isG ? 'Google' : 'Apple';
+      openM(`<div class="mhead"><h3 class="h2">Continue with ${lbl}</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <form onsubmit="doProviderAuth(event,'${provider}')"><div class="mbody">
+          <div class="sub-blue dm" style="color:var(--ink)">Links an isolated ${lbl} profile on this device. Connect Firebase or Supabase after hosting to enable cross-device cloud OAuth.</div>
+          <div><label class="lbl">${lbl} Email or Name</label><input class="inp" name="em" type="text" required placeholder="you@${isG ? 'gmail.com' : 'icloud.com'}" /></div>
+        </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Continue</button></div></form>`);
+    }
+
+    function doProviderAuth(e, provider) {
+      e.preventDefault();
+      const raw = String(new FormData(e.target).get('em') || '').trim();
+      if (raw.length < 2) return toast('Enter a valid email or name', 'amb');
+      const handle = raw.split('@')[0].trim() || raw;
+      const id = `${provider}_${raw.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+      const reg = getReg();
+      if (!reg[id]) {
+        reg[id] = { id, username: handle, provider, email: raw, h: hash(id) };
+        setReg(reg);
+        localStorage.setItem(K_PFX + id, JSON.stringify(blankUser(id, handle)));
+      }
+      closeM();
+      signIn(id, false);
+    }
+
+    function renderAuth() {
+      const list = Object.values(getReg()), up = state.auth === 'signup';
+      const gSvg = `<svg width="16" height="16" viewBox="0 0 24 24"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12S6.7 21.6 12 21.6c6.9 0 9.6-4.8 9.6-7.3 0-.5-.1-.9-.1-1.3H12z"/></svg>`;
+      const aSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.6c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3-1.7-1.3-.1-2.5.8-3.2.8-.7 0-1.7-.7-2.8-.7-1.4 0-2.8.8-3.5 2.1-1.5 2.6-.4 6.4 1.1 8.5.7 1 1.6 2.2 2.7 2.1 1.1 0 1.5-.7 2.8-.7 1.3 0 1.7.7 2.8.7 1.2 0 1.9-1 2.6-2.1.8-1.2 1.2-2.4 1.2-2.4-.1 0-2.5-1-2.5-3.4zM14.3 6.2c.6-.7 1-1.7.9-2.7-.9 0-2 .6-2.6 1.3-.6.6-1.1 1.7-.9 2.6 1 .1 2-.5 2.6-1.2z"/></svg>`;
+      return `<div class="auth">
+        <div style="text-align:center">
+          <div class="brand-badge" style="width:56px;height:56px;margin:0 auto 12px;border-radius:18px;box-shadow:var(--sh-md)">
+            <svg width="26" height="26" fill="none" viewBox="0 0 24 24" stroke="#2563EB" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h2l2-5 4 10 3-7 2 2h5"/></svg>
+          </div>
+          <h1 class="h1">KINETIC</h1>
+          <p class="mu" style="margin:4px 0 0">Strength &amp; Load Index Tracker</p>
+        </div>
+        <div class="card col">
+          <div class="col" style="gap:8px">
+            <button type="button" class="oauth-btn oauth-g" onclick="openProviderM('google')">${gSvg}<span>Continue with Google</span></button>
+            <button type="button" class="oauth-btn oauth-a" onclick="openProviderM('apple')">${aSvg}<span>Continue with Apple</span></button>
+          </div>
+          <div class="or-div"><span>or username &amp; pin</span></div>
+          <div class="seg">
+            <button class="sb ${!up ? 'on' : ''}" onclick="state.auth='signin';render()">Sign In</button>
+            <button class="sb ${up ? 'on' : ''}" onclick="state.auth='signup';render()">Create Account</button>
+          </div>
+          <form class="col" onsubmit="onAuth(event)">
+            <div><label class="lbl">Username</label><input class="inp" name="u" required autocomplete="username" placeholder="Enter username" /></div>
+            <div><label class="lbl">PIN / Password</label><input class="inp" name="p" type="password" required autocomplete="${up ? 'new-password' : 'current-password'}" placeholder="Min 4 characters" /></div>
+            <button type="submit" class="btn bf b-blue">${up ? 'Create Isolated Account' : 'Sign In'}</button>
+          </form>
+          ${list.length ? `<div class="div"></div><div><div class="lbl">Saved Accounts</div><div class="rw">${list.map(a => a.provider ? `<button type="button" class="pill" onclick="signIn('${escJs(a.id)}',false)">${a.provider === 'google' ? 'G' : ''} ${esc(a.username)}</button>` : `<button type="button" class="pill" onclick="prefillU('${escJs(a.username)}')">@${esc(a.username)}</button>`).join('')}</div></div>` : ''}
+        </div>
+        <div class="dm" style="text-align:center">Isolated offline profiles · 2.5 kg / 5 lb SBD rounding · 0.5 RPE steps</div>
+      </div>`;
+    }
+
+    function baseFields(obj, u, sc, re) {
+      const st = stepW(u);
+      return `<div class="col" style="gap:8px">${[['squat','Comp Squat'],['bench','Comp Bench'],['deadlift','Comp Deadlift']].map(([k, t]) => {
+        const m = obj.meta[k], v = Number(obj[k]) || 0;
+        return `<div class="sub-white col" style="gap:8px">
+          <div class="rb"><span class="h3">${t}</span><span id="${sc}_${k}_b" class="tag t-blue mono">${v ? `${v} ${u}` : 'Not set'}</span></div>
+          <div class="seg">
+            <button type="button" class="sb ${m.m === 'known' ? 'on' : ''}" style="min-height:28px;font-size:10.5px" onclick="${sc}.meta.${k}.m='known';${re}">Known 1RM</button>
+            <button type="button" class="sb ${m.m === 'est' ? 'on' : ''}" style="min-height:28px;font-size:10.5px" onclick="${sc}.meta.${k}.m='est';${re}">Estimate from Set</button>
+          </div>
+          ${m.m === 'known'
+            ? `<div class="row"><input class="inp ism mono f1" type="number" step="${st}" min="0" placeholder="1RM (${u})" value="${v || ''}" oninput="onBaseIn('${sc}','${k}','known',this.value,'${u}')" /><span class="mono dm">${u}</span></div>`
+            : `<div class="g3">
+                <div><div class="dm" style="font-size:9.5px">Weight (${u})</div><input class="inp ism mono" type="number" step="${st}" min="0" value="${m.w || ''}" oninput="onBaseIn('${sc}','${k}','w',this.value,'${u}')" /></div>
+                <div><div class="dm" style="font-size:9.5px">Reps (1–10)</div><input class="inp ism mono" type="number" min="1" max="10" value="${m.r || 5}" oninput="onBaseIn('${sc}','${k}','r',this.value,'${u}')" /></div>
+                <div><div class="dm" style="font-size:9.5px">RPE (0.5)</div><select class="sel ism mono" onchange="onBaseIn('${sc}','${k}','rpe',this.value,'${u}')">${[10,9.5,9,8.5,8,7.5,7,6.5,6,5.5,5].map(r => `<option value="${r}" ${Number(m.rpe) === r ? 'selected' : ''}>${r.toFixed(1)}</option>`).join('')}</select></div>
+              </div>`}
+        </div>`;
+      }).join('')}</div>`;
+    }
+    function onBaseIn(sc, k, f, raw, u) {
+      const obj = sc === 'draftP.base' ? draftP.base : draftB; if (!obj) return;
+      const n = Number(raw) || 0;
+      if (f === 'known') obj[k] = n ? roundLoad(n, u) : 0;
+      else { obj.meta[k][f] = n; obj[k] = calcE1RM(obj.meta[k].w, obj.meta[k].r, obj.meta[k].rpe, 'RPE', true); }
+      const el = document.getElementById(`${sc}_${k}_b`); if (el) el.textContent = obj[k] ? `${obj[k]} ${u}` : 'Not set';
+    }
+
+    function openProfM(first = false) {
+      draftP = JSON.parse(JSON.stringify(U.profile));
+      draftP.base = JSON.parse(JSON.stringify(U.sbdBaselines || defBase()));
+      renProfM(first);
+    }
+    function renProfM(first) {
+      const p = draftP;
+      openM(`<div class="mhead"><div><h3 class="h2">${first ? 'Setup KINETIC' : 'Edit Profile'}</h3><div class="dm">Schedule, recovery, Joint-Watch Flags &amp; Powerlifter Mode</div></div>${!first ? '<button class="bxs b-white" onclick="closeM()">✕</button>' : ''}</div>
+        <div class="mbody">
+          <div class="g2" style="grid-template-columns:2fr 1fr">
+            <div><label class="lbl">Display Name</label><input class="inp ism" value="${esc(p.displayName)}" oninput="draftP.displayName=this.value" /></div>
+            <div><label class="lbl">Unit</label><div class="g2" style="gap:4px"><button type="button" class="btn bsm ${p.unit === 'kg' ? 'b-blue' : 'b-white'}" onclick="draftP.unit='kg';renProfM(${first})">KG</button><button type="button" class="btn bsm ${p.unit === 'lb' ? 'b-blue' : 'b-white'}" onclick="draftP.unit='lb';renProfM(${first})">LB</button></div></div>
+          </div>
+          <div><label class="lbl">Weekly Days (2–6)</label><div class="g5">${[2,3,4,5,6].map(d => `<button type="button" class="btn bsm mono ${Number(p.weeklyDays) === d ? 'b-blue' : 'b-white'}" onclick="draftP.weeklyDays=${d};renProfM(${first})">${d}d</button>`).join('')}</div></div>
+          <div>
+            <div class="rb" style="margin-bottom:5px"><span class="lbl" style="margin:0">Session Time Cap</span><span id="cLbl" class="tag t-blue mono">${p.timeCap >= 90 ? '90+ min' : p.timeCap + ' min'}</span></div>
+            <input type="range" min="30" max="90" step="5" value="${p.timeCap}" oninput="draftP.timeCap=Number(this.value);document.getElementById('cLbl').textContent=this.value>=90?'90+ min':this.value+' min'" />
+            <div class="rb dm mono" style="margin-top:3px"><span>30m</span><span>50m</span><span>70m</span><span>90m+</span></div>
+          </div>
+          <div><label class="lbl">Recovery Bandwidth</label><div class="g3">${['High','Moderate','Low'].map(r => `<button type="button" class="btn bsm ${p.recovery === r ? 'b-blue' : 'b-white'}" onclick="draftP.recovery='${r}';renProfM(${first})">${r}</button>`).join('')}</div></div>
+          <div>
+            <label class="lbl">Joint-Watch Flags (Optional)</label>
+            <div class="row" style="margin-bottom:6px"><input id="jfI" class="inp ism f1" placeholder="e.g. Left Elbow, Knee, Shoulder" onkeydown="if(event.key==='Enter'){event.preventDefault();addJF(${first})}" /><button type="button" class="btn bsm b-blue-p" onclick="addJF(${first})">+ Add</button></div>
+            <div class="rw">${!p.jointFlags.length ? '<span class="dm">No joint flags added.</span>' : p.jointFlags.map((j, i) => `<span class="tag t-amb">${esc(j)} <button type="button" class="c-red" style="font-weight:900;margin-left:3px" onclick="draftP.jointFlags.splice(${i},1);renProfM(${first})">×</button></span>`).join('')}</div>
+          </div>
+          <div class="sub-blue col">
+            <div class="rb"><div class="mw0"><div class="h3">Powerlifter Mode</div><div class="dm">Integrates Squat, Bench &amp; Deadlift on top of your library.</div></div><button type="button" class="sw ${p.isPowerlifter ? 'on' : ''}" onclick="draftP.isPowerlifter=!draftP.isPowerlifter;renProfM(${first})"><span class="sw-k"></span></button></div>
+            ${p.isPowerlifter ? `<div class="div"></div><div class="h3 c-blue">SBD 1RM / e1RM Baselines</div>${baseFields(p.base, p.unit, 'draftP.base', `renProfM(${first})`)}` : ''}
+          </div>
+        </div>
+        <div class="mfoot"><button class="btn b-blue bf" onclick="saveProfM(${first})">${first ? 'Complete Setup' : 'Save Profile'}</button></div>`);
+    }
+    function addJF(first) { const i = document.getElementById('jfI'), v = i?.value.trim(); if (v && !draftP.jointFlags.some(x => x.toLowerCase() === v.toLowerCase())) draftP.jointFlags.push(v); renProfM(first); }
+    function saveProfM(first) {
+      const { base, ...pr } = draftP; pr.displayName = (pr.displayName || '').trim() || U.username;
+      U.profile = { ...U.profile, ...pr }; U.sbdBaselines = base; U.onboarded = true;
+      if (first) {
+        const L = ['A','B','C','D','E','F'], cnt = Math.min(6, Math.max(2, Number(U.profile.weeklyDays) || 3));
+        U.days = Array.from({ length: cnt }, (_, i) => ({ id: uid('d'), name: `Day ${L[i] || i + 1}`, sbdSlots: [], items: [] }));
+        state.dayId = U.days[0].id; state.lastAddDayId = U.days[0].id; state.tab = 'program';
+        if (U.profile.isPowerlifter) applySbdMethod(recommendMethod(), true);
+      }
+      if (!state.rpe1rm) state.rpe1rm = anchor1RM('squat') || anchor1RM('bench') || anchor1RM('deadlift') || 0;
+      syncCI(); save(); closeM(); render(); toast(first ? 'KINETIC is ready!' : 'Profile saved', 'mint');
+    }
+    function openBaseM() { draftB = JSON.parse(JSON.stringify(U.sbdBaselines || defBase())); renBaseM(); }
+    function renBaseM() {
+      openM(`<div class="mhead"><div><h3 class="h2">SBD 1RM / e1RM Calculator</h3><div class="dm">Rounded to nearest ${stepW(U.profile.unit)} ${U.profile.unit}</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <div class="mbody">${baseFields(draftB, U.profile.unit, 'draftB', 'renBaseM()')}</div>
+        <div class="mfoot"><button class="btn bsm b-white" onclick="closeM()">Cancel</button><button class="btn bsm b-blue" onclick="U.sbdBaselines=draftB;save();closeM();renderKeepScroll();toast('1RM baselines saved','mint')">Save 1RMs</button></div>`);
+    }
+
+    /* =====================================================================
+       6. APP SHELL: TRANSLUCENT HEADER + FLOATING PILL NAV BAR
+       ===================================================================== */
+    const TABS = [
+      { id: 'train', l: 'Train', svg: '<svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>' },
+      { id: 'program', l: 'Program', svg: '<svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><rect x="3" y="4" width="18" height="16" rx="3"/><path stroke-linecap="round" d="M8 10h8M8 14h5"/></svg>' },
+      { id: 'progress', l: 'Progress', svg: '<svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M5 19V11M12 19V6M19 19v-8"/></svg>' },
+      { id: 'account', l: 'Account', svg: '<svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="8" r="4"/><path stroke-linecap="round" d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>' }
+    ];
+    function render() {
+      const r = document.getElementById('app');
+      if (!activeId || !U) { r.innerHTML = renderAuth(); renderTm(); return; }
+      const t7 = t7Central(true), dotCol = t7 >= 24 ? 'var(--red)' : t7 >= 16 ? 'var(--amb)' : 'var(--mint)';
+      const body = state.tab === 'train' ? renderTrain() : state.tab === 'program' ? renderProgram() : state.tab === 'progress' ? renderProgress() : renderAccount();
+      r.innerHTML = `<div class="shell">
+        <header class="hdr">
+          <div class="row mw0" style="gap:10px">
+            <div class="brand-badge">
+              <svg width="19" height="19" fill="none" viewBox="0 0 24 24" stroke="#2563EB" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h2l2-5 4 10 3-7 2 2h5"/></svg>
+            </div>
+            <div class="mw0">
+              <div class="hdr-title">KINETIC</div>
+              <div class="hdr-date">${fmtToday()}</div>
+            </div>
+          </div>
+          <div class="row s0" style="gap:8px">
+            <button class="hdr-pill mono" onclick="showLoadInfo()" title="7-Day Central Load">
+              <span class="dot" style="background:${dotCol}"></span>
+              <span>7D ${t7}</span>
+            </button>
+            <button class="avatar-btn" onclick="openAcctMenu()" title="Switch Account">${esc(initials(U.profile.displayName))}</button>
+          </div>
+        </header>
+        <div class="nav-wrap">
+          <nav class="nav-pill">${TABS.map(t => {
+            const on = state.tab === t.id;
+            return `<button class="nav-btn ${on ? 'on' : ''}" onclick="goTab('${t.id}')">${t.svg}<span>${t.l}</span>${on ? '<span class="nav-dot"></span>' : ''}</button>`;
+          }).join('')}</nav>
+        </div>
+        <main class="main">${body}</main>
+      </div>`;
+      renderTm();
+    }
+    const goTab = id => { state.tab = id; render(); window.scrollTo({ top: 0, behavior: 'instant' }); };
+
+    function openAcctMenu() {
+      const list = Object.values(getReg());
+      openM(`<div class="mhead"><h3 class="h2">Accounts</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <div class="mbody">
+          <div class="sub-blue rb"><div><div class="h3">${esc(U.profile.displayName)}</div><div class="dm mono">@${esc(U.username)} · ${U.profile.unit.toUpperCase()}</div></div><button class="bxs b-red-p" onclick="closeM();signOut()">Sign Out</button></div>
+          <div class="lbl" style="margin:2px 0 0">Switch Account</div>
+          ${list.map(a => { const c = a.id === activeId; const lbl = a.provider ? `${a.provider === 'google' ? 'G' : ''} ${esc(a.username)}` : `@${esc(a.username)}`; const act = c ? '' : (a.provider ? `signIn('${escJs(a.id)}',false)` : `signOut();prefillU('${escJs(a.username)}')`); return `<button class="btn bsm bf ${c ? 'b-blue' : 'b-white'}" style="justify-content:space-between" onclick="closeM();${act}"><span>${lbl}</span><span class="mono" style="font-size:10px">${c ? 'ACTIVE' : 'SIGN IN →'}</span></button>`; }).join('')}
+          <button class="btn bsm b-blue-p bf" onclick="closeM();signOut();state.auth='signup';render()">+ Create New Account</button>
+        </div>`);
+    }
+
+    /* =====================================================================
+       7. TAB 1: TRAIN (SPECIFIC SBD LABELS + READINESS GATE + LIVE LOGGER)
+       ===================================================================== */
+    const renderTrain = () => U.activeSession ? renderLive() : renderLauncher();
+
+    function readinessPreviewHTML(day) {
+      const ready = evalReadiness(), sbd = U.profile.isPowerlifter ? (day?.sbdSlots || []) : [];
+      const bCls = ready.status === 'green' ? 'ban-g' : ready.status === 'amber' ? 'ban-a' : 'ban-r';
+      const tCls = ready.status === 'green' ? 'c-mint' : ready.status === 'amber' ? 'c-amb' : 'c-red';
+      return `<div class="${bCls} col" style="gap:6px">
+          <div class="rb">
+            <span class="${tCls}" style="font-weight:900">${ready.status.toUpperCase()} READINESS · ${ready.score}</span>
+            ${sbd.length && (ready.status !== 'green' || ready.cappedPatterns.size) ? `<button class="bxs b-white" onclick="state.ovr=!state.ovr;updateReadinessDOM()">${state.ovr ? 'Override: ON ✓' : 'Override (Keep Planned)'}</button>` : ''}
+          </div>
+          <div style="font-weight:600">${esc(ready.msg)}</div>
+          ${ready.notes.map(n => `<div style="font-weight:800">• ${esc(n)}</div>`).join('')}
+          ${ready.why.length ? `<div class="rw">${ready.why.map(w => `<span class="tag" style="background:rgba(255,255,255,.85);color:var(--ink)">${esc(w)}</span>`).join('')}</div>` : ''}
+        </div>
+        ${sbd.length ? `<div class="col" style="gap:7px;margin-top:8px">
+          <div class="rb"><span class="lbl" style="margin:0">Planned vs. Adjusted SBD</span><button class="bxs b-blue-p" onclick="openBaseM()">Edit 1RMs</button></div>
+          ${sbd.map(sl => {
+            const ex = findEx(sl.liftId), pl = fmtSlot(sl), ad = adjSlot(sl, ready, state.ovr), adTxt = state.ovr ? `${pl} (Override)` : fmtSlot(ad);
+            return `<div class="sub-white col" style="gap:6px">
+              <div><div class="h3">${esc(ex?.name || 'SBD Lift')}</div><div class="dm">${esc(ex?.region || '')}</div></div>
+              <div class="g2" style="gap:6px">
+                <div class="sub-flat" style="padding:6px 8px"><div class="dm" style="font-size:9.5px">PLANNED</div><div class="mono" style="font-size:10.5px;font-weight:700;color:var(--slate)">${esc(pl)}</div></div>
+                <div class="sub-flat" style="padding:6px 8px;background:${ad.adj ? 'var(--amb-soft)' : 'var(--mint-soft)'};border-color:var(--ink)"><div class="dm" style="font-size:9.5px">${state.ovr ? 'OVERRIDE' : 'ADJUSTED'}</div><div class="mono ${ad.adj ? 'c-amb' : 'c-mint'}" style="font-size:10.5px;font-weight:900">${esc(adTxt)}</div></div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>` : ''}`;
+    }
+
+    // Silky-smooth continuous Joint-Watch slider handler (updates DOM directly without rebuilding slider)
+    function onJointSlide(idx, name, val) {
+      const v = +Number(val).toFixed(1);
+      state.ci.joints[name] = v;
+      const lbl = document.getElementById('jv_' + idx);
+      if (lbl) { lbl.textContent = `${v.toFixed(1)}/10`; lbl.style.color = v >= 5 ? 'var(--red)' : v >= 3 ? 'var(--amb)' : 'var(--mint)'; }
+      updateReadinessDOM();
+    }
+    function updateReadinessDOM() {
+      const day = U.days.find(d => d.id === state.dayId); if (!day) return;
+      const r = evalReadiness();
+      const sc = document.getElementById('readyScore'); if (sc) sc.textContent = 'Score ' + r.score;
+      const box = document.getElementById('readyLive'); if (box) box.innerHTML = readinessPreviewHTML(day);
+      const bVal = document.getElementById('bentoReadyVal');
+      const bSub = document.getElementById('bentoReadySub');
+      if (bVal) {
+        bVal.className = `bento-val mono ${r.status === 'green' ? 'c-mint' : r.status === 'amber' ? 'c-amb' : 'c-red'}`;
+        bVal.textContent = r.score;
+      }
+      if (bSub) bSub.textContent = r.status === 'green' ? 'Good' : r.status === 'amber' ? 'Fair' : 'Low';
+    }
+
+    function renderLauncher() {
+      if (!state.dayId || !U.days.some(d => d.id === state.dayId)) state.dayId = U.days[0]?.id || null;
+      const day = U.days.find(d => d.id === state.dayId);
+      const sbd = U.profile.isPowerlifter ? (day?.sbdSlots || []) : [];
+      const must = sbd.length > 0, show = must || state.optCI, ready = evalReadiness();
+      const totalLogged = (U.history || []).reduce((a, s) => a + (Number(s.totalSets) || 0), 0);
+      const rCol = ready.status === 'green' ? 'c-mint' : ready.status === 'amber' ? 'c-amb' : 'c-red';
+      const rLabel = ready.status === 'green' ? 'Good' : ready.status === 'amber' ? 'Fair' : 'Low';
+      const rFill = ready.status === 'green' ? '#15803D' : ready.status === 'amber' ? '#B45309' : '#DC2626';
+      const readyDots = Math.max(1, Math.min(5, Math.round(ready.score / 20)));
+
+      return `
+        <!-- Credit Factors Inspired Warm-Teal to Golden-Amber Mesh Hero Card -->
+        <section class="hero-mesh">
+          <div class="rb">
+            <div class="hero-ico">
+              <svg width="17" height="17" fill="none" viewBox="0 0 24 24" stroke="#FFFFFF" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M13 3L4 14h7l-1 7 9-11h-7l1-7z"/></svg>
+            </div>
+            <button class="hero-act" onclick="goTab('program')" title="Edit Program">↗</button>
+          </div>
+          <div>
+            <div style="font-size:12px;font-weight:700;opacity:0.9">Today's Focus · ${esc(state.block)}</div>
+            <div class="rb" style="align-items:flex-end;margin-top:4px;gap:10px">
+              <div style="font-size:24px;font-weight:900;line-height:1.1;letter-spacing:-0.01em">${esc(day ? day.name : 'No Day')}</div>
+              <div class="row s0" style="gap:5px;padding-bottom:3px">
+                ${U.days.map(d => `<span style="width:${d.id === state.dayId ? 13 : 7}px;height:${d.id === state.dayId ? 13 : 7}px;border-radius:50%;background:#FFFFFF;opacity:${d.id === state.dayId ? 1 : 0.45};display:inline-block"></span>`).join('')}
+              </div>
+            </div>
+            <div class="mono" style="font-size:11.5px;font-weight:700;opacity:0.92;margin-top:4px">${esc(formatDaySummary(day, 'lift'))}</div>
+          </div>
+        </section>
+
+        <!-- 2x2 Bento Metric Grid (Credit Factors Layout + Neo-Brutalist Pastel) -->
+        <section class="bento-grid">
+          <div class="bento bento-click" onclick="showLoadInfo()">
+            <div class="rb">
+              <div class="row mw0" style="gap:7px">
+                <div class="bento-ico" style="background:var(--blue-bg)"><svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#1D4ED8" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h2l2-5 4 10 3-7 2 2h5"/></svg></div>
+                <div class="bento-title">7D Central<br/>Load</div>
+              </div>
+              <span class="dm" style="font-weight:900">›</span>
+            </div>
+            <div class="rb" style="align-items:flex-end">
+              <div><span class="bento-val c-blue mono">${ready.t7}</span><span class="bento-unit">pts</span></div>
+              <svg width="46" height="18" viewBox="0 0 46 18"><polyline points="2,14 11,11 20,13 29,7 38,9 44,4" fill="none" stroke="#2563EB" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </div>
+
+          <div class="bento">
+            <div class="rb">
+              <div class="row mw0" style="gap:7px">
+                <div class="bento-ico" style="background:${ready.status === 'green' ? 'var(--mint-bg)' : ready.status === 'amber' ? 'var(--amb-bg)' : 'var(--red-bg)'}"><svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="${rFill}" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-7-4.35-9-9.5A5.4 5.4 0 0 1 12 6a5.4 5.4 0 0 1 9 5.5C19 16.65 12 21 12 21z"/></svg></div>
+                <div class="bento-title">Readiness<br/>Gate</div>
+              </div>
+              <span class="dm" style="font-weight:900">›</span>
+            </div>
+            <div class="rb" style="align-items:flex-end">
+              <div><span id="bentoReadyVal" class="bento-val ${rCol} mono">${ready.score}</span><span id="bentoReadySub" class="bento-unit">${rLabel}</span></div>
+              <div class="row" style="gap:3px;padding-bottom:3px">${[1,2,3,4,5].map(n => `<span style="width:6px;height:6px;border-radius:50%;background:${n <= readyDots ? rFill : '#CBD5E1'}"></span>`).join('')}</div>
+            </div>
+          </div>
+
+          <div class="bento bento-click" onclick="goTab('progress')">
+            <div class="rb">
+              <div class="row mw0" style="gap:7px">
+                <div class="bento-ico" style="background:var(--mint-bg)"><svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#15803D" stroke-width="2.4"><path stroke-linecap="round" d="M4 18V13M9 18V9M14 18V11M19 18V6"/></svg></div>
+                <div class="bento-title">Sets<br/>Logged</div>
+              </div>
+              <span class="dm" style="font-weight:900">›</span>
+            </div>
+            <div class="rb" style="align-items:flex-end">
+              <div><span class="bento-val c-mint mono">${totalLogged}</span><span class="bento-unit">total</span></div>
+              <div class="row" style="align-items:flex-end;gap:2.5px;height:16px">${[6,10,8,14,12,16].map((h, i) => `<span style="width:3.5px;height:${h}px;border-radius:2px;background:${i >= 3 ? '#15803D' : '#CBD5E1'}"></span>`).join('')}</div>
+            </div>
+          </div>
+
+          <div class="bento bento-click" onclick="openRecoveryModal()">
+            <div class="rb">
+              <div class="row mw0" style="gap:7px">
+                <div class="bento-ico" style="background:var(--amb-bg)"><svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#B45309" stroke-width="2.4"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" d="M12 8v4l2.5 2.5"/></svg></div>
+                <div class="bento-title">Muscle<br/>Recovery</div>
+              </div>
+              <span class="dm" style="font-weight:900">›</span>
+            </div>
+            <div class="rb" style="align-items:flex-end">
+              <div><span class="bento-val c-amb mono">${11 - Object.values(computeMuscleRecovery()).filter(m => m.status !== 'Ready').length}</span><span class="bento-unit">/11 ready</span></div>
+              <span class="tag t-amb" style="padding:2px 6px;font-size:9.5px">View</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card col">
+          <div class="rb"><div><h2 class="h2">Today's Session</h2><div class="dm">Pick your scheduled day &amp; block tag.</div></div><button class="bxs b-blue-p" onclick="goTab('program')">Edit Plan →</button></div>
+          <div class="pills nosb">${U.days.map(d => `
+            <button class="pill ${d.id === state.dayId ? 'on' : ''}" style="min-height:46px;padding:6px 13px;text-align:left" onclick="state.dayId='${d.id}';render()">
+              <div style="font-weight:900;font-size:12.5px">${esc(d.name)}</div>
+              <div class="mono" style="font-size:10px;opacity:.9">${esc(formatDaySummary(d, 'lift'))}</div>
+            </button>`).join('')}
+          </div>
+          <div class="row">
+            <div class="f1"><label class="lbl">Block Tag</label><input class="inp ism" value="${esc(state.block)}" oninput="state.block=this.value" /></div>
+            ${!must ? `<button class="btn bsm b-white s0" style="align-self:flex-end" onclick="state.optCI=!state.optCI;render()">${state.optCI ? 'Hide Check-In' : '+ Check-In'}</button>` : ''}
+          </div>
+        </section>
+
+        ${show ? `<section class="card col">
+          <div class="rb"><div><h2 class="h2">Pre-Session Check-In</h2><div class="dm">${must ? 'Required on SBD days · auto-adjusts loads' : 'Optional readiness check-in'}</div></div><span id="readyScore" class="tag t-blue mono">Score ${ready.score}</span></div>
+          <div class="g2">
+            <div class="sub"><div class="lbl">Sleep Hours</div><div class="rb"><button class="stpb" onclick="stepCI('sleep',-.5,4,10)">-</button><span class="mono" style="font-weight:900">${state.ci.sleep <= 4.5 ? '<5h' : state.ci.sleep >= 9 ? '9+h' : state.ci.sleep.toFixed(1) + 'h'}</span><button class="stpb" onclick="stepCI('sleep',.5,4,10)">+</button></div></div>
+            <div class="sub"><div class="lbl">Time Today</div><div class="rb"><button class="stpb" onclick="stepCI('time',-5,20,150)">-</button><span class="mono" style="font-weight:900">${state.ci.time}m</span><button class="stpb" onclick="stepCI('time',5,20,150)">+</button></div></div>
+          </div>
+          <div class="sub"><div class="rb" style="margin-bottom:6px"><span class="lbl" style="margin:0">Life / Work Fatigue (1–5)</span><span class="dm">1 Fresh · 5 Drained</span></div><div class="g5">${[1,2,3,4,5].map(n => `<button class="btn bsm mono ${state.ci.fatigue === n ? (n <= 2 ? 'b-mint-p' : n === 3 ? 'b-amb-p' : 'b-red-p') : 'b-white'}" onclick="state.ci.fatigue=${n};render()">${n}</button>`).join('')}</div></div>
+          <div class="sub"><div class="rb" style="margin-bottom:6px"><span class="lbl" style="margin:0">Energy (1–5)</span><span class="dm">1 Low · 5 Primed</span></div><div class="g5">${[1,2,3,4,5].map(n => `<button class="btn bsm mono ${state.ci.energy === n ? (n <= 2 ? 'b-red-p' : n === 3 ? 'b-amb-p' : 'b-blue') : 'b-white'}" onclick="state.ci.energy=${n};render()">${n}</button>`).join('')}</div></div>
+          <div class="sub col" style="gap:9px">
+            <div class="rb"><span class="lbl" style="margin:0">Joint-Watch Flags (0.0–10.0)</span><button class="bxs b-white c-blue" onclick="openProfM(false)">+ Edit Joints</button></div>
+            ${!(U.profile.jointFlags || []).length ? '<div class="dm">No joint flags saved. Add sensitive joints in Profile.</div>' : U.profile.jointFlags.map((jf, idx) => {
+              const v = +Number(state.ci.joints[jf] || 0).toFixed(1), col = v >= 5 ? 'var(--red)' : v >= 3 ? 'var(--amb)' : 'var(--mint)';
+              return `<div class="row" style="gap:10px">
+                <span class="tr" style="width:94px;font-size:12px;font-weight:800">${esc(jf)}</span>
+                <input type="range" class="jr f1" min="0" max="10" step="0.1" value="${v}" oninput="onJointSlide(${idx},'${escJs(jf)}',this.value)" />
+                <span id="jv_${idx}" class="mono" style="width:46px;text-align:right;font-weight:900;font-size:11.5px;color:${col}">${v.toFixed(1)}/10</span>
+              </div>`;
+            }).join('')}
+          </div>
+          <div id="readyLive">${readinessPreviewHTML(day)}</div>
+        </section>` : ''}
+
+        ${day ? `<section class="card col">
+          <div class="rb"><div><h2 class="h2">${esc(day.name)}</h2><div class="dm">${esc(formatDaySummary(day, 'lift'))} scheduled</div></div><span class="tag t-blue mono">${U.profile.unit.toUpperCase()}</span></div>
+          ${!sbd.length && !day.items.length
+            ? `<div class="empty">No exercises scheduled on ${esc(day.name)} yet.<br/><button class="btn bsm b-blue" style="margin-top:10px" onclick="goTab('program')">Build in Program</button></div>`
+            : `<button class="btn b-blue bf" onclick="startSes('${day.id}')">Start ${esc(day.name)} Workout</button>`}
+        </section>` : ''}`;
+    }
+    const stepCI = (k, d, lo, hi) => { state.ci[k] = Math.max(lo, Math.min(hi, +(Number(state.ci[k]) + d).toFixed(1))); render(); };
+
+    function startSes(dayId) {
+      const day = U.days.find(d => d.id === dayId); if (!day) return;
+      const sbd = U.profile.isPowerlifter ? (day.sbdSlots || []) : [], ready = evalReadiness(), u = U.profile.unit, exs = [];
+      sbd.forEach(sl => {
+        const ex = findEx(sl.liftId) || BASE_EX[0], ad = adjSlot(sl, ready, state.ovr), sug = suggestSlotW(ad), last = lastLog(ex.id);
+        const seedT = sug.topW || roundLoad(last?.best?.weight || (u === 'lb' ? 135 : 60), u);
+        const seedB = sug.backW || roundLoad(seedT * 0.8, u), br = parseInt(String(ad.reps), 10) || 2;
+        const bEff = ad.mode === 'RPE' ? snapHalf(ad.val, 5, 10) : 6.0, sets = [];
+        if (ad.topSingle) sets.push({ w: seedT, r: 1, e: snapHalf(ad.topRpe || 7.5, 5, 10), dn: false, top: true });
+        for (let i = 0; i < Math.max(1, Number(ad.sets) || 2); i++) sets.push({ w: seedB, r: br, e: bEff, dn: false, top: false });
+        exs.push({ liftId: ex.id, name: ex.name, isSbd: true, slot: ad, muscle: ex.muscle, secMuscle: ex.secMuscle, region: ex.region, equip: ex.equip, cenMult: ex.cenMult, eimdTier: ex.eimdTier, ss: null, etype: 'RPE', spec: fmtSlot(ad), warmW: seedT, warmOpen: false, sets });
+      });
+      (day.items || []).forEach(it => {
+        const ex = findEx(it.liftId); if (!ex) return;
+        const last = lastLog(ex.id), sw = last?.best?.weight || (u === 'lb' ? 50 : 25), rn = parseInt(String(it.repRange), 10) || 6;
+        const sets = Array.from({ length: Math.max(1, Number(it.sets) || 1) }, () => ({ w: sw, r: rn, e: Number(it.effort ?? 1), dn: false, top: false }));
+        exs.push({ liftId: ex.id, name: ex.name, isSbd: false, muscle: ex.muscle, secMuscle: ex.secMuscle, region: ex.region, equip: ex.equip, cenMult: ex.cenMult || 0.75, eimdTier: ex.eimdTier || 'Mod', ss: it.superset || null, etype: it.effortType || 'RIR', spec: `${sets.length}×${it.repRange} @ ${it.effort} ${it.effortType || 'RIR'}`, sets });
+      });
+      U.activeSession = {
+        id: uid('s'), dayId: day.id, dayName: day.name, block: (state.block || '').trim() || 'Block 1', started: new Date().toISOString(),
+        readiness: (sbd.length || state.optCI) ? { status: ready.status, score: ready.score, ovr: state.ovr, t7: ready.t7, ci: JSON.parse(JSON.stringify(state.ci)) } : null,
+        exercises: exs
+      };
+      save(); render(); toast(`${day.name} started`, 'mint');
+    }
+
+    function liveTotals() {
+      const s = U?.activeSession; if (!s) return { dn: 0, tot: 0, loc: 0, cen: 0 };
+      let dn = 0, tot = 0, loc = 0, cen = 0;
+      s.exercises.forEach(ex => ex.sets.forEach(st => {
+        tot++;
+        if (st.dn) { dn++; const l = calcSetLoad(st.r, st.e, ex.etype, ex.cenMult); loc += l.local; cen += l.central; }
+      }));
+      return { dn, tot, loc: +loc.toFixed(2), cen: +cen.toFixed(2) };
+    }
+
+    function renderLive() {
+      const s = U.activeSession, u = U.profile.unit, ws = stepW(u), tot = liveTotals();
+      const rc = !s.readiness ? '' : s.readiness.status === 'green' ? 't-mint' : s.readiness.status === 'amber' ? 't-amb' : 't-red';
+      return `
+        <section class="kpi-grid">
+          <div class="kpi kpi-blue"><div class="kpi-num c-blue mono">${tot.dn}/${tot.tot}</div><div class="kpi-lbl">Sets Done</div></div>
+          <div class="kpi kpi-amb"><div class="kpi-num c-amb mono">${tot.cen.toFixed(1)}</div><div class="kpi-lbl">Central Load</div></div>
+          <div class="kpi kpi-mint"><div class="kpi-num c-mint mono">${tot.loc.toFixed(1)}</div><div class="kpi-lbl">Local Load</div></div>
+        </section>
+
+        <section class="card rb" style="padding:11px 14px">
+          <div class="row mw0" style="gap:6px"><span class="h2 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.block)}</span>${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()}</span>` : ''}</div>
+          <button class="bxs b-blue-p mono" onclick="tm.open=!tm.open;renderTm()">⏱ ${fmtT(tm.rem)}</button>
+        </section>
+
+        ${s.exercises.map((ex, ei) => {
+          const last = lastLog(ex.liftId), ramp = ex.isSbd && ex.warmOpen ? warmupRamp(ex.warmW, u) : [];
+          return `<section class="card ${ex.ss ? 'ss-bar' : ''} col" style="gap:9px">
+            <div class="rb">
+              <div class="mw0">
+                <div class="row" style="gap:6px">
+                  ${ex.isSbd ? '<span class="tag t-blue">SBD</span>' : ''}
+                  ${ex.ss ? `<span class="tag t-amb">SS-${esc(ex.ss)}</span>` : ''}
+                  <h3 class="h2 tr">${esc(ex.name)}</h3>
+                </div>
+                <div class="dm" style="margin-top:2px">${esc(ex.region || ex.muscle)}</div>
+              </div>
+              <span class="mono dm s0" style="font-size:10.5px;color:var(--blue-d);font-weight:800">${esc(ex.spec.split('(')[0].trim())}</span>
+            </div>
+
+            <div class="sub-flat rb" style="padding:6px 10px;font-size:11.5px">
+              <span class="dm">Last Time:</span>
+              ${last ? `<span class="mono" style="font-weight:800">${last.best.weight}${u}×${last.best.reps} @ ${last.best.effort} ${last.etype} <span class="c-blue">(e1RM ${last.best.e1rm})</span></span>` : '<span class="dm">First session</span>'}
+            </div>
+
+            ${ex.isSbd ? `<div class="sub-blue col" style="gap:7px;padding:9px 11px">
+              <div class="rb">
+                <button class="c-blue" style="font-size:11.5px;font-weight:800" onclick="togWarm(${ei})">${ex.warmOpen ? '▾ Hide Warm-Up Ramp' : '▸ Auto Warm-Up Ramp'}</button>
+                <div class="row" style="gap:5px"><span class="dm">Target (${u}):</span><input type="number" step="${ws}" value="${ex.warmW}" onchange="setWarm(${ei},this.value)" style="width:60px;height:26px;background:var(--white);border:var(--bdr);border-radius:7px;text-align:center;font-family:var(--mono);font-size:11.5px;font-weight:900" /></div>
+              </div>
+              ${ex.warmOpen ? `<div class="rw">${ramp.map((st, i) => `<span class="tag t-blue mono" style="border:1.5px solid var(--ink)">${st.l}: ${st.w}${u}×${st.r}</span>${i < ramp.length - 1 ? '<span class="dm" style="align-self:center">→</span>' : ''}`).join('')}</div>` : ''}
+            </div>` : ''}
+
+            <div class="col" style="gap:7px">${ex.sets.map((st, si) => {
+              const e1 = calcE1RM(st.w, st.r, st.e, ex.etype, ex.isSbd);
+              return `<div class="setrow ${st.dn ? 'dn' : ''}">
+                <div class="rb">
+                  <div class="row" style="gap:6px">
+                    <span class="tag ${st.top ? 't-blue' : ''}" style="border:1.5px solid var(--ink)">${st.top ? 'TOP 1×1' : `SET ${si + 1}`}</span>
+                    <span class="mono dm">e1RM <strong style="color:var(--ink)">${e1 || '—'}</strong>${e1 ? u : ''}</span>
+                  </div>
+                  <button class="lbtn ${st.dn ? 'dn' : ''}" onclick="togSet(${ei},${si})">${st.dn ? '✓ Logged' : 'Log Set'}</button>
+                </div>
+                <div class="set-grid">
+                  <div class="scell"><span class="slbl">Weight (${u})</span><div class="sctl"><button class="stpb" onclick="stpS(${ei},${si},'w',${-ws})">-</button><input class="stpv" type="number" step="${ws}" value="${st.w}" onchange="edS(${ei},${si},'w',this.value)" /><button class="stpb" onclick="stpS(${ei},${si},'w',${ws})">+</button></div></div>
+                  <div class="scell"><span class="slbl">Reps</span><div class="sctl"><button class="stpb" onclick="stpS(${ei},${si},'r',-1)">-</button><input class="stpv" type="number" min="1" max="50" value="${st.r}" onchange="edS(${ei},${si},'r',this.value)" /><button class="stpb" onclick="stpS(${ei},${si},'r',1)">+</button></div></div>
+                  <div class="scell scell-rpe"><span class="slbl">${ex.etype}</span><div class="sctl"><button class="stpb" onclick="stpS(${ei},${si},'e',-0.5)">-</button><input class="stpv stpv-rpe" type="number" step="0.5" value="${Number(st.e).toFixed(1)}" onchange="edS(${ei},${si},'e',this.value)" /><button class="stpb" onclick="stpS(${ei},${si},'e',0.5)">+</button></div></div>
+                </div>
+              </div>`;
+            }).join('')}</div>
+
+            <div class="rb"><button class="bxs b-blue-p" onclick="addLS(${ei})">+ Add Set</button>${ex.sets.length > 1 ? `<button class="bxs b-white" onclick="delLS(${ei})">− Remove Last</button>` : ''}</div>
+          </section>`;
+        }).join('')}
+
+        <section class="card col">
+          <button class="btn b-blue bf" onclick="finSes()">Finish &amp; Save Session (${tot.dn} Sets)</button>
+          <button class="btn bsm b-red-p bf" onclick="discSes()">Discard Active Session</button>
+        </section>`;
+    }
+
+    const togWarm = ei => { const e = U.activeSession?.exercises?.[ei]; if (e) { e.warmOpen = !e.warmOpen; save(); renderKeepScroll(null); } };
+    const setWarm = (ei, v) => { const e = U.activeSession?.exercises?.[ei]; if (e) { e.warmW = roundLoad(v, U.profile.unit); save(); renderKeepScroll(null); } };
+    function stpS(ei, si, f, d) {
+      const e = U.activeSession?.exercises?.[ei], s = e?.sets?.[si]; if (!s) return;
+      let v = +((Number(s[f]) || 0) + d).toFixed(1);
+      if (f === 'w') v = e.isSbd ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, v);
+      if (f === 'r') v = Math.max(1, Math.round(v));
+      if (f === 'e') v = e.etype === 'RIR' ? snapHalf(v, 0, 6) : snapHalf(v, 5, 10);
+      s[f] = v; save(); renderKeepScroll(null);
+    }
+    function edS(ei, si, f, raw) {
+      const e = U.activeSession?.exercises?.[ei], s = e?.sets?.[si]; let v = Number(raw);
+      if (!s || Number.isNaN(v)) return;
+      if (f === 'w') v = e.isSbd ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, v);
+      if (f === 'r') v = Math.max(1, Math.round(v));
+      if (f === 'e') v = e.etype === 'RIR' ? snapHalf(v, 0, 6) : snapHalf(v, 5, 10);
+      s[f] = v; save(); renderKeepScroll(null);
+    }
+    function togSet(ei, si) {
+      const e = U.activeSession?.exercises?.[ei], s = e?.sets?.[si]; if (!s) return;
+      s.dn = !s.dn;
+      if (s.dn && e.isSbd && s.top && s.w > 0) {
+        const u = U.profile.unit, l1 = calcE1RM(s.w, s.r, s.e, 'RPE', true), sl = e.slot || {};
+        let bw = 0;
+        if (sl.mode === '%Single') bw = roundLoad(s.w * ((Number(sl.val) || 80) / 100), u);
+        else if (sl.mode === '%1RM') bw = roundLoad(l1 * ((Number(sl.val) || 75) / 100), u);
+        else bw = roundLoad(l1 * (pct1RM(e.sets[1]?.r || 2, snapHalf(sl.val || 6, 5, 10)) / 100), u);
+        let cnt = 0; e.sets.forEach((b, i) => { if (i > 0 && !b.dn && bw > 0) { b.w = bw; cnt++; } });
+        if (cnt) toast(`Live e1RM ${l1}${u} → Back-offs set to ${bw}${u}`, 'mint');
+      }
+      if (s.dn) { const sr = smartRestForSet(e, s); startTm(sr.sec, sr.why); }
+      save(); renderKeepScroll(null);
+    }
+    const addLS = ei => { const e = U.activeSession?.exercises?.[ei]; if (!e) return; const p = e.sets[e.sets.length - 1] || { w: 0, r: 6, e: 1 }; e.sets.push({ w: p.w, r: p.r, e: p.e, dn: false, top: false }); save(); renderKeepScroll(null); };
+    const delLS = ei => { const e = U.activeSession?.exercises?.[ei]; if (e && e.sets.length > 1) { e.sets.pop(); save(); renderKeepScroll(null); } };
+    function finSes() {
+      const s = U.activeSession, tot = liveTotals(); if (!s) return;
+      if (!tot.dn) return toast('Log at least 1 set first', 'amb');
+      const logged = [];
+      s.exercises.forEach(ex => {
+        const sets = ex.sets.filter(x => x.dn).map(x => {
+          const ld = calcSetLoad(x.r, x.e, ex.etype, ex.cenMult);
+          return { weight: Number(x.w) || 0, reps: Number(x.r) || 1, effort: Number(x.e), top: !!x.top, e1rm: calcE1RM(x.w, x.r, x.e, ex.etype, ex.isSbd), localLoad: ld.local, centralLoad: ld.central };
+        });
+        if (sets.length) logged.push({ liftId: ex.liftId, name: ex.name, isSbd: !!ex.isSbd, muscle: ex.muscle, secMuscle: ex.secMuscle || null, equip: ex.equip, cenMult: ex.cenMult, eimdTier: ex.eimdTier || 'Mod', effortType: ex.etype, sets });
+      });
+      const rec = { id: s.id, date: new Date().toISOString(), dayId: s.dayId, dayName: s.dayName, blockTag: s.block, unit: U.profile.unit, readiness: s.readiness, totalSets: tot.dn, totalLocal: tot.loc, totalCentral: tot.cen, exercises: logged };
+      U.history.unshift(rec); U.activeSession = null; clrTm(); tm.run = false; tm.open = false; state.ovr = false;
+      save(); state.tab = 'progress'; render(); window.scrollTo({ top: 0, behavior: 'instant' }); toast(`Saved ${rec.dayName}`, 'mint');
+    }
+    const discSes = () => ask({ title: 'Discard Session?', body: 'Unsaved sets will be lost.', ok: 'Discard', danger: true, onOk: () => { U.activeSession = null; clrTm(); tm.run = false; tm.open = false; save(); render(); } });
+
+    /* =====================================================================
+       8. TAB 2: PROGRAM (FREQUENCY, DAY BUILDER, NON-RERENDERING SEARCH + SCROLL MEMORY)
+       ===================================================================== */
+    function renderDayBuilderBody() {
+      const p = U.profile;
+      return U.days.map((day, dIdx) => {
+        const sbd = p.isPowerlifter ? (day.sbdSlots || []) : [], { estMin, flags } = analyzeDayFlags(day, dIdx);
+        return `<div class="sub col" style="gap:8px">
+          <div class="rb">
+            <div class="row mw0" style="gap:6px"><span class="h2 tr">${esc(day.name)}</span><span class="tag ${estMin > p.timeCap + 3 ? 't-amb' : 't-blue'} mono">~${estMin}m</span></div>
+            <div class="row s0" style="gap:5px">
+              ${p.isPowerlifter ? `<button class="bxs b-blue-p" onclick="openSbdSlotM('${day.id}',-1)">+ SBD</button>` : ''}
+              <button class="bxs b-white" onclick="openRenDay('${day.id}')">Rename</button>
+              ${U.days.length > 1 ? `<button class="bxs b-red-p" onclick="delDay('${day.id}')">✕</button>` : ''}
+            </div>
+          </div>
+          ${flags.length ? `<div class="rw">${flags.map(f => `<span class="tag ${f.tone === 'r' ? 't-red' : 't-amb'}" style="border:1.5px solid var(--ink);border-radius:9px">${esc(f.txt)}${f.moveIdx != null && U.days.length > 1 ? ` <button style="text-decoration:underline;color:var(--ink);font-weight:900;margin-left:4px" onclick="openMoveM('${day.id}',${f.moveIdx})">Move →</button>` : ''}</span>`).join('')}</div>` : ''}
+
+          ${sbd.map((sl, si) => {
+            const ex = findEx(sl.liftId);
+            return `<div class="sub-blue rb" style="padding:9px 11px">
+              <div class="mw0">
+                <div class="row" style="gap:6px"><span class="tag t-ink">SBD</span><span class="h3 tr">${esc(ex?.name || 'SBD Lift')}</span></div>
+                <div class="dm" style="margin-top:2px">${esc(ex?.region || '')}</div>
+                <div class="mono c-blue" style="font-size:11px;font-weight:800;margin-top:2px">${esc(fmtSlot(sl))}</div>
+              </div>
+              <div class="row s0" style="gap:4px">
+                <button class="bxs b-white" onclick="openSbdSlotM('${day.id}',${si})">Edit</button>
+                <button class="bxs b-red-p" onclick="delSbdSlot('${day.id}',${si})">✕</button>
+              </div>
+            </div>`;
+          }).join('')}
+
+          ${!day.items.length
+            ? `<div class="empty" style="padding:11px">Tap <strong>+ Day</strong> on any exercise in the library below.</div>`
+            : day.items.map((it, idx) => {
+                const ex = findEx(it.liftId); if (!ex) return '';
+                return `<div class="sub-white rb ${it.superset ? 'ss-bar' : ''}" style="padding:8px 10px">
+                  <div class="mw0">
+                    <div class="row" style="gap:6px">${it.superset ? `<span class="tag t-amb">SS-${esc(it.superset)}</span>` : `<span class="mono dm">${idx + 1}.</span>`}<span class="h3 tr">${esc(ex.name)}</span></div>
+                    <div class="dm" style="margin-top:2px">${esc(ex.region)}</div>
+                    <button class="mono c-blue" style="font-size:11px;font-weight:800;margin-top:2px;text-decoration:underline" onclick="openEditIt('${day.id}',${idx})">${it.sets}×${esc(it.repRange)} @ ${it.effort} ${it.effortType}</button>
+                  </div>
+                  <div class="row s0" style="gap:3px">
+                    <button class="bxs ${it.superset ? 'b-amb-p' : 'b-white'}" onclick="cycSS('${day.id}',${idx})">${it.superset ? `SS-${it.superset}` : 'SS'}</button>
+                    <button class="bxs b-white" ${idx === 0 ? 'disabled' : ''} onclick="movIt('${day.id}',${idx},-1)">↑</button>
+                    <button class="bxs b-white" ${idx === day.items.length - 1 ? 'disabled' : ''} onclick="movIt('${day.id}',${idx},1)">↓</button>
+                    <button class="bxs b-red-p" onclick="rmIt('${day.id}',${idx})">✕</button>
+                  </div>
+                </div>`;
+              }).join('')}
+        </div>`;
+      }).join('');
+    }
+
+    function renderProgram() {
+      const p = U.profile, pr = U.sbdPrefs, recM = recommendMethod(), u = p.unit;
+      const sq = anchor1RM('squat'), bp = anchor1RM('bench'), dl = anchor1RM('deadlift');
+      const freq = pr.freq || { squat: 1, bench: 2, deadlift: 1 };
+      const freqFlags = analyzeFreqFlags();
+      const chevSvg = `<svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>`;
+
+      return `
+        <section class="card col">
+          <div class="rb">
+            <div class="mw0">
+              <div class="row" style="gap:7px"><h2 class="h2">Powerlifter Mode</h2>${p.isPowerlifter ? '<span class="tag t-blue">SBD ON</span>' : ''}</div>
+              <div class="dm">Integrates Squat, Bench &amp; Deadlift on top of your muscle library.</div>
+            </div>
+            <button class="sw ${p.isPowerlifter ? 'on' : ''}" onclick="togPL()"><span class="sw-k"></span></button>
+          </div>
+
+          ${p.isPowerlifter ? `
+            <div class="sub-blue rb">
+              <div class="mw0">
+                <div class="dm" style="font-size:10px;text-transform:uppercase;font-weight:800">1RM Baselines (${stepW(u)}${u} steps)</div>
+                <div class="mono" style="font-size:12px;font-weight:800;margin-top:2px">SQ <span class="c-blue">${sq ? sq + u : '—'}</span> · BP <span class="c-blue">${bp ? bp + u : '—'}</span> · DL <span class="c-blue">${dl ? dl + u : '—'}</span></div>
+              </div>
+              <button class="bxs b-white c-blue s0" onclick="openBaseM()">1RM / Estimate</button>
+            </div>
+
+            <div class="seg">
+              <button class="sb ${p.sbdMode === 'auto' ? 'on' : ''}" onclick="U.profile.sbdMode='auto';save();renderKeepScroll()">App-Programmed</button>
+              <button class="sb ${p.sbdMode === 'manual' ? 'on' : ''}" onclick="U.profile.sbdMode='manual';save();renderKeepScroll()">Manual</button>
+            </div>
+
+            <!-- Strict 3-Column Zero-Overflow SBD Frequency Selectors -->
+            <div class="sub col" style="gap:8px">
+              <div class="rb"><span class="h3">SBD Frequency</span><span class="dm">${U.days.length} training days</span></div>
+              <div class="freq-grid">
+                ${[['squat','Squat',[1,2,3]],['bench','Bench',[1,2,3,4]],['deadlift','Deadlift',[1,2,3]]].map(([k, lbl, opts]) => `
+                  <div class="freq-card">
+                    <div class="freq-lbl">${lbl}</div>
+                    <div class="freq-sel-wrap">
+                      <select class="freq-sel" aria-label="${lbl} frequency" onchange="setSbdFreq('${k}',this.value)">
+                        ${opts.map(n => `<option value="${n}" ${Number(freq[k]) === n ? 'selected' : ''}>${n}× / wk</option>`).join('')}
+                      </select>
+                      <span class="freq-chev">${chevSvg}</span>
+                    </div>
+                  </div>`).join('')}
+              </div>
+              ${freqFlags.length ? `<div class="rw" style="margin-top:2px">${freqFlags.map(f => `<span class="tag ${f.tone === 'r' ? 't-red' : 't-amb'}" style="border:1.5px solid var(--ink);border-radius:9px">${esc(f.txt)}</span>`).join('')}</div>` : ''}
+            </div>
+
+            ${p.sbdMode === 'auto' ? `
+              <div class="sub-flat col" style="gap:8px">
+                <div class="rb"><span class="h3">Preferences</span><button class="bxs b-blue-p" onclick="applySbdMethod(recommendMethod())">Auto-Pick</button></div>
+                <div class="g2" style="gap:6px">
+                  <button class="btn bsm ${pr.avoidSingles ? 'b-blue' : 'b-white'}" onclick="U.sbdPrefs.avoidSingles=!U.sbdPrefs.avoidSingles;applySbdMethod(U.sbdPrefs.method,true);renderKeepScroll()">Avoid Singles: ${pr.avoidSingles ? 'ON' : 'OFF'}</button>
+                  <button class="btn bsm ${pr.fastSessions ? 'b-blue' : 'b-white'}" onclick="U.sbdPrefs.fastSessions=!U.sbdPrefs.fastSessions;applySbdMethod(U.sbdPrefs.method,true);renderKeepScroll()">Fast Sessions: ${pr.fastSessions ? 'ON' : 'OFF'}</button>
+                </div>
+                <div>
+                  <div class="dm" style="margin-bottom:4px">Volume Preference</div>
+                  <div class="g3">${['Low','Moderate','High'].map(v => `<button class="bxs ${pr.volPref === v ? 'b-blue' : 'b-white'}" onclick="U.sbdPrefs.volPref='${v}';applySbdMethod(U.sbdPrefs.method,true);renderKeepScroll()">${v}</button>`).join('')}</div>
+                </div>
+              </div>
+              <div class="col" style="gap:7px">
+                <div class="rb"><span class="lbl" style="margin:0">Programming Style</span><span class="dm">Every day stays editable below</span></div>
+                ${SBD_METHODS.map(m => {
+                  const sel = pr.method === m.id, best = recM === m.id;
+                  return `<div class="${sel ? 'sub-blue' : 'sub-white'} col" style="gap:4px;cursor:pointer" onclick="applySbdMethod('${m.id}')">
+                    <div class="rb"><div class="row mw0" style="gap:6px"><span class="h3 tr">${esc(m.name)}</span>${best ? '<span class="tag t-mint">Best Fit</span>' : ''}</div><span class="tag ${sel ? 't-ink' : 't-blue'} s0">${sel ? 'Active' : 'Apply'}</span></div>
+                    <div class="dm">${esc(m.desc)}</div>
+                  </div>`;
+                }).join('')}
+              </div>`
+            : `<div class="sub-flat dm">Manual Mode: adjust frequencies above or tap <strong>+ SBD</strong> and <strong>Edit</strong> on any day below. Smart Flags verify every change.</div>`}
+          ` : ''}
+        </section>
+
+        <section class="card col">
+          <div class="rb"><div><h2 class="h2">Session Day Builder</h2><div class="dm">Edit every day's SBD slots, accessories &amp; supersets.</div></div><button class="btn bsm b-blue s0" onclick="openAddDay()">+ Day</button></div>
+          <div id="day-builder-list" class="col">${renderDayBuilderBody()}</div>
+        </section>
+
+        ${renderLibrary()}`;
+    }
+
+    function togPL() {
+      U.profile.isPowerlifter = !U.profile.isPowerlifter;
+      if (U.profile.isPowerlifter) {
+        if (!U.days.some(d => (d.sbdSlots || []).length)) applySbdMethod(recommendMethod(), true);
+        const hasB = (U.sbdBaselines.squat || 0) + (U.sbdBaselines.bench || 0) + (U.sbdBaselines.deadlift || 0) > 0;
+        save(); renderKeepScroll();
+        if (!hasB) openBaseM(); else toast('Powerlifter Mode ON', 'mint');
+        return;
+      }
+      save(); renderKeepScroll(); toast('Powerlifter Mode OFF', 'blue');
+    }
+
+    function openSbdSlotM(dayId, idx) {
+      const d = U.days.find(x => x.id === dayId); if (!d) return;
+      const cur = idx >= 0 ? d.sbdSlots[idx] : { id: uid('sbd'), liftId: 'sbd_sq', topSingle: true, topRpe: 7.5, sets: 3, reps: '3', mode: '%Single', val: 80, rest: 120 };
+      const rOpts = [10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5];
+      openM(`<div class="mhead"><h3 class="h2">${idx >= 0 ? 'Edit' : 'Add'} SBD Slot</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <form onsubmit="saveSbdSlot(event,'${dayId}',${idx})"><div class="mbody">
+          <div><label class="lbl">Training Day</label><select class="sel ism" name="targetDay">${U.days.map(x => `<option value="${x.id}" ${x.id === dayId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
+          <div><label class="lbl">SBD Lift / Variation</label><select class="sel ism" name="liftId">${SBD_VARS.map(v => `<option value="${v.id}" ${cur.liftId === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>
+          <div class="g2">
+            <div><label class="lbl">Top Single (1×1)</label><select class="sel ism" name="topSingle"><option value="1" ${cur.topSingle ? 'selected' : ''}>Yes (1×1)</option><option value="0" ${!cur.topSingle ? 'selected' : ''}>No Singles</option></select></div>
+            <div><label class="lbl">Top Single RPE (0.5)</label><select class="sel ism mono" name="topRpe">${rOpts.map(r => `<option value="${r}" ${Number(cur.topRpe) === r ? 'selected' : ''}>${r.toFixed(1)}</option>`).join('')}</select></div>
+          </div>
+          <div class="g3">
+            <div><label class="lbl">Sets</label><input class="inp ism mono" type="number" name="sets" min="1" max="10" value="${cur.sets}" /></div>
+            <div><label class="lbl">Reps</label><input class="inp ism mono" name="reps" value="${esc(cur.reps)}" /></div>
+            <div><label class="lbl">Rest (sec)</label><input class="inp ism mono" type="number" step="15" min="30" max="420" name="rest" value="${cur.rest || 120}" /></div>
+          </div>
+          <div class="g2">
+            <div><label class="lbl">Load Metric</label><select class="sel ism" name="mode"><option value="%Single" ${cur.mode === '%Single' ? 'selected' : ''}>% of Top Single</option><option value="%1RM" ${cur.mode === '%1RM' ? 'selected' : ''}>% of 1RM</option><option value="RPE" ${cur.mode === 'RPE' ? 'selected' : ''}>RPE (0.5)</option></select></div>
+            <div><label class="lbl">Target % or RPE</label><input class="inp ism mono" type="number" step="0.5" min="5" max="100" name="val" value="${cur.val}" /></div>
+          </div>
+        </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Save Slot</button></div></form>`);
+    }
+    function syncFreqFromSlots() {
+      const cnt = actualSbdCounts();
+      if (!U.sbdPrefs.freq) U.sbdPrefs.freq = { squat: 1, bench: 2, deadlift: 1 };
+      if (cnt.squat > 0) U.sbdPrefs.freq.squat = Math.min(3, cnt.squat);
+      if (cnt.bench > 0) U.sbdPrefs.freq.bench = Math.min(4, cnt.bench);
+      if (cnt.deadlift > 0) U.sbdPrefs.freq.deadlift = Math.min(3, cnt.deadlift);
+    }
+    function saveSbdSlot(e, origDayId, idx) {
+      e.preventDefault();
+      const fd = new FormData(e.target), targetDayId = String(fd.get('targetDay') || origDayId);
+      const origD = U.days.find(x => x.id === origDayId), targetD = U.days.find(x => x.id === targetDayId);
+      if (!origD || !targetD) return;
+      const mode = String(fd.get('mode')), rawV = Number(fd.get('val')) || 75;
+      const sl = {
+        id: idx >= 0 ? origD.sbdSlots[idx].id : uid('sbd'), liftId: String(fd.get('liftId')),
+        topSingle: fd.get('topSingle') === '1', topRpe: snapHalf(fd.get('topRpe'), 5, 10),
+        sets: Math.max(1, Number(fd.get('sets')) || 2), reps: String(fd.get('reps') || '3').trim(),
+        mode, val: mode === 'RPE' ? snapHalf(rawV, 5, 10) : Math.min(100, Math.max(50, rawV)),
+        rest: Math.max(30, Number(fd.get('rest')) || 120)
+      };
+      if (idx >= 0) {
+        if (origDayId === targetDayId) origD.sbdSlots[idx] = sl;
+        else { origD.sbdSlots.splice(idx, 1); targetD.sbdSlots.push(sl); }
+      } else targetD.sbdSlots.push(sl);
+      syncFreqFromSlots(); save(); closeM(); renderKeepScroll(); toast('SBD slot saved', 'mint');
+    }
+    const delSbdSlot = (dId, si) => { const d = U.days.find(x => x.id === dId); if (d) { d.sbdSlots.splice(si, 1); syncFreqFromSlots(); save(); renderKeepScroll(); } };
+
+    function openAddDay() { openM(`<div class="mhead"><h3 class="h2">Add Training Day</h3><button class="bxs b-white" onclick="closeM()">✕</button></div><form onsubmit="addDay(event)"><div class="mbody"><input class="inp" name="n" required placeholder="e.g. Day D, Upper, Lower" /></div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Add Day</button></div></form>`); }
+    function addDay(e) { e.preventDefault(); const n = String(new FormData(e.target).get('n') || '').trim(); if (!n) return; U.days.push({ id: uid('d'), name: n, sbdSlots: [], items: [] }); save(); closeM(); renderKeepScroll(); }
+    function openRenDay(id) { const d = U.days.find(x => x.id === id); if (!d) return; openM(`<div class="mhead"><h3 class="h2">Rename Day</h3><button class="bxs b-white" onclick="closeM()">✕</button></div><form onsubmit="renDay(event,'${id}')"><div class="mbody"><input class="inp" name="n" required value="${esc(d.name)}" /></div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Save</button></div></form>`); }
+    function renDay(e, id) { e.preventDefault(); const d = U.days.find(x => x.id === id), v = String(new FormData(e.target).get('n') || '').trim(); if (d && v) d.name = v; save(); closeM(); renderKeepScroll(); }
+    function delDay(id) { const d = U.days.find(x => x.id === id); if (!d) return; ask({ title: `Delete "${d.name}"?`, body: 'Clears scheduled lifts on this day.', ok: 'Delete', danger: true, onOk: () => { U.days = U.days.filter(x => x.id !== id); if (state.dayId === id) state.dayId = U.days[0]?.id || null; syncFreqFromSlots(); save(); renderKeepScroll(); } }); }
+    function openMoveM(fId, idx) {
+      const d = U.days.find(x => x.id === fId), ex = d?.items?.[idx] ? findEx(d.items[idx].liftId) : null; if (!ex) return;
+      openM(`<div class="mhead"><h3 class="h2">Move "${esc(ex.name)}"</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <div class="mbody">${U.days.filter(x => x.id !== fId).map(x => `<button class="btn bsm b-white bf" style="justify-content:space-between" onclick="doMove('${fId}',${idx},'${x.id}')"><span>${esc(x.name)}</span><span class="dm mono">${esc(formatDaySummary(x))}</span></button>`).join('')}</div>`);
+    }
+    const doMove = (a, i, b) => { const da = U.days.find(x => x.id === a), db = U.days.find(x => x.id === b); if (da && db && da.items[i]) { db.items.push(da.items.splice(i, 1)[0]); save(); closeM(); renderKeepScroll(); toast(`Moved to ${db.name}`, 'mint'); } };
+    const cycSS = (dId, i) => { const d = U.days.find(x => x.id === dId); if (!d?.items[i]) return; const q = [null, 'A', 'B', 'C']; d.items[i].superset = q[(q.indexOf(d.items[i].superset || null) + 1) % 4]; save(); renderKeepScroll(); };
+    const movIt = (dId, i, dir) => { const d = U.days.find(x => x.id === dId), n = i + dir; if (!d || n < 0 || n >= d.items.length) return; [d.items[i], d.items[n]] = [d.items[n], d.items[i]]; save(); renderKeepScroll(); };
+    const rmIt = (dId, i) => { const d = U.days.find(x => x.id === dId); if (d) { d.items.splice(i, 1); save(); renderKeepScroll(); } };
+    function openEditIt(dId, i) {
+      const it = U.days.find(x => x.id === dId)?.items?.[i], ex = it ? findEx(it.liftId) : null; if (!it || !ex) return;
+      openM(`<div class="mhead"><h3 class="h2 tr">${esc(ex.name)}</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <form onsubmit="saveEdIt(event,'${dId}',${i})"><div class="mbody">
+          <div class="g2"><div><label class="lbl">Sets</label><input class="inp ism mono" type="number" name="s" min="1" max="12" value="${it.sets}" /></div><div><label class="lbl">Rep Range</label><input class="inp ism mono" name="r" value="${esc(it.repRange)}" /></div></div>
+          <div class="g2"><div><label class="lbl">Metric</label><select class="sel ism" name="t"><option value="RIR" ${it.effortType === 'RIR' ? 'selected' : ''}>RIR</option><option value="RPE" ${it.effortType === 'RPE' ? 'selected' : ''}>RPE</option></select></div><div><label class="lbl">Target (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="10" name="e" value="${it.effort}" /></div></div>
+        </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Save</button></div></form>`);
+    }
+    function saveEdIt(e, dId, i) { e.preventDefault(); const fd = new FormData(e.target), it = U.days.find(x => x.id === dId)?.items?.[i]; if (!it) return; it.sets = Math.max(1, Number(fd.get('s')) || 1); it.repRange = String(fd.get('r') || '4-6').trim(); it.effortType = String(fd.get('t')); it.effort = snapHalf(fd.get('e'), 0, 10); save(); closeM(); renderKeepScroll(); }
+
+    /* =====================================================================
+       FIX 1 & FIX 2: NON-RERENDERING LIBRARY SEARCH + SCROLL-PRESERVING ADD
+       - <input id="lib-search-input"> stays OUTSIDE <div id="lib-list">
+       - handleLibSearch(val) updates ONLY #lib-list (keyboard stays open)
+       - Equipment & Muscle filters update #lib-list in-place without scrolling
+       - Adding an exercise updates #day-builder-list in-place & keeps exact scroll
+       ===================================================================== */
+    function renderLibraryRows() {
+      const list = allEx(), q = (state.libSearch || '').trim().toLowerCase(), mf = state.lMuscle, ef = state.lEquip;
+      const filt = list.filter(ex => {
+        if (ef !== 'All' && ex.equip !== ef) return false;
+        if (mf !== 'All' && ex.muscle !== mf && ex.secMuscle !== mf) return false;
+        if (q && !ex.name.toLowerCase().includes(q) && !ex.muscle.toLowerCase().includes(q) && !(ex.secMuscle || '').toLowerCase().includes(q) && !(ex.region || '').toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const grp = new Map();
+      filt.forEach(ex => {
+        const key = mf !== 'All' ? mf : ex.muscle;
+        if (!grp.has(key)) grp.set(key, []);
+        grp.get(key).push(ex);
+      });
+      if (!grp.size) return '<div class="empty">No exercises match this filter. Tap <strong>+ Custom</strong> to add one.</div>';
+      return [...grp.entries()].map(([m, arr]) => `
+        <div class="col" style="gap:7px">
+          <div class="rb" style="padding:0 2px"><span class="c-blue" style="font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:0.04em">${esc(m)}</span><span class="mono dm">${arr.length}</span></div>
+          ${arr.map(ex => `<div class="sub-white rb" style="padding:10px 12px">
+            <div class="mw0">
+              <div class="h3 tr">${esc(ex.name)}</div>
+              <div class="dm" style="margin-top:2px">${esc(ex.region)}</div>
+            </div>
+            <div class="row s0" style="gap:5px">
+              ${ex.custom ? `<button class="bxs b-red-p" onclick="delCust('${ex.id}')">✕</button>` : ''}
+              <button id="addbtn_${ex.id}" class="bxs b-blue-p" onclick="openAsgM('${ex.id}')">+ Day</button>
+            </div>
+          </div>`).join('')}
+        </div>`).join('');
+    }
+
+    // FIX 1: Updates ONLY state.libSearch & #lib-list — never touches <input id="lib-search-input">
+    function handleLibSearch(val) {
+      state.libSearch = val;
+      const listEl = document.getElementById('lib-list');
+      if (listEl) listEl.innerHTML = renderLibraryRows();
+    }
+
+    // In-place filter pill updates so library stays calm and scroll-stable
+    function setLibEquip(eq) {
+      state.lEquip = eq;
+      document.querySelectorAll('#lib-eq-pills .pill').forEach(b => b.classList.toggle('on', b.dataset.v === eq));
+      const listEl = document.getElementById('lib-list');
+      if (listEl) listEl.innerHTML = renderLibraryRows();
+    }
+    function setLibMuscle(ms) {
+      state.lMuscle = ms;
+      document.querySelectorAll('#lib-ms-pills .pill').forEach(b => b.classList.toggle('hi', b.dataset.v === ms));
+      const listEl = document.getElementById('lib-list');
+      if (listEl) listEl.innerHTML = renderLibraryRows();
+    }
+
+    function renderLibrary() {
+      const list = allEx(), mf = state.lMuscle, ef = state.lEquip;
+      return `<section class="card col">
+        <div class="rb">
+          <div><h2 class="h2">Exercise Library</h2><div class="dm">${list.length} exercises · filter by equipment &amp; muscle</div></div>
+          <button class="btn bsm b-blue s0" onclick="openCustM()">+ Custom</button>
+        </div>
+        <input id="lib-search-input" class="inp ism" type="search" autocomplete="off" placeholder="Search exercise or muscle region..." value="${esc(state.libSearch)}" oninput="handleLibSearch(this.value)" />
+        <div id="lib-eq-pills" class="pills nosb">${EQUIPS.map(e => `<button class="pill ${ef === e ? 'on' : ''}" data-v="${esc(e)}" onclick="setLibEquip('${escJs(e)}')">${e}</button>`).join('')}</div>
+        <div id="lib-ms-pills" class="pills nosb">${['All', ...MUSCLES].map(m => `<button class="pill ${mf === m ? 'hi' : ''}" data-v="${esc(m)}" onclick="setLibMuscle('${escJs(m)}')">${m}</button>`).join('')}</div>
+        <div id="lib-list" class="sbox">${renderLibraryRows()}</div>
+      </section>`;
+    }
+
+    // FIX 2: Capture window.scrollY and #lib-list scrollTop before opening modal; update day builder & button without resetting scroll
+    function openAsgM(id) {
+      const ex = findEx(id); if (!ex) return;
+      savedModalScroll = { winY: window.scrollY, boxY: document.getElementById('lib-list')?.scrollTop || 0 };
+      const preDay = (state.lastAddDayId && U.days.some(d => d.id === state.lastAddDayId)) ? state.lastAddDayId : U.days[0]?.id;
+      openM(`<div class="mhead"><div class="mw0"><h3 class="h2 tr">Add "${esc(ex.name)}"</h3><div class="dm">${esc(ex.region)}</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <form onsubmit="doAsg(event,'${id}')"><div class="mbody">
+          <div><label class="lbl">Training Day</label><select class="sel" name="d">${U.days.map(d => `<option value="${d.id}" ${d.id === preDay ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
+          <div class="g3"><div><label class="lbl">Sets</label><input class="inp ism mono" type="number" name="s" min="1" max="12" value="1" /></div><div><label class="lbl">Reps</label><input class="inp ism mono" name="r" value="4-6" /></div><div><label class="lbl">RIR (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="5" name="e" value="1" /></div></div>
+        </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Add to Day</button></div></form>`);
+    }
+
+    function doAsg(e, id) {
+      e.preventDefault();
+      const fd = new FormData(e.target), dId = String(fd.get('d')), d = U.days.find(x => x.id === dId);
+      if (!d) return;
+      state.lastAddDayId = d.id;
+      d.items.push({ liftId: id, sets: Math.max(1, Number(fd.get('s')) || 1), repRange: String(fd.get('r') || '4-6').trim(), effortType: 'RIR', effort: snapHalf(fd.get('e'), 0, 6), superset: null });
+      save();
+      closeM();
+
+      // Update ONLY the Session Day Builder list and button feedback — keep #lib-list & scroll position locked in place!
+      const dayHost = document.getElementById('day-builder-list');
+      const libBox = document.getElementById('lib-list');
+      if (dayHost && libBox) {
+        const beforeH = dayHost.offsetHeight;
+        dayHost.innerHTML = renderDayBuilderBody();
+        const deltaH = dayHost.offsetHeight - beforeH;
+        // Compensate page scroll by exact height added above the library so the tapped card stays pinned under user's thumb
+        const targetWinY = Math.max(0, savedModalScroll.winY + deltaH);
+        const restore = () => {
+          window.scrollTo({ top: targetWinY, left: 0, behavior: 'instant' });
+          libBox.scrollTop = savedModalScroll.boxY;
+        };
+        restore();
+        requestAnimationFrame(restore);
+        const btn = document.getElementById('addbtn_' + id);
+        if (btn) {
+          btn.className = 'bxs b-mint-p';
+          btn.textContent = '✓ Added';
+          setTimeout(() => { if (btn.isConnected) { btn.className = 'bxs b-blue-p'; btn.textContent = '+ Day'; } }, 1400);
+        }
+      } else {
+        renderKeepScroll('#lib-list', savedModalScroll);
+      }
+      toast(`Added to ${d.name}`, 'mint');
+    }
+
+    function openCustM() {
+      savedModalScroll = { winY: window.scrollY, boxY: document.getElementById('lib-list')?.scrollTop || 0 };
+      openM(`<div class="mhead"><h3 class="h2">Add Custom Exercise</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <form onsubmit="doCust(event)"><div class="mbody">
+          <div><label class="lbl">Exercise Name *</label><input class="inp" name="n" required placeholder="e.g. Belt Squat, Cable Row" /></div>
+          <div class="g2"><div><label class="lbl">Primary Muscle</label><select class="sel ism" name="m1">${MUSCLES.map(m => `<option>${m}</option>`).join('')}</select></div><div><label class="lbl">Secondary (Opt.)</label><select class="sel ism" name="m2"><option value="">None</option>${MUSCLES.map(m => `<option>${m}</option>`).join('')}</select></div></div>
+          <div><label class="lbl">Muscle / Region Label</label><input class="inp ism" name="reg" placeholder="e.g. Lower Chest · Triceps Long Head" /></div>
+          <div class="g3">
+            <div><label class="lbl">Equipment</label><select class="sel ism" name="eq">${EQUIPS.slice(1).map(e => `<option>${e}</option>`).join('')}</select></div>
+            <div><label class="lbl">Central Demand</label><select class="sel ism" name="cen"><option value="0.75">Low (Braced)</option><option value="1">Standard</option><option value="1.35">High (Free)</option></select></div>
+            <div><label class="lbl">EIMD Tier</label><select class="sel ism" name="str"><option value="Low">Low</option><option value="Mod" selected>Moderate</option><option value="High">High</option></select></div>
+          </div>
+        </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Create Exercise</button></div></form>`);
+    }
+    function doCust(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target), n = String(fd.get('n') || '').trim(), m1 = String(fd.get('m1')), m2 = String(fd.get('m2')) || null;
+      if (!n) return;
+      const reg = String(fd.get('reg') || '').trim() || (m2 ? `${m1} · ${m2}` : m1);
+      U.customEx.push({ id: uid('cx'), name: n, muscle: m1, secMuscle: m2, region: reg, equip: String(fd.get('eq')), cenMult: Number(fd.get('cen')) || 0.75, eimdTier: String(fd.get('str')) || 'Mod', overlap: null, sbdKey: null, isSbd: false, custom: true });
+      save(); closeM(); renderKeepScroll('#lib-list', savedModalScroll); toast(`Created "${n}"`, 'mint');
+    }
+    const delCust = id => ask({ title: 'Delete Custom Exercise?', body: 'Removes it from your library and days.', ok: 'Delete', danger: true, onOk: () => { U.customEx = U.customEx.filter(x => x.id !== id); U.days.forEach(d => d.items = d.items.filter(i => i.liftId !== id)); save(); renderKeepScroll(); } });
+
+    /* =====================================================================
+       9. TAB 3: PROGRESS (OPT-IN RECOVERY MODAL + INLINE SVG ANALYTICS)
+       ===================================================================== */
+    function trackedLifts() {
+      const m = new Map(), add = x => { if (x && !m.has(x.id)) m.set(x.id, x); };
+      if (U.profile.isPowerlifter) SBD_VARS.slice(0, 3).forEach(add);
+      (U.history || []).forEach(s => (s.exercises || []).forEach(e => add(findEx(e.liftId) || { id: e.liftId, name: e.name, muscle: e.muscle || 'Custom', equip: e.equip || 'Machine', cenMult: e.cenMult || 0.75, isSbd: !!e.isSbd })));
+      U.days.forEach(d => { (d.sbdSlots || []).forEach(sl => add(findEx(sl.liftId))); (d.items || []).forEach(it => add(findEx(it.liftId))); });
+      return [...m.values()];
+    }
+    function liftSeries(id) {
+      const all = [], sorted = [...(U.history || [])].sort((a, b) => new Date(a.date) - new Date(b.date));
+      sorted.forEach(s => {
+        const ex = (s.exercises || []).find(x => x.liftId === id && (x.sets || []).length); if (!ex) return;
+        let bE = ex.sets[0], tW = ex.sets[0], lS = 0;
+        ex.sets.forEach(st => { lS += Number(st.localLoad) || 0; if ((st.e1rm || 0) > (bE.e1rm || 0)) bE = st; if ((st.weight || 0) > (tW.weight || 0)) tW = st; });
+        all.push({ date: s.date, ts: new Date(s.date).getTime(), blk: s.blockTag || 'Block 1', rs: s.readiness?.status || 'none', et: ex.effortType || (ex.isSbd ? 'RPE' : 'RIR'), e1rm: +(Number(bE.e1rm) || 0).toFixed(1), topWeight: Number(tW.weight) || 0, localLoad: +lS.toFixed(2), bSet: bE, tSet: tW });
+      });
+      let pr = null, b1 = 0;
+      all.forEach(p => { if (p.e1rm > b1) b1 = p.e1rm; if (!pr || p.tSet.weight > pr.weight || (p.tSet.weight === pr.weight && p.tSet.reps > pr.reps)) pr = p.tSet; });
+      const now = Date.now(), cb = U.history?.[0]?.blockTag || state.block;
+      const win = all.filter(p => state.pWin === '4w' ? p.ts >= now - 28 * 864e5 : state.pWin === '12w' ? p.ts >= now - 84 * 864e5 : state.pWin === 'block' ? p.blk === cb : true);
+      let dlt = null; if (win.length >= 2 && win[0][state.pMetric] > 0) dlt = +(((win[win.length - 1][state.pMetric] - win[0][state.pMetric]) / win[0][state.pMetric]) * 100).toFixed(1);
+      return { win, pr, b1, dlt };
+    }
+
+    function svgLiftChart(pts, met, u) {
+      if (!pts.length) return '<div class="empty">No sets logged yet. Try <strong>Load Sample History</strong> in Account to preview charts.</div>';
+      const W = 360, H = 176, pL = 38, pR = 14, pT = 16, pB = 26, pw = W - pL - pR, ph = H - pT - pB;
+      const vs = pts.map(p => p[met]); let lo = Math.min(...vs), hi = Math.max(...vs);
+      if (lo === hi) { lo = Math.max(0, lo - 5); hi += 5; } else { const pad = (hi - lo) * 0.16; lo = Math.max(0, lo - pad); hi += pad; }
+      const xA = i => pts.length === 1 ? pL + pw / 2 : pL + (i / (pts.length - 1)) * pw, yA = v => pT + ph - ((v - lo) / (hi - lo)) * ph;
+      const nd = pts.map((p, i) => ({ x: +xA(i).toFixed(1), y: +yA(p[met]).toFixed(1), p, i }));
+      const col = met === 'localLoad' ? '#15803D' : '#2563EB';
+      const rC = s => s === 'green' ? '#15803D' : s === 'amber' ? '#B45309' : s === 'red' ? '#DC2626' : '#2563EB';
+      const ai = (state.pNode != null && state.pNode < pts.length) ? state.pNode : pts.length - 1, sel = pts[ai], ss = met === 'topWeight' ? sel.tSet : sel.bSet;
+      const poly = nd.map(n => `${n.x},${n.y}`).join(' '), area = nd.length > 1 ? `M${nd[0].x},${pT + ph} ` + nd.map(n => `L${n.x},${n.y}`).join(' ') + ` L${nd[nd.length - 1].x},${pT + ph} Z` : '';
+      const xT = pts.length <= 4 ? pts.map((_, i) => i) : [0, Math.floor((pts.length - 1) / 3), Math.floor(((pts.length - 1) * 2) / 3), pts.length - 1];
+      return `<div class="cwrap">
+        <svg class="csvg" viewBox="0 0 ${W} ${H}">
+          <defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${col}" stop-opacity=".22"/><stop offset="100%" stop-color="${col}" stop-opacity=".02"/></linearGradient></defs>
+          ${[0, 0.5, 1].map(t => { const y = +(pT + ph * t).toFixed(1), v = lo + (hi - lo) * (1 - t); return `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="#CBD5E1" stroke-dasharray="3,3"/><text x="${pL - 5}" y="${y + 3}" fill="#64748B" font-size="9.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="end">${met === 'localLoad' ? v.toFixed(1) : Math.round(v)}</text>`; }).join('')}
+          ${area ? `<path d="${area}" fill="url(#ag)"/>` : ''}
+          ${nd.length > 1 ? `<polyline points="${poly}" fill="none" stroke="${col}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+          ${xT.map(i => `<text x="${nd[i].x}" y="${H - 6}" fill="#64748B" font-size="9" font-weight="700" font-family="ui-monospace,monospace" text-anchor="middle">${new Date(pts[i].date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</text>`).join('')}
+          ${nd.map(n => { const on = n.i === ai, c = rC(n.p.rs); return `<g class="hit" onclick="pickNd(${n.i})" onmouseenter="pickNd(${n.i})">${on ? `<circle cx="${n.x}" cy="${n.y}" r="9" fill="${c}" fill-opacity=".22"/>` : ''}<circle cx="${n.x}" cy="${n.y}" r="${on ? 5 : 3.8}" fill="${c}" stroke="#111827" stroke-width="1.6"/><circle cx="${n.x}" cy="${n.y}" r="14" fill="transparent"/></g>`; }).join('')}
+        </svg>
+        <div class="sub-white rb" style="margin-top:8px;padding:8px 10px">
+          <div class="row mw0" style="gap:8px"><span class="dot" style="background:${rC(sel.rs)}"></span><div class="mw0"><div class="mono" style="font-weight:900;font-size:12px">${ss.weight}${u}×${ss.reps} @ ${ss.effort} ${sel.et}</div><div class="dm">${new Date(sel.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' })} · ${esc(sel.blk)}</div></div></div>
+          <div class="mono s0" style="text-align:right"><div class="c-blue" style="font-weight:900;font-size:12px">e1RM ${sel.e1rm}${u}</div><div class="dm">Local ${sel.localLoad}</div></div>
+        </div>
+      </div>`;
+    }
+    const pickNd = i => { if (state.pNode !== i) { state.pNode = i; renderKeepScroll(null); } };
+
+    function svgLoadChart() {
+      const mp = new Map();
+      (U.history || []).forEach(s => {
+        const d = new Date(s.date), dy = d.getDay(), mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() + ((dy === 0 ? -6 : 1) - dy)), k = mon.toISOString().slice(0, 10);
+        const cur = mp.get(k) || { k, l: mon.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), loc: 0, cen: 0, rs: 0, rc: 0 };
+        cur.loc += Number(s.totalLocal) || 0; cur.cen += Number(s.totalCentral) || 0;
+        if (s.readiness?.score) { cur.rs += Number(s.readiness.score); cur.rc++; }
+        mp.set(k, cur);
+      });
+      const wks = [...mp.values()].sort((a, b) => a.k.localeCompare(b.k)).slice(-6).map(w => ({ ...w, loc: +w.loc.toFixed(1), cen: +w.cen.toFixed(1), avg: w.rc ? Math.round(w.rs / w.rc) : null }));
+      if (!wks.length) return '<div class="empty">Complete workouts (or load Sample History in Account) to plot Weekly Local vs. Central Load.</div>';
+      const W = 360, H = 166, pL = 34, pR = 14, pT = 22, pB = 26, pw = W - pL - pR, ph = H - pT - pB;
+      const mx = Math.max(10, ...wks.map(w => Math.max(w.loc, w.cen))) * 1.18, cw = pw / wks.length, bw = Math.min(22, cw * 0.36);
+      const yL = v => +(pT + ph - (v / mx) * ph).toFixed(1), sp = wks.map((w, i) => ({ x: +(pL + i * cw + cw / 2).toFixed(1), y: yL(w.cen) }));
+      const ln = sp.length > 1 ? sp.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ') : '';
+      return `<div class="cwrap">
+        <div class="rb" style="padding:0 4px 6px;font-size:10.5px;font-weight:700"><div class="row" style="gap:10px"><span class="row" style="gap:4px"><span class="dot" style="background:var(--blue)"></span><span>Local (Bars)</span></span><span class="row" style="gap:4px"><span class="dot" style="background:var(--amb)"></span><span>Central (Line)</span></span></div><span class="dm">Avg Readiness</span></div>
+        <svg class="csvg" viewBox="0 0 ${W} ${H}">
+          ${[0, 0.5, 1].map(t => { const y = +(pT + ph * t).toFixed(1); return `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="#CBD5E1" stroke-dasharray="3,3"/><text x="${pL - 5}" y="${y + 3}" fill="#64748B" font-size="9.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="end">${Math.round(mx * (1 - t))}</text>`; }).join('')}
+          ${wks.map((w, i) => {
+            const cx = pL + i * cw + cw / 2, yl = yL(w.loc), hl = Math.max(2, pT + ph - yl);
+            const rbg = w.avg == null ? '#E2E8F0' : w.avg >= 74 ? '#DCFCE7' : w.avg >= 48 ? '#FEF3C7' : '#FEE2E2';
+            const rtx = w.avg == null ? '#64748B' : w.avg >= 74 ? '#15803D' : w.avg >= 48 ? '#B45309' : '#DC2626';
+            return `<rect x="${(cx - bw / 2).toFixed(1)}" y="${yl}" width="${bw.toFixed(1)}" height="${hl.toFixed(1)}" rx="5" fill="#93C5FD" stroke="#111827" stroke-width="1.4"/>
+              ${w.avg != null ? `<rect x="${(cx - 14).toFixed(1)}" y="2" width="28" height="14" rx="5" fill="${rbg}" stroke="#111827" stroke-width="1.2"/><text x="${cx.toFixed(1)}" y="12" fill="${rtx}" font-size="8.5" font-weight="900" font-family="ui-monospace,monospace" text-anchor="middle">${w.avg}</text>` : ''}
+              <text x="${cx.toFixed(1)}" y="${H - 6}" fill="#64748B" font-size="9" font-weight="700" font-family="ui-monospace,monospace" text-anchor="middle">${w.l}</text>`;
+          }).join('')}
+          ${ln ? `<path d="${ln}" fill="none" stroke="#B45309" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+          ${sp.map(p => `<circle cx="${p.x}" cy="${p.y}" r="4.2" fill="#B45309" stroke="#111827" stroke-width="1.5"/>`).join('')}
+        </svg>
+      </div>`;
+    }
+
+    function renderProgress() {
+      const hist = U.history || [], u = U.profile.unit, allL = trackedLifts(), q = state.pSearch.trim().toLowerCase();
+      const filt = allL.filter(l => {
+        if (state.pMuscle === 'SBD' && !l.isSbd) return false;
+        if (state.pMuscle !== 'All' && state.pMuscle !== 'SBD' && l.muscle !== state.pMuscle && l.secMuscle !== state.pMuscle) return false;
+        if (state.pEquip !== 'All' && l.equip !== state.pEquip) return false;
+        if (q && !l.name.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      if (!state.pLift || !filt.some(l => l.id === state.pLift)) {
+        const logged = new Set(); hist.forEach(s => (s.exercises || []).forEach(e => logged.add(e.liftId)));
+        state.pLift = filt.find(l => logged.has(l.id))?.id || filt[0]?.id || null; state.pNode = null;
+      }
+      const act = filt.find(l => l.id === state.pLift) || null, ser = act ? liftSeries(act.id) : null;
+      const recoveringCnt = Object.values(computeMuscleRecovery()).filter(m => m.status !== 'Ready').length;
+
+      return `
+        <section class="hero-mesh">
+          <div class="rb">
+            <div class="hero-ico">
+              <svg width="17" height="17" fill="none" viewBox="0 0 24 24" stroke="#FFFFFF" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M5 19V11M12 19V6M19 19v-8"/></svg>
+            </div>
+            <button class="hero-act" onclick="openRecoveryModal()" title="Muscle Recovery Status">↗</button>
+          </div>
+          <div>
+            <div style="font-size:12px;font-weight:700;opacity:0.9">Performance &amp; Load Index</div>
+            <div class="rb" style="align-items:flex-end;margin-top:4px">
+              <div><span class="mono" style="font-size:28px;font-weight:900;line-height:1">${t7Central(true)}</span><span style="font-size:12px;font-weight:700;opacity:0.88;margin-left:5px">7D Central</span></div>
+              <div class="mono" style="font-size:11.5px;font-weight:800;opacity:0.92">${hist.length} sessions · ${t7Sets()} 7D sets</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card rb" style="padding:13px 15px">
+          <div class="mw0">
+            <div class="h2">Muscle Recovery Status</div>
+            <div class="dm" style="margin-top:2px">${recoveringCnt ? `${recoveringCnt} muscle group${recoveringCnt > 1 ? 's' : ''} currently recovering` : 'All 11 muscle groups ready'}</div>
+          </div>
+          <button class="btn bsm b-blue-p s0" onclick="openRecoveryModal()">View →</button>
+        </section>
+
+        <section class="card col">
+          <div class="rb"><div><h2 class="h2">Per-Lift Progress</h2><div class="dm">Tap or hover any node to inspect set telemetry.</div></div>${act ? `<span class="tag t-blue">${esc(act.muscle)}</span>` : ''}</div>
+          <div class="g2"><input class="inp ism" placeholder="Search lift..." value="${esc(state.pSearch)}" oninput="state.pSearch=this.value;render()" /><select class="sel ism" onchange="state.pEquip=this.value;render()">${EQUIPS.map(e => `<option value="${e}" ${state.pEquip === e ? 'selected' : ''}>Equip: ${e}</option>`).join('')}</select></div>
+          <div class="pills nosb">${['All','SBD',...MUSCLES].map(m => `<button class="pill ${state.pMuscle === m ? 'hi' : ''}" onclick="state.pMuscle='${m}';render()">${m}</button>`).join('')}</div>
+          ${filt.length ? `<select class="sel ism" style="font-weight:800" onchange="state.pLift=this.value;state.pNode=null;render()">${filt.map(l => `<option value="${l.id}" ${l.id === state.pLift ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>` : '<div class="empty">No matching lifts.</div>'}
+          ${act && ser ? `
+            <div class="seg seg3"><button class="sb ${state.pMetric === 'e1rm' ? 'on' : ''}" onclick="state.pMetric='e1rm';renderKeepScroll(null)">e1RM</button><button class="sb ${state.pMetric === 'topWeight' ? 'on' : ''}" onclick="state.pMetric='topWeight';renderKeepScroll(null)">Top Set</button><button class="sb ${state.pMetric === 'localLoad' ? 'on' : ''}" onclick="state.pMetric='localLoad';renderKeepScroll(null)">Local Load</button></div>
+            <div class="g4">${[['4w','4W'],['12w','12W'],['block','Block'],['all','All']].map(([id, l]) => `<button class="bxs ${state.pWin === id ? 'b-blue' : 'b-white'}" onclick="state.pWin='${id}';state.pNode=null;renderKeepScroll(null)">${l}</button>`).join('')}</div>
+            <div class="kpi-grid">
+              <div class="kpi kpi-blue" style="padding:9px 5px"><div class="mono c-blue" style="font-size:13px;font-weight:900">${ser.pr ? `${ser.pr.weight}${u}×${ser.pr.reps}` : '—'}</div><div class="kpi-lbl">PR</div></div>
+              <div class="kpi kpi-mint" style="padding:9px 5px"><div class="mono c-mint" style="font-size:13px;font-weight:900">${ser.b1 ? `${ser.b1}${u}` : '—'}</div><div class="kpi-lbl">Best e1RM</div></div>
+              <div class="kpi kpi-amb" style="padding:9px 5px"><div class="mono ${ser.dlt == null ? '' : ser.dlt >= 0 ? 'c-mint' : 'c-red'}" style="font-size:13px;font-weight:900">${ser.dlt == null ? '—' : `${ser.dlt >= 0 ? '+' : ''}${ser.dlt}%`}</div><div class="kpi-lbl">Trend</div></div>
+            </div>
+            ${svgLiftChart(ser.win, state.pMetric, u)}` : ''}
+        </section>
+
+        <section class="card col">
+          <div><h2 class="h2">Weekly Load Index</h2><div class="dm">Weekly Local Load (bars) vs. Central Load (line).</div></div>
+          ${svgLoadChart()}
+        </section>
+
+        <section class="card col">
+          <div class="rb"><div><h2 class="h2">Session History</h2><div class="dm">Tap any workout to inspect, edit sets, or delete.</div></div><span class="tag t-blue mono">${hist.length}</span></div>
+          ${!hist.length ? '<div class="empty">No saved workouts yet.</div>' : `<div class="col" style="gap:8px">${hist.map(s => {
+            const op = state.openHist.has(s.id), rc = !s.readiness ? '' : s.readiness.status === 'green' ? 't-mint' : s.readiness.status === 'amber' ? 't-amb' : 't-red';
+            return `<div class="sub-white col" style="gap:7px">
+              <div class="rb" style="cursor:pointer" onclick="togH('${s.id}')">
+                <div class="mw0">
+                  <div class="row" style="gap:5px"><span class="h3 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.blockTag || 'Block 1')}</span>${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()}</span>` : ''}${s.isSample ? '<span class="tag t-blue">Sample</span>' : ''}</div>
+                  <div class="dm mono" style="margin-top:3px">${new Date(s.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${s.totalSets} sets · Local ${s.totalLocal} · Central ${s.totalCentral || 0}</div>
+                </div>
+                <span class="mono dm s0">${op ? '▾' : '▸'}</span>
+              </div>
+              ${op ? `<div class="div"></div><div class="col" style="gap:7px">
+                ${(s.exercises || []).map((ex, ei) => `<div class="sub-flat">
+                  <div class="h3" style="margin-bottom:4px">${esc(ex.name)}</div>
+                  ${ex.sets.map((st, si) => `<div class="rb mono" style="font-size:11px;padding:2px 0"><span>${st.top ? 'Top 1' : `Set ${si + 1}`}: <strong>${st.weight}${s.unit || u}×${st.reps}</strong> @ ${st.effort} ${ex.effortType || 'RIR'}</span><div class="row" style="gap:5px"><span class="c-blue">e1RM ${st.e1rm}</span><button class="bxs b-white" style="min-height:22px;font-size:9.5px" onclick="edHist('${s.id}',${ei},${si})">Edit</button></div></div>`).join('')}
+                </div>`).join('')}
+                <div class="rb"><span class="dm">${s.readiness ? `Readiness ${s.readiness.score}${s.readiness.ovr ? ' (Override)' : ''}` : 'Standard session'}</span><button class="bxs b-red-p" onclick="delHist('${s.id}')">Delete</button></div>
+              </div>` : ''}
+            </div>`;
+          }).join('')}</div>`}
+        </section>`;
+    }
+    const togH = id => { if (state.openHist.has(id)) state.openHist.delete(id); else state.openHist.add(id); renderKeepScroll(null); };
+    function edHist(sid, ei, si) {
+      const s = U.history.find(x => x.id === sid), ex = s?.exercises?.[ei], st = ex?.sets?.[si]; if (!st) return;
+      openM(`<div class="mhead"><h3 class="h2 tr">Edit — ${esc(ex.name)}</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <form onsubmit="svHist(event,'${sid}',${ei},${si})"><div class="mbody"><div class="g3">
+          <div><label class="lbl">Weight</label><input class="inp ism mono" type="number" step="${stepW(s.unit || U.profile.unit)}" name="w" value="${st.weight}" required /></div>
+          <div><label class="lbl">Reps</label><input class="inp ism mono" type="number" min="1" name="r" value="${st.reps}" required /></div>
+          <div><label class="lbl">${ex.effortType || 'RIR'} (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="10" name="e" value="${st.effort}" required /></div>
+        </div></div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Save</button></div></form>`);
+    }
+    function svHist(ev, sid, ei, si) {
+      ev.preventDefault(); const fd = new FormData(ev.target), s = U.history.find(x => x.id === sid), ex = s?.exercises?.[ei], st = ex?.sets?.[si]; if (!st) return;
+      st.weight = ex.isSbd ? roundLoad(fd.get('w'), s.unit || U.profile.unit) : Math.max(0, Number(fd.get('w')) || 0);
+      st.reps = Math.max(1, Math.round(Number(fd.get('r')) || 1));
+      st.effort = snapHalf(fd.get('e'), 0, 10);
+      const cm = ex.cenMult || findEx(ex.liftId)?.cenMult || 0.75, ld = calcSetLoad(st.reps, st.effort, ex.effortType || 'RIR', cm);
+      st.e1rm = calcE1RM(st.weight, st.reps, st.effort, ex.effortType || 'RIR', ex.isSbd); st.localLoad = ld.local; st.centralLoad = ld.central;
+      let tl = 0, tc = 0, ts = 0; s.exercises.forEach(x => x.sets.forEach(z => { ts++; tl += Number(z.localLoad) || 0; tc += Number(z.centralLoad) || 0; }));
+      s.totalSets = ts; s.totalLocal = +tl.toFixed(2); s.totalCentral = +tc.toFixed(2);
+      save(); closeM(); renderKeepScroll(null); toast('Set updated', 'mint');
+    }
+    const delHist = id => ask({ title: 'Delete Workout?', body: 'Updates all charts, 7D Central & Recovery estimates.', ok: 'Delete', danger: true, onOk: () => { U.history = U.history.filter(x => x.id !== id); state.openHist.delete(id); save(); renderKeepScroll(null); } });
+
+    /* =====================================================================
+       10. TAB 4: ACCOUNT (PROFILE, AUTO RPE MATRIX, SENSITIVITY, SAMPLE, JSON)
+       ===================================================================== */
+    function setRpeChart1RM(v) {
+      state.rpe1rm = Number(v) || 0;
+      const inp = document.getElementById('rpe1rmIn'); if (inp && document.activeElement !== inp) inp.value = state.rpe1rm || '';
+      refreshRpeWeights();
+    }
+    function refreshRpeWeights() {
+      const rm = Number(state.rpe1rm) || 0, u = U.profile.unit;
+      document.querySelectorAll('.rw-w').forEach(el => {
+        const r = Number(el.dataset.r), c = Number(el.dataset.c), p = Number(U.rpeTable?.[r]?.[c] ?? DEF_RPE[r][c]);
+        el.textContent = rm > 0 ? `${roundLoad(rm * (p / 100), u)}` : '—';
+      });
+    }
+    function setRpePct(r, c, val) {
+      const n = Math.min(100, Math.max(40, Number(val))); if (Number.isNaN(n)) return;
+      if (!U.rpeTable[r]) U.rpeTable[r] = { ...DEF_RPE[r] };
+      U.rpeTable[r][c] = +n.toFixed(1); save(); refreshRpeWeights();
+    }
+
+    function renderAccount() {
+      const p = U.profile, u = p.unit, st = stepW(u), demoN = (U.history || []).filter(s => s.isSample).length;
+      const sq = anchor1RM('squat'), bp = anchor1RM('bench'), dl = anchor1RM('deadlift');
+      return `
+        <section class="card col">
+          <div class="rb"><div><h2 class="h2">Profile &amp; Settings</h2><div class="dm">${p.weeklyDays}d/wk · ${p.timeCap}m cap · ${esc(p.recovery)} recovery</div></div><button class="bxs b-blue-p" onclick="openProfM(false)">Edit Profile</button></div>
+          <div class="sub rb"><div class="mw0"><div class="h3">Powerlifter Mode</div><div class="dm">${p.isPowerlifter ? (p.sbdMode === 'auto' ? 'App-Programmed SBD' : 'Manual SBD') : 'Off'}</div></div><button class="sw ${p.isPowerlifter ? 'on' : ''}" onclick="togPL()"><span class="sw-k"></span></button></div>
+          ${p.isPowerlifter ? `<div class="sub-blue rb"><div class="mw0"><div class="dm" style="font-size:10px;font-weight:800">SBD 1RM BASELINES</div><div class="mono" style="font-size:11.5px;font-weight:800;margin-top:2px">SQ <span class="c-blue">${sq || '—'}${sq ? u : ''}</span> · BP <span class="c-blue">${bp || '—'}${bp ? u : ''}</span> · DL <span class="c-blue">${dl || '—'}${dl ? u : ''}</span></div></div><button class="bxs b-white c-blue s0" onclick="openBaseM()">1RM Calculator</button></div>` : ''}
+        </section>
+
+        <section class="card col">
+          <div class="rb"><h2 class="h2">Central Load Sensitivity</h2><span id="sLbl" class="tag t-amb mono" style="font-size:12px">${Number(p.sysSens).toFixed(2)}×</span></div>
+          <p class="dm" style="margin:0">Calibrates Central Load buildup and Muscle Recovery windows. Lower (&lt;1.0×) for high sleep/recovery; higher (&gt;1.0×) for short sleep or demanding shifts.</p>
+          <input type="range" min="0.70" max="1.40" step="0.05" value="${p.sysSens}" oninput="U.profile.sysSens=Number(this.value);save();document.getElementById('sLbl').textContent=Number(this.value).toFixed(2)+'×'" />
+          <div class="rb dm mono"><span>0.70× High Tolerance</span><span>1.00× Neutral</span><span>1.40× High Sensitivity</span></div>
+        </section>
+
+        <section class="card col">
+          <div class="rb">
+            <div><h2 class="h2">Custom RPE Weight Chart</h2><div class="dm">Top-left 1RM auto-fills rounded ${st}${u} loads (0.5 RPE steps).</div></div>
+            <div class="row s0" style="gap:4px">
+              <button class="bxs ${state.rpeEditPct ? 'b-blue' : 'b-white'}" onclick="state.rpeEditPct=!state.rpeEditPct;renderKeepScroll(null)">${state.rpeEditPct ? 'Weights' : 'Edit %'}</button>
+              <button class="bxs b-white" onclick="U.rpeTable=JSON.parse(JSON.stringify(DEF_RPE));save();renderKeepScroll(null);toast('RPE chart reset','blue')">Reset</button>
+            </div>
+          </div>
+          <div class="rw">
+            ${[['Squat', sq], ['Bench', bp], ['Deadlift', dl]].map(([l, v]) => `<button class="bxs ${v ? 'b-blue-p' : 'b-white'} mono" ${!v ? 'disabled' : ''} onclick="setRpeChart1RM(${v})">${l}: ${v ? v + u : '—'}</button>`).join('')}
+          </div>
+          <div class="twrap">
+            <table class="mtx">
+              <thead>
+                <tr>
+                  <th style="padding:5px 4px;background:var(--blue-bg)">
+                    <div style="font-size:8.5px;color:var(--blue-d);font-weight:900;margin-bottom:2px">1RM (${u})</div>
+                    <input id="rpe1rmIn" class="rm1-inp" type="number" step="${st}" min="0" value="${state.rpe1rm || ''}" placeholder="1RM" oninput="setRpeChart1RM(this.value)" />
+                  </th>
+                  ${RPE_COLS.map(c => `<th class="c-blue">${c.toFixed(1)}</th>`).join('')}
+                </tr>
+              </thead>
+              <tbody>
+                ${[1,2,3,4,5,6,7,8,9,10].map(r => `<tr>
+                  <td style="font-weight:900;color:var(--slate);background:var(--canvas)">${r}r</td>
+                  ${RPE_COLS.map(c => {
+                    const pct = Number(U.rpeTable?.[r]?.[c] ?? DEF_RPE[r][c]);
+                    const wt = state.rpe1rm > 0 ? roundLoad(state.rpe1rm * (pct / 100), u) : '—';
+                    return `<td>${state.rpeEditPct
+                      ? `<input class="rw-p" type="number" step="0.1" min="40" max="100" value="${pct}" onchange="setRpePct(${r},${c},this.value)" />`
+                      : `<div class="rw-w" data-r="${r}" data-c="${c}">${wt}</div><div class="dm" style="font-size:8.5px">${pct}%</div>`}</td>`;
+                  }).join('')}
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card col">
+          <div class="rb"><div><h2 class="h2">Sample Training History</h2><div class="dm">Load 14 sample workouts across 6 weeks to test SVG charts &amp; Recovery Modal.</div></div>${demoN ? `<span class="tag t-blue mono">${demoN} sample</span>` : ''}</div>
+          <div class="g2"><button class="btn bsm b-mint-p" onclick="loadDemo()">Load Sample History</button><button class="btn bsm b-red-p" ${!demoN ? 'disabled' : ''} onclick="clearDemo()">Clear Sample Data</button></div>
+        </section>
+
+        <section class="card col">
+          <div><h2 class="h2">JSON Backup &amp; Restore</h2><div class="dm">Export or restore your isolated account data anytime.</div></div>
+          <div class="g2"><button class="btn bsm b-blue-p" onclick="exportJson()">Export JSON</button><button class="btn bsm b-white" onclick="document.getElementById('jsonIn').click()">Import JSON</button></div>
+        </section>`;
+    }
+
+    function loadDemo() {
+      U.history = (U.history || []).filter(s => !s.isSample);
+      const u = U.profile.unit, sc = u === 'lb' ? 2.2 : 1;
+      const sq = anchor1RM('squat') || roundLoad(160 * sc, u), bp = anchor1RM('bench') || roundLoad(100 * sc, u), dl = anchor1RM('deadlift') || roundLoad(190 * sc, u);
+      const mk = (w, r, e, et, cm, sbd, top = false) => { const rw = roundLoad(w, u), ld = calcSetLoad(r, e, et, cm); return { weight: rw, reps: r, effort: e, top, e1rm: calcE1RM(rw, r, e, et, sbd), localLoad: ld.local, centralLoad: ld.central }; };
+      const rows = [
+        [41*24,'Day A','Block 1','green',86,.92,'A'],[38*24,'Day B','Block 1','green',84,.93,'B'],[35*24,'Day C','Block 1','amber',68,.93,'C'],
+        [31*24,'Day A','Block 1','green',85,.94,'A'],[28*24,'Day B','Block 1','green',88,.95,'B'],[25*24,'Day C','Block 1','red',44,.91,'C'],
+        [21*24,'Day A','Block 1','green',83,.96,'A'],[18*24,'Day B','Block 2','amber',66,.96,'B'],[15*24,'Day C','Block 2','green',87,.97,'C'],
+        [12*24,'Day A','Block 2','green',89,.98,'A'],[9*24,'Day B','Block 2','green',85,.99,'B'],[5*24,'Day C','Block 2','amber',65,.99,'C'],
+        [30,'Day A','Block 2','green',90,1.01,'A'],[10,'Day B','Block 2','green',88,1.02,'B']
+      ].map(([hrsAgo, day, blk, st, scR, p, t]) => {
+        const exs = [];
+        if (t === 'A') {
+          exs.push({ liftId:'sbd_sq', name:'Comp Squat', isSbd:true, muscle:'Quads', secMuscle:'Glutes', equip:'Barbell', cenMult:1.35, eimdTier:'High', effortType:'RPE', sets:[mk(sq*.89*p,1,7.5,'RPE',1.35,true,true), mk(sq*.74*p,3,6.0,'RPE',1.35,true), mk(sq*.74*p,3,6.5,'RPE',1.35,true)] });
+          exs.push({ liftId:'ex_c0', name:'Top-Half DB Pullover', isSbd:false, muscle:'Chest', secMuscle:'Triceps', equip:'Dumbbell', cenMult:.75, eimdTier:'Mod', effortType:'RIR', sets:[mk(32*sc*p,6,1,'RIR',.75,false), mk(32*sc*p,5,0.5,'RIR',.75,false)] });
+          exs.push({ liftId:'tri_oh_cab', name:'Overhead Cable Tricep Extension', isSbd:false, muscle:'Triceps', secMuscle:null, equip:'Cable', cenMult:.75, eimdTier:'Mod', effortType:'RIR', sets:[mk(35*sc*p,8,1,'RIR',.75,false)] });
+        } else if (t === 'B') {
+          exs.push({ liftId:'sbd_bp', name:'Comp Bench', isSbd:true, muscle:'Chest', secMuscle:'Triceps', equip:'Barbell', cenMult:1.0, eimdTier:'Mod', effortType:'RPE', sets:[mk(bp*.89*p,1,7.5,'RPE',1.0,true,true), mk(bp*.75*p,3,6.0,'RPE',1.0,true), mk(bp*.75*p,3,6.5,'RPE',1.0,true)] });
+          exs.push({ liftId:'ex_q1', name:'Hack Squat', isSbd:false, muscle:'Quads', secMuscle:'Glutes', equip:'Machine', cenMult:1.0, eimdTier:'High', effortType:'RIR', sets:[mk(110*sc*p,6,1,'RIR',1.0,false), mk(110*sc*p,5,0.5,'RIR',1.0,false)] });
+          exs.push({ liftId:'ex_b1', name:'Recline DB Curl', isSbd:false, muscle:'Biceps', secMuscle:null, equip:'Dumbbell', cenMult:.75, eimdTier:'High', effortType:'RIR', sets:[mk(15*sc*p,7,0.5,'RIR',.75,false), mk(15*sc*p,6,0.5,'RIR',.75,false)] });
+        } else {
+          exs.push({ liftId:'sbd_dl', name:'Comp Deadlift', isSbd:true, muscle:'Hamstrings', secMuscle:'Glutes', equip:'Barbell', cenMult:1.35, eimdTier:'Mod', effortType:'RPE', sets:[mk(dl*.89*p,1,st==='red'?6.0:7.5,'RPE',1.35,true,true), mk(dl*.74*p,2,5.5,'RPE',1.35,true)] });
+          exs.push({ liftId:'ex_h1', name:'Stiff-Legged Deadlift (SLDL)', isSbd:false, muscle:'Hamstrings', secMuscle:'Glutes', equip:'Barbell', cenMult:1.35, eimdTier:'High', effortType:'RIR', sets:[mk(140*sc*p,6,1,'RIR',1.35,false)] });
+          exs.push({ liftId:'ex_c1', name:'Elbow-Padded Pec Deck', isSbd:false, muscle:'Chest', secMuscle:null, equip:'Machine', cenMult:.75, eimdTier:'Mod', effortType:'RIR', sets:[mk(65*sc*p,6,1,'RIR',.75,false)] });
+        }
+        let ts = 0, tl = 0, tc = 0; exs.forEach(x => x.sets.forEach(z => { ts++; tl += z.localLoad; tc += z.centralLoad; }));
+        return { id: uid('dm'), isSample: true, date: new Date(Date.now() - hrsAgo * 36e5).toISOString(), dayName: day, blockTag: blk, unit: u, readiness: { status: st, score: scR, ovr: false }, totalSets: ts, totalLocal: +tl.toFixed(2), totalCentral: +tc.toFixed(2), exercises: exs };
+      });
+      U.history = [...rows.reverse(), ...U.history].sort((a, b) => new Date(b.date) - new Date(a.date));
+      state.pLift = 'sbd_sq'; state.pNode = null; save(); state.tab = 'progress'; render(); window.scrollTo({ top: 0, behavior: 'instant' }); toast('Loaded 14 sample workouts', 'mint');
+    }
+    const clearDemo = () => { U.history = (U.history || []).filter(s => !s.isSample); state.pNode = null; save(); renderKeepScroll(null); toast('Sample data cleared', 'blue'); };
+
+    function exportJson() {
+      try {
+        const b = new Blob([JSON.stringify({ app: 'KINETIC', v: 8, at: new Date().toISOString(), data: U }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(b), a = document.createElement('a');
+        a.href = url; a.download = `kinetic-${activeId}-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); toast('JSON exported', 'mint');
+      } catch { toast('Export failed', 'red'); }
+    }
+    function onImport(e) {
+      const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          const p = JSON.parse(r.result), imp = p.data || p;
+          if (!imp?.profile || !Array.isArray(imp.days)) throw 0;
+          U = { ...blankUser(activeId, U.username), ...imp, id: activeId, username: U.username, onboarded: true };
+          syncCI(); save(); render(); toast('JSON backup restored', 'mint');
+        } catch { toast('Invalid JSON file', 'red'); }
+      };
+      r.readAsText(f);
+    }
+
+    window.addEventListener('DOMContentLoaded', boot);
+  </script>
+</body>
+</html>
