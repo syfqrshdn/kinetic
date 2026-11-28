@@ -355,32 +355,32 @@
     .setrow.dn { background: var(--mint-soft); }
     .set-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.88fr) minmax(0, 1.08fr);
-      gap: 5px;
+      grid-template-columns: minmax(0, 1.14fr) minmax(0, 0.84fr) minmax(0, 1.02fr);
+      gap: 4px;
       width: 100%;
     }
     .scell {
       background: var(--white); border: 1.5px solid var(--ink); border-radius: 13px;
-      padding: 6px 4px; min-width: 0;
-      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      padding: 5px 3px; min-width: 0;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
     }
     .scell-rpe { min-width: 68px; background: var(--blue-soft); }
     .slbl { font-size: 9px; font-weight: 800; text-transform: uppercase; color: var(--slate); letter-spacing: 0.02em; }
-    .sctl { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 2px; min-width: 0; }
+    .sctl { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 1.5px; min-width: 0; }
     .stpb {
-      width: 25px; height: 30px; border-radius: 8px;
+      width: 23px; height: 30px; border-radius: 8px;
       background: var(--white); border: 1.5px solid var(--ink); box-shadow: 0 1.5px 0 var(--ink);
       font-family: var(--mono); font-size: 14px; font-weight: 900;
       display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
     .stpb:active { transform: translateY(1.5px); box-shadow: none; background: var(--blue-bg); }
     .stpv {
-      flex: 1; width: 100%; min-width: 30px; background: none; border: none;
-      text-align: center; font-family: var(--mono); font-size: 13px; font-weight: 900;
-      padding: 6px 1px; outline: none;
+      flex: 1; width: 100%; min-width: 0; background: none; border: none;
+      text-align: center; font-family: var(--mono); font-size: 16px; font-weight: 900;
+      letter-spacing: -0.04em; padding: 4px 0; outline: none;
     }
     .stpv-rpe {
-      font-size: 13px; min-width: 32px; padding: 6px 1px;
+      font-size: 16px; min-width: 0; letter-spacing: -0.04em; padding: 4px 0;
       text-align: center; color: var(--blue-d);
     }
     .lbtn { min-height: 32px; padding: 0 11px; border-radius: 99px; background: var(--white); border: var(--bdr); box-shadow: var(--sh-sm); font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; }
@@ -479,6 +479,34 @@
     .vol-bar-fg { height: 100%; border-radius: 99px; transition: width 0.2s ease; }
     .wave-pill { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 99px; font-size: 9.5px; font-weight: 900; border: 1.5px solid var(--ink); white-space: nowrap; }
     .vol-note { font-size: 10.5px; font-weight: 600; color: var(--slate); background: var(--canvas); border: 1.5px dashed #CBD5E1; border-radius: 11px; padding: 7px 9px; line-height: 1.35; }
+    /* v1.3 Enhancements: Autoreg pills, Per-Set drawer, Pin, Auto-Arrange preview, Toast actions */
+    .toast { pointer-events: auto; justify-content: space-between; }
+    .autoreg-ban {
+      border: var(--bdr); border-radius: 14px; padding: 8px 10px;
+      display: flex; flex-direction: column; gap: 6px; font-size: 11.5px;
+      box-shadow: var(--sh-sm);
+    }
+    .autoreg-drop { background: var(--amb-bg); }
+    .autoreg-bump { background: var(--mint-bg); }
+    .autoreg-stop { background: var(--red-bg); }
+    .pset-drawer {
+      margin-top: 7px; padding-top: 8px; border-top: 1.5px dashed #CBD5E1;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .pset-row {
+      display: grid; grid-template-columns: 38px minmax(0,1fr) minmax(0,0.8fr) minmax(0,0.9fr) 26px;
+      gap: 4px; align-items: center;
+    }
+    .pset-in {
+      width: 100%; min-width: 0; height: 32px; padding: 2px 4px;
+      border-radius: 8px; background: var(--canvas); border: 1.5px solid var(--ink);
+      font-family: var(--mono); font-size: 16px; font-weight: 800; text-align: center; outline: none;
+    }
+    .pset-in:focus { border-color: var(--blue); background: var(--white); }
+    .pin-tag { background: var(--ink); color: var(--white); padding: 1.5px 6px; border-radius: 99px; font-size: 9px; font-weight: 900; white-space: nowrap; }
+    .arr-prev-day { background: var(--canvas); border: 1.5px solid #CBD5E1; border-radius: 14px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+    .arr-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; font-weight: 700; padding: 3px 6px; border-radius: 8px; background: var(--white); border: 1px solid #E2E8F0; }
+    .rec-drv { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 99px; background: rgba(255,255,255,0.82); border: 1px solid #CBD5E1; color: var(--ink); max-width: 100%; }
   </style>
 </head>
 <body>
@@ -498,6 +526,7 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
+    const APP_VERSION = 'v1.3';
     const K_REG = 'kinetic_accounts_v8', K_ACT = 'kinetic_active_v8', K_PFX = 'kinetic_u_';
     const MUSCLES = ['Quads','Hamstrings','Glutes','Adductors','Chest','Lats','Upper Back','Shoulders','Biceps','Triceps','Calves/Core'];
     const EQUIPS = ['All','Machine','Cable','Dumbbell','Barbell'];
@@ -530,31 +559,39 @@
         </button>`).join('')}</div>`;
     }
 
-    // Research-grounded baseline force-capacity recovery hours per muscle group
-    const MUSCLE_BASE_HRS = {
-      Quads: 34, Hamstrings: 36, Glutes: 32, Adductors: 30,
-      Chest: 30, Lats: 26, 'Upper Back': 26, Shoulders: 22,
-      Biceps: 26, Triceps: 26, 'Calves/Core': 20
+    // Evidence-Based Muscle-Specific Base Recovery Windows (Chen et al. 2011/2019; Pincheira et al. 2018)
+    const MUSCLE_BASE_HOURS = {
+      Hamstrings: 48, Chest: 48, Biceps: 48, Triceps: 48,
+      Quads: 42, Glutes: 42, Adductors: 42,
+      Lats: 36, 'Upper Back': 36,
+      Shoulders: 32,
+      'Calves/Core': 28, Calves: 28
     };
+    function eimdFactor(tier) {
+      const t = String(tier || 'Mod').toLowerCase();
+      if (t === 'high') return 1.25;
+      if (t === 'low') return 0.80;
+      return 1.00;
+    }
 
     // Multi-Muscle Fractional Map: [id, name, primaryMuscle, synergistsMap, regionLabel, equip, cenMult, eimdTier, overlapKey, sbdKey]
     // Tiers: 1.0 Primary | 0.5 High-Leverage Synergist | 0.25 Low-Leverage / Biarticular / Isometric Helper
     const EX_TUPLES = [
-      // SBD & Close Competition Variations
+      // SBD & Close Competition Variations (Audited v1.3 EIMD Tiers: High 1.25x, Mod 1.00x, Low 0.80x)
       ['sbd_sq','Comp Squat','Quads',{Glutes:0.5,Adductors:0.5},'Quads · Glutes · Adductors','Barbell',1.35,'High','squat','squat'],
-      ['sbd_bp','Comp Bench','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Triceps · Front Delts','Barbell',1.0,'Mod','press','bench'],
-      ['sbd_dl','Comp Deadlift','Glutes',{Hamstrings:0.5,Adductors:0.5,'Upper Back':0.25},'Glutes · Hamstrings · Adductors · Erectors','Barbell',1.35,'Mod','hinge','deadlift'],
+      ['sbd_bp','Comp Bench','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Triceps · Front Delts','Barbell',1.0,'High','press','bench'],
+      ['sbd_dl','Comp Deadlift','Glutes',{Hamstrings:0.5,Adductors:0.5,'Upper Back':0.25},'Glutes · Hamstrings · Adductors · Erectors','Barbell',1.35,'High','hinge','deadlift'],
       ['sbd_psq','Pause Squat','Quads',{Glutes:0.5,Adductors:0.5},'Quads · Glutes · Adductors','Barbell',1.35,'High','squat','squat'],
-      ['sbd_pbp','Pause Bench','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Triceps · Front Delts','Barbell',1.0,'Mod','press','bench'],
-      ['sbd_pdl','Pause Deadlift','Glutes',{Hamstrings:0.5,Adductors:0.5,'Upper Back':0.25},'Glutes · Hamstrings · Adductors','Barbell',1.35,'Mod','hinge','deadlift'],
+      ['sbd_pbp','Pause Bench','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Triceps · Front Delts','Barbell',1.0,'High','press','bench'],
+      ['sbd_pdl','Pause Deadlift','Glutes',{Hamstrings:0.5,Adductors:0.5,'Upper Back':0.25},'Glutes · Hamstrings · Adductors','Barbell',1.35,'High','hinge','deadlift'],
       ['ex_cgb','Close-Grip Bench','Triceps',{Chest:0.5,Shoulders:0.25},'Triceps · Mid Chest','Barbell',1.0,'Mod','press','bench'],
       // Quads
-      ['ex_q1','Hack Squat','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'High','squat'],
-      ['ex_q2','Pendulum Squat','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'High','squat'],
+      ['ex_q1','Hack Squat','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'Mod','squat'],
+      ['ex_q2','Pendulum Squat','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'Mod','squat'],
       ['ex_q3','Leg Press','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'Mod','squat'],
       ['ex_q4','Leg Extension','Quads',null,'Quads · Rectus Femoris','Machine',0.75,'Low'],
       ['ex_q5','High-Bar Squat','Quads',{Glutes:0.5,Adductors:0.5},'Quads · Glutes · Adductors','Barbell',1.35,'High','squat'],
-      ['ex_q6','Smith Machine Squat','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'High','squat'],
+      ['ex_q6','Smith Machine Squat','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'Mod','squat'],
       // Hamstrings
       ['ex_h1','Stiff-Legged Deadlift (SLDL)','Hamstrings',{Glutes:0.5,Adductors:0.25},'Hamstrings · Glutes','Barbell',1.35,'High','hinge'],
       ['ex_h2','Lying Hamstring Curl','Hamstrings',null,'Hamstrings','Machine',0.75,'Low'],
@@ -562,7 +599,7 @@
       ['ex_h4','DB SLDL','Hamstrings',{Glutes:0.5,Adductors:0.25},'Hamstrings · Glutes','Dumbbell',1.0,'High','hinge'],
       // Glutes
       ['ex_g1','Romanian Deadlift (RDL)','Glutes',{Hamstrings:0.5,Adductors:0.25},'Glutes · Hamstrings','Barbell',1.25,'High','hinge'],
-      ['ex_g2','45° Back Extension','Glutes',{Hamstrings:0.5,Adductors:0.25},'Glutes · Hamstrings','Machine',1.0,'Mod','hinge'],
+      ['ex_g2','45° Back Extension','Glutes',{Hamstrings:0.5,Adductors:0.25},'Glutes · Hamstrings','Machine',1.0,'High','hinge'],
       ['ex_g3','Bulgarian Split Squat','Glutes',{Quads:0.5,Adductors:0.25},'Glutes · Quads','Dumbbell',1.25,'High','squat'],
       ['ex_g4','Hip Abductor Machine','Glutes',null,'Upper Glutes · Glute Medius','Machine',0.75,'Low'],
       ['ex_g5','Hip Thrust Machine','Glutes',null,'Glute Max','Machine',0.75,'Low'],
@@ -572,18 +609,18 @@
       ['ex_a3','Sumo DB Squat','Adductors',{Glutes:0.5,Quads:0.5},'Adductors · Glutes · Quads','Dumbbell',1.0,'High','squat'],
       // Chest
       ['ex_c0','Top-Half DB Pullover','Chest',{Triceps:0.25,Lats:0.25},'Lower Chest · Triceps Long Head · Lats','Dumbbell',0.75,'Mod'],
-      ['ex_c1','Elbow-Padded Pec Deck','Chest',null,'Mid Chest','Machine',0.75,'Mod'],
+      ['ex_c1','Elbow-Padded Pec Deck','Chest',null,'Mid Chest','Machine',0.75,'High'],
       ['ex_c2','Flat Machine Press','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Triceps · Front Delts','Machine',0.75,'Mod','press'],
       ['ex_c3','Incline Machine Press','Chest',{Shoulders:0.5,Triceps:0.5},'Upper Chest · Front Delts · Triceps','Machine',0.75,'Mod','press'],
       ['ex_c4','Incline DB Press','Chest',{Shoulders:0.5,Triceps:0.5},'Upper Chest · Front Delts · Triceps','Dumbbell',1.0,'High','press'],
       ['ex_c5','Weighted Dip','Chest',{Triceps:0.5,Shoulders:0.5},'Lower Chest · Triceps · Front Delts','Machine',1.0,'High','press'],
-      ['ex_c6','Seated Cable Fly','Chest',null,'Mid Chest','Cable',0.75,'Mod'],
+      ['ex_c6','Seated Cable Fly','Chest',null,'Mid Chest','Cable',0.75,'High'],
       // Lats
       ['ex_l1','Wide-Grip Lat Pulldown','Lats',{'Upper Back':0.5,Biceps:0.5},'Upper Lats · Teres Major','Cable',0.75,'Mod'],
       ['ex_l2','Neutral-Grip Lat Pulldown','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Mid Back · Biceps','Cable',0.75,'Mod'],
       ['ex_l3','Single-Arm Cable Pulldown','Lats',{'Upper Back':0.5,Biceps:0.5},'Lower Lats · Upper Back · Biceps','Cable',0.75,'Mod'],
-      ['ex_l4','Straight-Arm Cable Pulldown','Lats',{Triceps:0.25,Chest:0.25},'Lats · Triceps Long Head','Cable',0.75,'Low'],
-      ['ex_l5','Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Upper Back · Biceps','Machine',1.0,'High'],
+      ['ex_l4','Straight-Arm Cable Pulldown','Lats',{Triceps:0.25,Chest:0.25},'Lats · Triceps Long Head','Cable',0.75,'Mod'],
+      ['ex_l5','Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Upper Back · Biceps','Machine',1.0,'Mod'],
       ['ex_l6','Machine Pullover','Lats',{Triceps:0.25,Chest:0.25},'Lats · Lower Chest · Triceps','Machine',0.75,'Mod'],
       // Upper Back
       ['ex_u1','Chest-Supported T-Bar Row','Upper Back',{Lats:0.5,Biceps:0.5,Shoulders:0.25},'Mid Traps · Rhomboids · Lats','Machine',1.0,'Mod'],
@@ -592,7 +629,7 @@
       ['ex_u4','Chest-Supported DB Row','Upper Back',{Lats:0.5,Biceps:0.5,Shoulders:0.25},'Mid Traps · Rhomboids · Lats','Dumbbell',1.0,'Mod'],
       ['ex_u5','Pendlay Barbell Row','Upper Back',{Lats:0.5,Biceps:0.5,Shoulders:0.25},'Mid Traps · Rhomboids · Lats','Barbell',1.25,'Mod','hinge'],
       // Shoulders
-      ['ex_s1','Machine Shoulder Press','Shoulders',{Triceps:0.5},'Front · Side Delts · Triceps','Machine',0.75,'Low'],
+      ['ex_s1','Machine Shoulder Press','Shoulders',{Triceps:0.5},'Front · Side Delts · Triceps','Machine',0.75,'Mod'],
       ['ex_s2','Cable Y-Raise','Shoulders',null,'Side Delts','Cable',0.75,'Low'],
       ['ex_s3','Lateral Raise Machine','Shoulders',null,'Side Delts','Machine',0.75,'Low'],
       ['ex_s4','Rear Delt Fly','Shoulders',{'Upper Back':0.25},'Rear Delts · Mid Traps','Machine',0.75,'Low'],
@@ -601,20 +638,20 @@
       ['ex_b1','Recline DB Curl','Biceps',null,'Biceps Long Head','Dumbbell',0.75,'High'],
       ['ex_b2','Bayesian Cable Curl','Biceps',null,'Biceps Long Head','Cable',0.75,'High'],
       ['ex_b3','Preacher Curl','Biceps',null,'Biceps Short Head · Brachialis','Machine',0.75,'Mod'],
-      ['ex_b4','Hammer Curl','Biceps',null,'Brachialis · Forearms','Dumbbell',0.75,'Low'],
+      ['ex_b4','Hammer Curl','Biceps',null,'Brachialis · Forearms','Dumbbell',0.75,'Mod'],
       ['ex_b5','EZ-Bar Curl','Biceps',null,'Biceps','Barbell',0.75,'Mod'],
       // Triceps — Distinct Extensions (Long-Head Bias) vs. Pushdowns (Lateral/Medial Bias)
-      ['tri_oh_cab','Overhead Cable Tricep Extension','Triceps',null,'Triceps Long Head','Cable',0.75,'Mod'],
-      ['tri_sa_cab','Single-Arm Cable Tricep Extension','Triceps',null,'Triceps Long · Lateral Head','Cable',0.75,'Mod'],
+      ['tri_oh_cab','Overhead Cable Tricep Extension','Triceps',null,'Triceps Long Head','Cable',0.75,'High'],
+      ['tri_sa_cab','Single-Arm Cable Tricep Extension','Triceps',null,'Triceps Long · Lateral Head','Cable',0.75,'High'],
       ['tri_inc_db','Incline DB Tricep Extension','Triceps',null,'Triceps Long Head','Dumbbell',0.75,'High'],
       ['tri_ez','EZ-Bar Tricep Extension','Triceps',null,'Triceps Long · Medial Head','Barbell',0.85,'High'],
-      ['tri_mach','Machine Tricep Extension','Triceps',null,'Triceps Lateral · Medial Head','Machine',0.75,'Low'],
+      ['tri_mach','Machine Tricep Extension','Triceps',null,'Triceps Lateral · Medial Head','Machine',0.75,'Mod'],
       ['tri_pd_bar','Cable Tricep Pushdown','Triceps',null,'Triceps Lateral · Medial Head','Cable',0.75,'Low'],
       ['tri_pd_rope','Rope Pushdown','Triceps',null,'Triceps Lateral · Medial Head','Cable',0.75,'Low'],
       ['ex_t1','JM Press','Triceps',{Chest:0.5,Shoulders:0.25},'Triceps · Chest','Barbell',1.0,'Mod'],
       ['ex_t3','Seated Dip Machine','Triceps',{Chest:0.5,Shoulders:0.25},'Triceps · Lower Chest','Machine',0.75,'Mod'],
       // Calves/Core
-      ['ex_k1','Standing Calf Raise','Calves/Core',null,'Gastrocnemius','Machine',0.75,'Mod'],
+      ['ex_k1','Standing Calf Raise','Calves/Core',null,'Gastrocnemius','Machine',0.75,'Low'],
       ['ex_k2','Seated Calf Raise','Calves/Core',null,'Soleus','Machine',0.75,'Low'],
       ['ex_k3','Cable Crunch','Calves/Core',null,'Abs','Cable',0.75,'Low']
     ];
@@ -665,7 +702,8 @@
       ci: { sleep: 7.0, fatigue: 2, energy: 4, time: 60, joints: {} },
       libSearch: '', lMuscle: 'All', lEquip: 'All', lastAddDayId: null,
       pSearch: '', pMuscle: 'All', pEquip: 'All', pLift: null, pMetric: 'e1rm', pWin: 'all', pNode: null, pWeekMetric: 'sets',
-      volOpen: true,
+      volOpen: true, openSetPlan: new Set(),
+      arrScope: 'both', arrDay: 'all', arrTarget: 'both', undoArrange: null, lastAutoUndo: null,
       rpe1rm: 0, rpeEditPct: false, openHist: new Set(),
       calYear: new Date().getFullYear(), calMonth: new Date().getMonth(), calSel: null, swapQ: ''
     };
@@ -678,6 +716,8 @@
     const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
     const stepW = u => u === 'lb' ? 5 : 2.5;
     const roundLoad = (v, u) => { const n = Number(v); if (!n || n <= 0) return 0; const s = stepW(u || U?.profile?.unit); return Math.max(s, Math.round(n / s) * s); };
+    const equipStepW = (ex, u) => { const un = u || U?.profile?.unit || 'kg'; if (ex?.isSbd || ex?.equip === 'Barbell') return stepW(un); return un === 'lb' ? 2.5 : 1; };
+    const roundEquipLoad = (v, ex, u) => { const n = Number(v); if (!n || n <= 0) return 0; const s = equipStepW(ex, u); return Math.max(s, +(Math.round(n / s) * s).toFixed(1)); };
     const snapHalf = (v, lo = 5, hi = 10) => Math.max(lo, Math.min(hi, Math.round(Number(v) * 2) / 2));
     const fmtToday = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
     function dateKey(d = new Date()) {
@@ -744,7 +784,7 @@
       const days = ['1','2','3'].map(l => ({ id: uid('d'), name: `Day ${l}`, sbdSlots: [], items: [] }));
       return {
         v: 8, id, username: name, onboarded: false,
-        profile: { displayName: name, unit: 'kg', weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], isPowerlifter: false, sbdMode: 'auto', sysSens: 1.0 },
+        profile: { displayName: name, unit: 'kg', weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], isPowerlifter: false, sbdMode: 'auto', sysSens: 1.0, autoRegLoad: false },
         sbdPrefs: { avoidSingles: false, fastSessions: false, volPref: 'Moderate', method: 'anchor', freq: { squat: 1, bench: 2, deadlift: 1 } },
         sbdBaselines: defBase(),
         blockState: defBlockState(),
@@ -774,7 +814,7 @@
         } : bsDef;
         return {
           ...b, ...p,
-          profile: { ...b.profile, ...(p.profile || {}) },
+          profile: { ...b.profile, ...(p.profile || {}), autoRegLoad: !!p.profile?.autoRegLoad },
           sbdPrefs: { ...b.sbdPrefs, ...(p.sbdPrefs || {}), freq: { ...b.sbdPrefs.freq, ...(p.sbdPrefs?.freq || {}) } },
           sbdBaselines: sb,
           blockState: bs,
@@ -875,80 +915,119 @@
       return (U?.history || []).reduce((a, s) => new Date(s.date).getTime() >= cut ? a + (Number(s.totalSets) || 0) : a, 0);
     }
 
-    // Opt-In Research-Based Muscle Recovery Status Calculator
+    // Evidence-Based Muscle Recoverability Engine (Muscle x Exercise EIMD x Volume/RIR/Reps x RBE + Residual Stacking)
     function computeMuscleRecovery() {
-      const now = Date.now(), sens = Number(U?.profile?.sysSens) || 1.0, sensScale = 1 + (sens - 1) * 0.45;
+      const now = Date.now(), sysSens = Number(U?.profile?.sysSens) || 1.0;
       const map = {};
-      MUSCLES.forEach(m => { map[m] = { muscle: m, pct: 100, status: 'Ready', hrsSince: null, estWindow: 0, hrsLeft: 0 }; });
-
-      const sessions = [];
-      if (U?.activeSession) {
-        const liveEx = U.activeSession.exercises
-          .map(e => ({ ...e, sets: e.sets.filter(x => x.dn).map(x => ({ effort: x.e })) }))
-          .filter(e => e.sets.length);
-        if (liveEx.length) sessions.push({ ts: now, exercises: liveEx });
-      }
-      (U?.history || []).forEach(s => {
-        const ts = new Date(s.date).getTime();
-        if (now - ts <= 120 * 36e5) sessions.push({ ts, exercises: s.exercises || [] });
+      MUSCLES.forEach(m => {
+        map[m] = { muscle: m, pct: 100, status: 'Ready', hrsSince: null, estWindow: 0, hrsLeft: 0, driver: '', stacked: false };
       });
 
-      MUSCLES.forEach(m => {
-        let worstDeficit = 0, lastTrainedHrs = null, activeWindow = 0, maxHrsLeft = 0;
-        sessions.forEach(ses => {
-          const hrsAgo = Math.max(0, (now - ses.ts) / 36e5);
-          let effSets = 0, maxProxAdd = 0, eimdMult = 1.0, touched = false;
+      const allHist = (U?.history || []).map(s => ({ ts: new Date(s.date).getTime(), exercises: s.exercises || [] }))
+        .filter(s => Number.isFinite(s.ts))
+        .sort((a, b) => a.ts - b.ts);
+      const enableRbe = allHist.length >= 3;
 
-          ses.exercises.forEach(ex => {
+      const winStart = now - 168 * 36e5; // 7-day chronological replay window
+      const replay = allHist.filter(s => s.ts >= winStart);
+      if (U?.activeSession) {
+        const liveEx = U.activeSession.exercises
+          .map(e => ({ ...e, sets: e.sets.filter(x => x.dn).map(x => ({ effort: x.e, reps: x.r })) }))
+          .filter(e => e.sets.length);
+        if (liveEx.length) replay.push({ ts: now, exercises: liveEx, isLive: true });
+      }
+
+      const wasLoggedBefore = (liftId, beforeTs) => {
+        if (!enableRbe || !liftId) return true;
+        const cut = beforeTs - 21 * 864e5;
+        return allHist.some(s => s.ts < beforeTs && s.ts >= cut && (s.exercises || []).some(ex => ex.liftId === liftId));
+      };
+
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+      MUSCLES.forEach(m => {
+        const baseHours = MUSCLE_BASE_HOURS[m] || 36;
+        let remainingHours = 0, peakHours = 0, lastEventTs = null, lastTrainedHrs = null;
+        let stacked = false, lastAddedHrs = 0, topDriver = null;
+
+        replay.forEach(ses => {
+          let sessionStim = 0, sesEffSets = 0, bestExStim = 0, bestExInfo = null;
+          (ses.exercises || []).forEach(ex => {
             const meta = findEx(ex.liftId);
             const mw = getMuscleWeights(ex);
-            const roleW = Number(mw[m]) || 0;
-            if (!roleW) return;
-            const tier = ex.eimdTier || meta?.eimdTier || 'Mod';
-            const et = ex.effortType || (ex.isSbd ? 'RPE' : 'RIR');
+            const w = Number(mw[m]) || 0;
+            if (!w) return;
             const sets = ex.sets || [];
             if (!sets.length) return;
-            touched = true;
+            const tierRaw = meta?.eimdTier || ex.eimdTier || 'Mod';
+            const fEx = eimdFactor(tierRaw);
+            const isNovel = !wasLoggedBefore(ex.liftId, ses.ts);
+            const fRbe = isNovel ? 1.20 : 1.00;
+            const et = ex.effortType || ex.etype || (ex.isSbd ? 'RPE' : 'RIR');
 
-            let hardCount = 0;
+            let exStim = 0;
             sets.forEach(st => {
-              const rpe = et === 'RIR' ? 10 - Number(st.effort ?? st.e ?? 1) : Number(st.effort ?? st.e ?? 7);
+              const rpe = et === 'RIR' ? (10 - Number(st.effort ?? st.e ?? 1)) : Number(st.effort ?? st.e ?? 7);
               const rir = Math.max(0, 10 - rpe);
-              if (rir <= 1.0) { maxProxAdd = Math.max(maxProxAdd, (rir <= 0.5 ? 20 : 15) * roleW); hardCount += 1.0 * roleW; }
-              else if (rir <= 2.5) { maxProxAdd = Math.max(maxProxAdd, 8 * roleW); hardCount += 0.78 * roleW; }
-              else { hardCount += 0.42 * roleW; }
+              const fRir = rir <= 0.25 ? 1.30 : rir <= 1.25 ? 1.10 : rir <= 2.25 ? 0.90 : rir <= 3.25 ? 0.65 : 0.20;
+              const reps = Math.max(1, Number(st.reps ?? st.r ?? 6));
+              const fRep = reps <= 3 ? 0.90 : reps <= 6 ? 0.95 : reps <= 12 ? 1.05 : 1.20;
+              exStim += w * fRir * fRep * fEx * fRbe;
             });
-            effSets += hardCount;
-            if (tier === 'High' && roleW === 1.0) eimdMult = Math.max(eimdMult, 1.18);
-            else if (tier === 'Low' && eimdMult === 1.0) eimdMult = 0.88;
+            if (exStim > 0) {
+              sessionStim += exStim;
+              sesEffSets += sets.length * w;
+              if (exStim > bestExStim) {
+                bestExStim = exStim;
+                bestExInfo = { name: meta?.name || ex.name || 'Lift', tier: tierRaw, novel: isNovel };
+              }
+            }
           });
 
-          if (!touched) return;
-          if (lastTrainedHrs === null || hrsAgo < lastTrainedHrs) lastTrainedHrs = hrsAgo;
+          if (sessionStim <= 0) return;
+          const mult = clamp(0.15 + 0.42 * Math.sqrt(sessionStim) + 0.08 * sessionStim, 0.35, 2.0);
+          const addedHours = baseHours * mult * sysSens;
 
-          const base = MUSCLE_BASE_HRS[m] || 28;
-          let winHrs;
-          if (maxProxAdd === 0 && effSets <= 2.2) {
-            winHrs = Math.min(24, Math.max(18, base * 0.68));
+          if (lastEventTs !== null) {
+            const elapsed = Math.max(0, (ses.ts - lastEventTs) / 36e5);
+            const residual = Math.max(0, remainingHours - elapsed);
+            if (residual >= 2.0) stacked = true;
+            remainingHours = Math.min(120, residual + addedHours);
           } else {
-            const volAdd = effSets <= 1.1 ? 0 : Math.min(26, (effSets - 1) * 7.5);
-            winHrs = (base * 0.72 + maxProxAdd + volAdd) * eimdMult;
+            remainingHours = Math.min(120, addedHours);
           }
-          winHrs = Math.round(Math.max(18, Math.min(84, winHrs * sensScale)));
+          peakHours = Math.max(baseHours * sysSens, remainingHours);
+          lastEventTs = ses.ts;
+          lastAddedHrs = Math.round(addedHours);
+          lastTrainedHrs = Math.max(0, (now - ses.ts) / 36e5);
 
-          if (hrsAgo < winHrs) {
-            const remFrac = Math.pow(1 - hrsAgo / winHrs, 1.15);
-            const deficit = Math.min(82, remFrac * (maxProxAdd >= 14 ? 72 : maxProxAdd >= 8 ? 50 : 34));
-            if (deficit > worstDeficit) { worstDeficit = deficit; activeWindow = winHrs; maxHrsLeft = Math.ceil(winHrs - hrsAgo); }
-          } else if (activeWindow === 0) activeWindow = winHrs;
+          if (bestExInfo) {
+            const shortNm = bestExInfo.name.replace(/\s*\([^)]*\)/g, '');
+            const tierLbl = String(bestExInfo.tier).toLowerCase() === 'high' ? 'High EIMD' : String(bestExInfo.tier).toLowerCase() === 'low' ? 'Low EIMD' : 'Mod EIMD';
+            const parts = [shortNm, tierLbl, `${fmtSetNum(sessionStim)} eff sets`];
+            if (bestExInfo.novel) parts.push('Novel lift +20%');
+            topDriver = parts.join(' · ');
+          }
         });
 
-        const pct = Math.max(18, Math.min(100, Math.round(100 - worstDeficit)));
+        if (lastEventTs !== null) {
+          const elapsedNow = Math.max(0, (now - lastEventTs) / 36e5);
+          remainingHours = Math.max(0, remainingHours - elapsedNow);
+        }
+
+        const denom = Math.max(baseHours * sysSens, peakHours || (baseHours * sysSens));
+        const rawPct = remainingHours <= 0.05 ? 100 : Math.round(100 * (1 - remainingHours / denom));
+        const pct = Math.max(5, Math.min(100, rawPct));
+        const status = pct >= 85 ? 'Ready' : pct >= 50 ? 'Recovering' : 'Fatigued';
+        const readyThreshHrs = denom * 0.15;
+        const hrsLeft = pct >= 85 ? 0 : Math.max(1, Math.ceil(remainingHours - readyThreshHrs));
+
         map[m] = {
-          muscle: m, pct,
-          status: pct >= 85 ? 'Ready' : pct >= 55 ? 'Recovering' : 'Fatigued',
+          muscle: m, pct, status,
           hrsSince: lastTrainedHrs !== null ? Math.round(lastTrainedHrs) : null,
-          estWindow: activeWindow, hrsLeft: pct >= 85 ? 0 : maxHrsLeft
+          estWindow: lastAddedHrs, hrsLeft,
+          driver: (pct < 100 && topDriver) ? topDriver : '',
+          stacked: stacked && pct < 85
         };
       });
       return map;
@@ -1218,8 +1297,8 @@
     function analyzeDayFlags(day, dayIdx) {
       const flags = [], p = U.profile, sbd = p.isPowerlifter ? (day.sbdSlots || []).map(sl => applyWaveToSlot(sl, 'green')) : [];
       let mins = 0;
-      sbd.forEach(sl => { const ts = (sl.topSingle ? 1 : 0) + (Number(sl.sets) || 2); mins += 5.5 + ts * ((Number(sl.rest) || 120) / 60 + 0.6); });
-      (day.items || []).forEach(it => { const sc = Number(it.sets) || 1; mins += it.superset ? sc * 1.5 : sc * 2.5 + 1.1; });
+      sbd.forEach(sl => { const ts = Array.isArray(sl.setPlan) && sl.setPlan.length ? sl.setPlan.length : (sl.topSingle ? 1 : 0) + (Number(sl.sets) || 2); mins += 5.5 + ts * ((Number(sl.rest) || 120) / 60 + 0.6); });
+      (day.items || []).forEach(it => { const sc = Array.isArray(it.setPlan) && it.setPlan.length ? it.setPlan.length : (Number(it.sets) || 1); mins += it.superset ? sc * 1.5 : sc * 2.5 + 1.1; });
       const estMin = Math.round(mins);
       if (estMin > Number(p.timeCap || 60) + 3) flags.push({ tone: 'a', txt: `~${estMin}m exceeds ${p.timeCap}m cap` });
 
@@ -1362,13 +1441,13 @@
       return out;
     }
 
-    function toast(msg, tone = 'blue') {
+    function toast(msg, tone = 'blue', act = null) {
       const h = document.getElementById('toasts'); if (!h) return;
       const dot = { blue: 'var(--blue)', mint: 'var(--mint)', amb: 'var(--amb)', red: 'var(--red)' }[tone] || 'var(--blue)';
       const d = document.createElement('div'); d.className = 'toast';
-      d.innerHTML = `<span class="dot" style="background:${dot}"></span><span>${esc(msg)}</span>`;
+      d.innerHTML = `<div class="row mw0" style="gap:8px"><span class="dot" style="background:${dot}"></span><span class="mw0">${esc(msg)}</span></div>${act ? `<button class="bxs b-blue-p s0" onclick="${act.fn};this.closest('.toast')?.remove()">${esc(act.lbl)}</button>` : ''}`;
       h.appendChild(d);
-      setTimeout(() => { d.style.opacity = '0'; d.style.transform = 'translateY(-6px)'; setTimeout(() => d.remove(), 210); }, 2300);
+      setTimeout(() => { if (!d.isConnected) return; d.style.opacity = '0'; d.style.transform = 'translateY(-6px)'; setTimeout(() => d.remove(), 210); }, act ? 4800 : 2300);
     }
     const openM = html => { document.getElementById('mSheet').innerHTML = html; document.getElementById('mBack').classList.add('open'); document.body.style.overflow = 'hidden'; };
     const closeM = () => { document.getElementById('mBack').classList.remove('open'); document.body.style.overflow = ''; };
@@ -1394,19 +1473,20 @@
 
     function openRecoveryModal() {
       const list = Object.values(computeMuscleRecovery()).sort((a, b) => a.pct - b.pct);
-      openM(`<div class="mhead"><div><h3 class="h2">Muscle Recovery Status</h3><div class="dm">Force-capacity recovery by muscle group</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+      openM(`<div class="mhead"><div><h3 class="h2">Muscle Recovery Status</h3><div class="dm">Muscle base window × EIMD × RIR/reps × RBE</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <div class="mbody">
-          <div class="sub-blue dm" style="line-height:1.45;color:var(--ink)">Computed from recent set volume, proximity to failure (0–1 RIR vs. 3+ RIR), stretch-mediated EIMD tier, and your Central Sensitivity setting.</div>
+          <div class="sub-blue dm" style="line-height:1.45;color:var(--ink)">Models muscle-specific base windows (28–48h), exercise EIMD tier (0.8–1.25×), RIR/rep stimulus, 21-day Repeated Bout Effect, chronological residual stacking, and your Stress Sensitivity (${Number(U.profile.sysSens || 1).toFixed(2)}×).</div>
           <div class="col" style="gap:8px">${list.map(m => {
             const bg = m.status === 'Ready' ? 'var(--mint-soft)' : m.status === 'Recovering' ? 'var(--amb-soft)' : 'var(--red-soft)';
             const fg = m.status === 'Ready' ? 'var(--mint)' : m.status === 'Recovering' ? 'var(--amb)' : 'var(--red)';
             const tc = m.status === 'Ready' ? 't-mint' : m.status === 'Recovering' ? 't-amb' : 't-red';
-            const sinceTxt = m.hrsSince === null ? 'Not trained recently' : (m.hrsSince < 1 ? 'Trained <1h ago' : `Trained ${m.hrsSince}h ago`);
-            const winTxt = m.estWindow ? `Window ~${m.estWindow}h${m.hrsLeft ? ` (${m.hrsLeft}h left)` : ''}` : 'Fully recovered';
+            const sinceTxt = m.hrsSince === null ? 'Not trained in 7d' : (m.hrsSince < 1 ? 'Trained <1h ago' : `Trained ${m.hrsSince}h ago`);
+            const leftTxt = m.hrsLeft > 0 ? `~${m.hrsLeft}h left` : 'Ready';
             return `<div class="sub-white col" style="gap:6px;background:${bg};padding:10px 12px">
-              <div class="rb"><div class="row" style="gap:7px"><span class="h3">${esc(m.muscle)}</span><span class="tag ${tc}" style="border:1.5px solid var(--ink);padding:2px 7px;font-size:10px">${m.status}</span></div><span class="mono" style="font-size:13px;font-weight:900;color:${fg}">${m.pct}%</span></div>
+              <div class="rb"><div class="row mw0" style="gap:6px;flex-wrap:wrap"><span class="h3">${esc(m.muscle)}</span><span class="tag ${tc}" style="border:1.5px solid var(--ink);padding:2px 7px;font-size:10px">${m.status}</span>${m.stacked ? '<span class="tag t-red" style="padding:1.5px 6px;font-size:9px">Stacked</span>' : ''}</div><span class="mono" style="font-size:13px;font-weight:900;color:${fg}">${m.pct}%</span></div>
               <div class="bar-bg"><div class="bar-fg" style="width:${m.pct}%;background:${fg}"></div></div>
-              <div class="rb dm" style="font-size:10.5px"><span>${sinceTxt}</span><span class="mono">${winTxt}</span></div>
+              <div class="rb dm" style="font-size:10.5px"><span>${sinceTxt}</span><span class="mono" style="font-weight:800;color:${fg}">${leftTxt}</span></div>
+              ${m.driver ? `<div class="rec-drv tr">${esc(m.driver)}</div>` : ''}
             </div>`;
           }).join('')}</div>
         </div>
@@ -2011,15 +2091,45 @@
         const seedT = sug.topW || roundLoad(last?.best?.weight || (u === 'lb' ? 135 : 60), u);
         const seedB = sug.backW || roundLoad(seedT * 0.8, u), br = parseInt(String(ad.reps), 10) || 2;
         const bEff = ad.mode === 'RPE' ? snapHalf(ad.val, 5, 10) : 6.0, sets = [];
-        if (ad.topSingle) sets.push({ w: seedT, r: 1, e: snapHalf(ad.topRpe || 7.5, 5, 10), dn: false, top: true });
-        for (let i = 0; i < Math.max(1, Number(ad.sets) || 2); i++) sets.push({ w: seedB, r: br, e: bEff, dn: false, top: false });
-        exs.push({ liftId: ex.id, name: ex.name, isSbd: true, slot: ad, waveTag: ad.waveTag || null, waveTone: ad.waveTone || '', muscle: ex.muscle, secMuscle: ex.secMuscle, region: ex.region, equip: ex.equip, cenMult: ex.cenMult, eimdTier: ex.eimdTier, ss: null, etype: 'RPE', spec: fmtSlot(ad), warmW: seedT, warmOpen: false, sets });
+        if (Array.isArray(sl.setPlan) && sl.setPlan.length) {
+          sl.setPlan.forEach((sp, idx) => {
+            const isTop = idx === 0 && Number(sp.r) === 1 && sl.setPlan.length > 1;
+            const sw = Number(sp.w) > 0 ? roundLoad(sp.w, u) : (isTop ? seedT : seedB);
+            const sr = Math.max(1, Math.round(Number(sp.r) || br));
+            const se = snapHalf(sp.eff ?? (isTop ? (ad.topRpe || 7.5) : bEff), 5, 10);
+            sets.push({ w: sw, r: sr, e: se, planW: sw, planR: sr, planE: se, dn: false, top: isTop, pr: false, custom: false });
+          });
+        } else {
+          if (ad.topSingle) {
+            const te = snapHalf(ad.topRpe || 7.5, 5, 10);
+            sets.push({ w: seedT, r: 1, e: te, planW: seedT, planR: 1, planE: te, dn: false, top: true, pr: false, custom: false });
+          }
+          for (let i = 0; i < Math.max(1, Number(ad.sets) || 2); i++) {
+            sets.push({ w: seedB, r: br, e: bEff, planW: seedB, planR: br, planE: bEff, dn: false, top: false, pr: false, custom: false });
+          }
+        }
+        const warmTarget = sets[0]?.w || seedT;
+        const specTxt = (Array.isArray(sl.setPlan) && sl.setPlan.length) ? `Custom ${sets.length} sets (RPE)` : fmtSlot(ad);
+        exs.push({ liftId: ex.id, name: ex.name, isSbd: true, slot: ad, method: isAutoBlock() ? (U.sbdPrefs?.method || 'anchor') : 'manual', waveTag: (Array.isArray(sl.setPlan) && sl.setPlan.length) ? null : (ad.waveTag || null), waveTone: ad.waveTone || '', muscle: ex.muscle, secMuscle: ex.secMuscle, region: ex.region, equip: ex.equip, cenMult: ex.cenMult, eimdTier: ex.eimdTier, ss: null, etype: 'RPE', spec: specTxt, warmW: warmTarget, warmOpen: false, autoSug: null, sets });
       });
       (day.items || []).forEach(it => {
         const ex = findEx(it.liftId); if (!ex) return;
         const last = lastLog(ex.id), sw = last?.best?.weight || (u === 'lb' ? 50 : 25), rn = parseInt(String(it.repRange), 10) || 6;
-        const sets = Array.from({ length: Math.max(1, Number(it.sets) || 1) }, () => ({ w: sw, r: rn, e: Number(it.effort ?? 1), dn: false, top: false }));
-        exs.push({ liftId: ex.id, name: ex.name, isSbd: false, muscle: ex.muscle, secMuscle: ex.secMuscle, region: ex.region, equip: ex.equip, cenMult: ex.cenMult || 0.75, eimdTier: ex.eimdTier || 'Mod', ss: it.superset || null, etype: it.effortType || 'RIR', spec: `${sets.length}×${it.repRange} @ ${it.effort} ${it.effortType || 'RIR'}`, sets });
+        const et = it.effortType || 'RIR';
+        let sets;
+        if (Array.isArray(it.setPlan) && it.setPlan.length) {
+          sets = it.setPlan.map(sp => {
+            const w = Number(sp.w) > 0 ? Number(sp.w) : sw;
+            const r = Math.max(1, Math.round(Number(sp.r) || rn));
+            const e = et === 'RIR' ? snapHalf(sp.eff ?? 1, 0, 6) : snapHalf(sp.eff ?? 8, 5, 10);
+            return { w, r, e, planW: w, planR: r, planE: e, dn: false, top: false, pr: false, custom: false };
+          });
+        } else {
+          const eff = Number(it.effort ?? 1);
+          sets = Array.from({ length: Math.max(1, Number(it.sets) || 1) }, () => ({ w: sw, r: rn, e: eff, planW: sw, planR: rn, planE: eff, dn: false, top: false, pr: false, custom: false }));
+        }
+        const specTxt = (Array.isArray(it.setPlan) && it.setPlan.length) ? `Custom ${sets.length} sets (${et})` : `${sets.length}×${it.repRange} @ ${it.effort} ${et}`;
+        exs.push({ liftId: ex.id, name: ex.name, isSbd: false, muscle: ex.muscle, secMuscle: ex.secMuscle, region: ex.region, equip: ex.equip, cenMult: ex.cenMult || 0.75, eimdTier: ex.eimdTier || 'Mod', ss: it.superset || null, etype: et, spec: specTxt, autoSug: null, sets });
       });
       if (isAutoBlock()) seedBlockBaselines();
       U.activeSession = {
@@ -2065,8 +2175,11 @@
         </section>
 
         <section class="card rb" style="padding:11px 14px">
-          <div class="row mw0" style="gap:6px"><span class="h2 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.block)}</span>${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()}</span>` : ''}</div>
-          <button class="bxs b-blue-p mono" onclick="tm.open=!tm.open;renderTm()">⏱ ${fmtT(tm.rem)}</button>
+          <div class="row mw0" style="gap:5px;flex-wrap:wrap"><span class="h2 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.block)}</span>${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()}</span>` : ''}</div>
+          <div class="row s0" style="gap:5px">
+            <button class="bxs ${U.profile.autoRegLoad ? 'b-mint-p' : 'b-white'}" onclick="togAutoRegLoad()" title="Automatically apply standard autoregulation load adjustments">Auto-Adjust: ${U.profile.autoRegLoad ? 'ON' : 'OFF'}</button>
+            <button class="bxs b-blue-p mono" onclick="tm.open=!tm.open;renderTm()">⏱ ${fmtT(tm.rem)}</button>
+          </div>
         </section>
 
         ${s.exercises.map((ex, ei) => {
@@ -2111,17 +2224,32 @@
 
             <div class="col" style="gap:7px">${ex.sets.map((st, si) => {
               const e1 = calcE1RM(st.w, st.r, st.e, ex.etype, ex.isSbd);
-              return `<div class="setrow ${st.dn ? 'dn' : ''}">
+              const eqStep = equipStepW(ex, u);
+              const sug = ex.autoSug && ex.autoSug.targetSi === si && !st.dn ? ex.autoSug : null;
+              return `${sug ? `<div class="autoreg-ban ${sug.type === 'stop' ? 'autoreg-stop' : sug.type === 'bump' ? 'autoreg-bump' : 'autoreg-drop'}">
+                <div class="rb" style="gap:6px">
+                  <span style="font-weight:900;font-size:11.5px">${esc(sug.msg)}</span>
+                </div>
+                <div class="rw" style="gap:6px">
+                  ${sug.type === 'stop'
+                    ? `<button class="bxs b-amb-p" onclick="applyAutoSug(${ei},'drop5')">Drop −5% (${sug.drop5W}${u})</button><button class="bxs b-red-p" onclick="applyAutoSug(${ei},'end')">End Lift</button><button class="bxs b-white" onclick="dismissAutoSug(${ei})">Keep</button>`
+                    : `<button class="bxs ${sug.type === 'bump' ? 'b-mint-p' : 'b-blue'}" onclick="applyAutoSug(${ei},'apply')">Apply (${sug.newW}${u})</button><button class="bxs b-white" onclick="dismissAutoSug(${ei})">Keep</button>`}
+                </div>
+              </div>` : ''}
+              <div class="setrow ${st.dn ? 'dn' : ''}">
                 <div class="rb">
                   <div class="row mw0" style="gap:5px;flex-wrap:wrap">
                     <span class="tag ${st.top ? 't-blue' : ''}" style="border:1.5px solid var(--ink)">${st.top ? 'TOP 1×1' : `SET ${si + 1}`}</span>
                     <span class="mono dm">e1RM <strong style="color:var(--ink)">${e1 || '—'}</strong>${e1 ? u : ''}</span>
                     ${st.dn && st.pr ? '<span class="pr-tag">🏆 NEW PR</span>' : ''}
                   </div>
-                  <button class="lbtn ${st.dn ? 'dn' : ''}" onclick="togSet(${ei},${si})">${st.dn ? '✓ Logged' : 'Log Set'}</button>
+                  <div class="row s0" style="gap:4px">
+                    ${ex.sets.length > 1 ? `<button class="bxs b-white" style="min-height:28px;padding:0 7px" onclick="delSetAt(${ei},${si})" title="Remove set">×</button>` : ''}
+                    <button class="lbtn ${st.dn ? 'dn' : ''}" onclick="togSet(${ei},${si})">${st.dn ? '✓ Logged' : 'Log Set'}</button>
+                  </div>
                 </div>
                 <div class="set-grid">
-                  <div class="scell"><span class="slbl">Weight (${u})</span><div class="sctl"><button class="stpb" onclick="stpS(${ei},${si},'w',${-ws})">-</button><input class="stpv" type="number" step="${ws}" value="${st.w}" onchange="edS(${ei},${si},'w',this.value)" /><button class="stpb" onclick="stpS(${ei},${si},'w',${ws})">+</button></div></div>
+                  <div class="scell"><span class="slbl">Weight (${u})</span><div class="sctl"><button class="stpb" onclick="stpS(${ei},${si},'w',${-eqStep})">-</button><input class="stpv" type="number" step="${eqStep}" value="${st.w}" onchange="edS(${ei},${si},'w',this.value)" /><button class="stpb" onclick="stpS(${ei},${si},'w',${eqStep})">+</button></div></div>
                   <div class="scell"><span class="slbl">Reps</span><div class="sctl"><button class="stpb" onclick="stpS(${ei},${si},'r',-1)">-</button><input class="stpv" type="number" min="1" max="50" value="${st.r}" onchange="edS(${ei},${si},'r',this.value)" /><button class="stpb" onclick="stpS(${ei},${si},'r',1)">+</button></div></div>
                   <div class="scell scell-rpe"><span class="slbl">${ex.etype}</span><div class="sctl"><button class="stpb" onclick="stpS(${ei},${si},'e',-0.5)">-</button><input class="stpv stpv-rpe" type="number" step="0.5" value="${Number(st.e).toFixed(1)}" onchange="edS(${ei},${si},'e',this.value)" /><button class="stpb" onclick="stpS(${ei},${si},'e',0.5)">+</button></div></div>
                 </div>
@@ -2140,25 +2268,51 @@
 
     const togWarm = ei => { const e = U.activeSession?.exercises?.[ei]; if (e) { e.warmOpen = !e.warmOpen; save(); renderKeepScroll(null); } };
     const setWarm = (ei, v) => { const e = U.activeSession?.exercises?.[ei]; if (e) { e.warmW = roundLoad(v, U.profile.unit); save(); renderKeepScroll(null); } };
+    function applySetEdit(ei, si, f, v) {
+      const e = U.activeSession?.exercises?.[ei], s = e?.sets?.[si]; if (!s) return;
+      const prevVal = s[f];
+      s[f] = v;
+      if (si === 0 && (f === 'w' || f === 'r')) {
+        const pW = s.planW ?? prevVal, pR = s.planR ?? s.r, pE = s.planE ?? s.e;
+        for (let j = 1; j < e.sets.length; j++) {
+          const nx = e.sets[j];
+          if (nx.dn || nx.custom) continue;
+          const samePlan = (nx.planW ?? nx.w) === pW && (nx.planR ?? nx.r) === pR && (nx.planE ?? nx.e) === pE;
+          if (samePlan && nx[f] === prevVal) {
+            nx[f] = v;
+            if (f === 'w') nx.planW = v;
+            if (f === 'r') nx.planR = v;
+          }
+        }
+        if (f === 'w') s.planW = v;
+        if (f === 'r') s.planR = v;
+      } else if (si > 0) {
+        s.custom = true;
+      }
+      if (e.autoSug && e.autoSug.targetSi === si && f === 'w') e.autoSug = null;
+      if (s.dn) { const pb = histBestE1RM(e.liftId); s.pr = pb > 0 && calcE1RM(s.w, s.r, s.e, e.etype, e.isSbd) > pb; }
+      save(); renderKeepScroll(null);
+    }
     function stpS(ei, si, f, d) {
       const e = U.activeSession?.exercises?.[ei], s = e?.sets?.[si]; if (!s) return;
       let v = +((Number(s[f]) || 0) + d).toFixed(1);
-      if (f === 'w') v = e.isSbd ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, v);
+      if (f === 'w') v = e.isSbd ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, +v.toFixed(1));
       if (f === 'r') v = Math.max(1, Math.round(v));
       if (f === 'e') v = e.etype === 'RIR' ? snapHalf(v, 0, 6) : snapHalf(v, 5, 10);
-      s[f] = v;
-      if (s.dn) { const pb = histBestE1RM(e.liftId); s.pr = pb > 0 && calcE1RM(s.w, s.r, s.e, e.etype, e.isSbd) > pb; }
-      save(); renderKeepScroll(null);
+      applySetEdit(ei, si, f, v);
     }
     function edS(ei, si, f, raw) {
       const e = U.activeSession?.exercises?.[ei], s = e?.sets?.[si]; let v = Number(raw);
       if (!s || Number.isNaN(v)) return;
-      if (f === 'w') v = e.isSbd ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, v);
+      if (f === 'w') v = e.isSbd ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, +v.toFixed(1));
       if (f === 'r') v = Math.max(1, Math.round(v));
       if (f === 'e') v = e.etype === 'RIR' ? snapHalf(v, 0, 6) : snapHalf(v, 5, 10);
-      s[f] = v;
-      if (s.dn) { const pb = histBestE1RM(e.liftId); s.pr = pb > 0 && calcE1RM(s.w, s.r, s.e, e.etype, e.isSbd) > pb; }
+      applySetEdit(ei, si, f, v);
+    }
+    function togAutoRegLoad() {
+      U.profile.autoRegLoad = !U.profile.autoRegLoad;
       save(); renderKeepScroll(null);
+      toast(`Auto-Adjust loads ${U.profile.autoRegLoad ? 'ON' : 'OFF'}`, U.profile.autoRegLoad ? 'mint' : 'blue');
     }
     function openExNoteM(liftId, exName) {
       const cur = U.exNotes?.[liftId] || '';
@@ -2228,12 +2382,134 @@
       ex.liftId = nx.id; ex.name = nx.name; ex.muscle = nx.muscle; ex.secMuscle = nx.secMuscle || null;
       ex.region = nx.region; ex.equip = nx.equip; ex.cenMult = nx.cenMult || 0.75; ex.eimdTier = nx.eimdTier || 'Mod';
       ex.isSbd = !!(ex.isSbd && nx.sbdKey);
-      ex.swapped = true;
+      ex.swapped = true; ex.autoSug = null;
       if (last?.best?.weight) {
-        ex.sets.forEach(st => { if (!st.dn) st.w = last.best.weight; });
+        ex.sets.forEach(st => { if (!st.dn) { st.w = last.best.weight; st.planW = last.best.weight; st.custom = false; } });
         if (ex.isSbd) ex.warmW = roundLoad(last.best.weight, U.profile.unit);
       }
       save(); closeM(); renderKeepScroll(null); toast(`Swapped to ${nx.name} for today`, 'mint');
+    }
+
+    // Context-Aware Silent Backend Autoregulation Router
+    function evalAutoreg(ei, si) {
+      const ses = U.activeSession, e = ses?.exercises?.[ei], s = e?.sets?.[si];
+      if (!e || !s || !s.dn || !(Number(s.w) > 0) || !(Number(s.r) > 0)) return;
+      e.autoSug = null;
+      const u = U.profile.unit, step = equipStepW(e, u);
+      const nextIdx = e.sets.findIndex((x, idx) => idx > si && !x.dn && !x.custom);
+      if (nextIdx < 0) return;
+
+      const toRpe = v => e.etype === 'RIR' ? snapHalf(10 - Number(v), 5, 10) : snapHalf(Number(v), 5, 10);
+      const loggedRpe = toRpe(s.e);
+      const planEffort = s.planE != null ? s.planE : (e.isSbd && e.slot ? (s.top ? (e.slot.topRpe || 7.5) : (e.slot.mode === 'RPE' ? e.slot.val : 6.0)) : s.e);
+      const targetRpe = toRpe(planEffort);
+      const diff = +(loggedRpe - targetRpe).toFixed(1); // + = overshot, - = undershot
+
+      const readySt = ses.readiness?.status || 'green';
+      const sysSens = Number(U.profile.sysSens) || 1.0;
+      const elevatedStress = readySt === 'amber' || readySt === 'red' || sysSens >= 1.20;
+      const isAutoSbd = !!(e.isSbd && U.profile.isPowerlifter && U.profile.sbdMode === 'auto');
+      const method = e.method || U.sbdPrefs?.method || 'anchor';
+      const hasTopAnchor = e.sets.some(x => x.top) || (isAutoSbd && (method === 'anchor' || method === 'minimal'));
+      const isSubmaxSkill = (isAutoSbd && method === 'skill') || targetRpe <= 6.0;
+
+      const nx = e.sets[nextIdx];
+      const nxRpe = toRpe(nx.planE != null ? nx.planE : nx.e);
+      const nxReps = Math.max(1, Number(nx.planR || nx.r) || 1);
+      const liveE1 = Number(s.w) / (pct1RM(s.r, loggedRpe) / 100);
+      const rawNew = liveE1 * (pct1RM(nxReps, nxRpe) / 100);
+      const setLbl = `Set ${nextIdx + 1}${e.sets.filter((x, idx) => idx >= nextIdx && !x.dn && !x.custom).length > 1 ? '+' : ''}`;
+
+      // Rule 4c: Fatigue Stop Rail (>= +1.5 RPE overshoot while Amber/Red or sysSens >= 1.20)
+      if (elevatedStress && diff >= 1.5) {
+        const drop5W = roundEquipLoad(Math.max(step, Number(nx.w) * 0.95), e, u);
+        const ctxLbl = readySt !== 'green' ? readySt[0].toUpperCase() + readySt.slice(1) : 'High Stress';
+        e.autoSug = {
+          targetSi: nextIdx, type: 'stop', newW: drop5W, drop5W, diff,
+          msg: `Fatigue Stop (+${diff.toFixed(1)} RPE · ${ctxLbl})`
+        };
+        return;
+      }
+
+      // Noise threshold & direction rules
+      const dropThresh = isSubmaxSkill ? 1.0 : 0.5;
+      const allowBump = !elevatedStress && !isSubmaxSkill && !hasTopAnchor;
+
+      if (diff >= dropThresh) {
+        const newW = roundEquipLoad(rawNew, e, u);
+        if (newW < Number(nx.w) && (Number(nx.w) - newW) >= step - 0.01) {
+          const sug = {
+            targetSi: nextIdx, type: 'drop', newW, diff,
+            msg: `Overshot +${diff.toFixed(1)} RPE · Drop ${setLbl} to ${newW}${u}`
+          };
+          if (U.profile.autoRegLoad) {
+            applyAutoSugDirect(ei, sug);
+          } else {
+            e.autoSug = sug;
+          }
+        }
+      } else if (allowBump && diff <= -0.5) {
+        const cappedRaw = Math.min(rawNew, Number(nx.w) * 1.05);
+        const newW = roundEquipLoad(cappedRaw, e, u);
+        if (newW > Number(nx.w) && (newW - Number(nx.w)) >= step - 0.01) {
+          const sug = {
+            targetSi: nextIdx, type: 'bump', newW, diff,
+            msg: `Felt ${diff.toFixed(1)} RPE lighter · Bump ${setLbl} to ${newW}${u}`
+          };
+          if (U.profile.autoRegLoad) {
+            applyAutoSugDirect(ei, sug);
+          } else {
+            e.autoSug = sug;
+          }
+        }
+      }
+    }
+
+    function applyAutoSugDirect(ei, sug) {
+      const e = U.activeSession?.exercises?.[ei]; if (!e || !sug) return;
+      const prev = [];
+      e.sets.forEach((st, idx) => {
+        if (idx >= sug.targetSi && !st.dn && !st.custom) {
+          prev.push({ idx, w: st.w });
+          st.w = sug.newW;
+        }
+      });
+      e.autoSug = null;
+      if (prev.length) {
+        state.lastAutoUndo = { ei, prev };
+        toast(`Auto-adjusted Set ${sug.targetSi + 1}+ → ${sug.newW}${U.profile.unit}`, sug.type === 'bump' ? 'mint' : 'amb', { lbl: 'Undo', fn: 'undoAutoReg()' });
+      }
+    }
+    function undoAutoReg() {
+      const u = state.lastAutoUndo; if (!u || !U.activeSession?.exercises?.[u.ei]) return;
+      const e = U.activeSession.exercises[u.ei];
+      u.prev.forEach(({ idx, w }) => { if (e.sets[idx] && !e.sets[idx].dn) e.sets[idx].w = w; });
+      state.lastAutoUndo = null; save(); renderKeepScroll(null); toast('Load adjustment undone', 'blue');
+    }
+    function applyAutoSug(ei, action) {
+      const e = U.activeSession?.exercises?.[ei], sug = e?.autoSug; if (!e || !sug) return;
+      if (action === 'end') {
+        const kept = e.sets.filter((st, idx) => idx < sug.targetSi || st.dn);
+        if (kept.length) e.sets = kept;
+        e.autoSug = null; save(); renderKeepScroll(null); toast(`Ended ${e.name} cleanly`, 'blue');
+        return;
+      }
+      const targetW = action === 'drop5' ? sug.drop5W : sug.newW;
+      const prev = [];
+      e.sets.forEach((st, idx) => {
+        if (idx >= sug.targetSi && !st.dn && !st.custom) {
+          prev.push({ idx, w: st.w });
+          st.w = targetW;
+        }
+      });
+      e.autoSug = null;
+      if (prev.length) state.lastAutoUndo = { ei, prev };
+      save(); renderKeepScroll(null);
+      toast(`Updated Set ${sug.targetSi + 1}+ → ${targetW}${U.profile.unit}`, sug.type === 'bump' ? 'mint' : 'amb', { lbl: 'Undo', fn: 'undoAutoReg()' });
+    }
+    function dismissAutoSug(ei) {
+      const e = U.activeSession?.exercises?.[ei];
+      if (e) { e.autoSug = null; save(); renderKeepScroll(null); }
     }
 
     function togSet(ei, si) {
@@ -2248,21 +2524,32 @@
         if (s.pr) toast(`🏆 NEW PR on ${e.name}! e1RM ${curE1}${u}`, 'amb');
       } else {
         s.pr = false;
+        e.autoSug = null;
       }
       if (s.dn && e.isSbd && s.top && s.w > 0) {
+        // Rule 1: Top-Single Preservation (live e1RM / %Single drop without double-adjusting)
         const l1 = calcE1RM(s.w, s.r, s.e, 'RPE', true), sl = e.slot || {};
         let bw = 0;
         if (sl.mode === '%Single') bw = roundLoad(s.w * ((Number(sl.val) || 80) / 100), u);
         else if (sl.mode === '%1RM') bw = roundLoad(l1 * ((Number(sl.val) || 75) / 100), u);
         else bw = roundLoad(l1 * (pct1RM(e.sets[1]?.r || 2, snapHalf(sl.val || 6, 5, 10)) / 100), u);
-        let cnt = 0; e.sets.forEach((b, i) => { if (i > 0 && !b.dn && bw > 0) { b.w = bw; cnt++; } });
+        let cnt = 0;
+        e.sets.forEach((b, i) => { if (i > 0 && !b.dn && !b.custom && bw > 0) { b.w = bw; b.planW = bw; cnt++; } });
         if (cnt) toast(`Live e1RM ${l1}${u} → Back-offs set to ${bw}${u}`, 'mint');
+      } else if (s.dn) {
+        evalAutoreg(ei, si);
       }
       if (s.dn) { const sr = smartRestForSet(e, s); startTm(sr.sec, sr.why); }
       save(); renderKeepScroll(null);
     }
-    const addLS = ei => { const e = U.activeSession?.exercises?.[ei]; if (!e) return; const p = e.sets[e.sets.length - 1] || { w: 0, r: 6, e: 1 }; e.sets.push({ w: p.w, r: p.r, e: p.e, dn: false, top: false, pr: false }); save(); renderKeepScroll(null); };
-    const delLS = ei => { const e = U.activeSession?.exercises?.[ei]; if (e && e.sets.length > 1) { e.sets.pop(); save(); renderKeepScroll(null); } };
+    const addLS = ei => {
+      const e = U.activeSession?.exercises?.[ei]; if (!e) return;
+      const p = e.sets[e.sets.length - 1] || { w: 0, r: 6, e: 1 };
+      e.sets.push({ w: p.w, r: p.r, e: p.e, planW: p.w, planR: p.r, planE: p.planE ?? p.e, dn: false, top: false, pr: false, custom: false });
+      save(); renderKeepScroll(null);
+    };
+    const delLS = ei => { const e = U.activeSession?.exercises?.[ei]; if (e && e.sets.length > 1) { e.sets.pop(); e.autoSug = null; save(); renderKeepScroll(null); } };
+    const delSetAt = (ei, si) => { const e = U.activeSession?.exercises?.[ei]; if (e && e.sets.length > 1) { e.sets.splice(si, 1); e.autoSug = null; save(); renderKeepScroll(null); } };
     function finSes() {
       const s = U.activeSession, tot = liveTotals(); if (!s) return;
       if (!tot.dn) return toast('Log at least 1 set first', 'amb');
@@ -2527,16 +2814,27 @@
           (day.sbdSlots || []).forEach(sl => {
             const wsl = applyWaveToSlot(sl, 'green');
             const mw = getMuscleWeights(findEx(wsl.liftId));
-            if (wsl.topSingle) addSets(mw, 1, Number(wsl.topRpe) <= 6.0 ? 0.5 : 1.0);
-            const bSets = Math.max(0, Number(wsl.sets) || 0);
-            if (bSets > 0) addSets(mw, bSets, isSlotBackoffSubmax(wsl) ? 0.5 : 1.0);
+            if (Array.isArray(sl.setPlan) && sl.setPlan.length) {
+              sl.setPlan.forEach(sp => addSets(mw, 1, Number(sp.eff) <= 6.0 ? 0.5 : 1.0));
+            } else {
+              if (wsl.topSingle) addSets(mw, 1, Number(wsl.topRpe) <= 6.0 ? 0.5 : 1.0);
+              const bSets = Math.max(0, Number(wsl.sets) || 0);
+              if (bSets > 0) addSets(mw, bSets, isSlotBackoffSubmax(wsl) ? 0.5 : 1.0);
+            }
           });
         }
         (day.items || []).forEach(it => {
           const mw = getMuscleWeights(findEx(it.liftId));
-          const sets = Math.max(0, Number(it.sets) || 0);
-          const isSubmax = it.effortType === 'RPE' ? Number(it.effort) <= 6.0 : Number(it.effort) >= 4.0;
-          addSets(mw, sets, isSubmax ? 0.5 : 1.0);
+          if (Array.isArray(it.setPlan) && it.setPlan.length) {
+            it.setPlan.forEach(sp => {
+              const isSub = it.effortType === 'RPE' ? Number(sp.eff) <= 6.0 : Number(sp.eff) >= 4.0;
+              addSets(mw, 1, isSub ? 0.5 : 1.0);
+            });
+          } else {
+            const sets = Math.max(0, Number(it.sets) || 0);
+            const isSubmax = it.effortType === 'RPE' ? Number(it.effort) <= 6.0 : Number(it.effort) >= 4.0;
+            addSets(mw, sets, isSubmax ? 0.5 : 1.0);
+          }
         });
       });
       return MUSCLES.map(m => {
@@ -2598,6 +2896,102 @@
       </section>`;
     }
 
+    function renderSetPlanDrawer(dayId, kind, idx, obj, etype) {
+      const key = `${kind}_${dayId}_${idx}`;
+      if (!state.openSetPlan.has(key)) return '';
+      const u = U.profile.unit, plan = Array.isArray(obj.setPlan) ? obj.setPlan : [];
+      return `<div class="pset-drawer">
+        <div class="rb"><span class="dm" style="font-size:10px;font-weight:800;text-transform:uppercase">Per-Set Targets (${etype})</span>
+          <div class="row" style="gap:4px">
+            <button class="bxs b-blue-p" style="min-height:24px;font-size:10px" onclick="addSetPlanRow('${dayId}','${kind}',${idx})">+ Set</button>
+            <button class="bxs b-white" style="min-height:24px;font-size:10px" onclick="resetSetPlan('${dayId}','${kind}',${idx})">Uniform</button>
+          </div>
+        </div>
+        <div class="pset-row dm" style="font-size:9px;text-align:center"><span>Set</span><span>Wt (${u})</span><span>Reps</span><span>${etype}</span><span></span></div>
+        ${plan.map((sp, si) => `<div class="pset-row">
+          <span class="mono dm" style="font-weight:800;text-align:center">S${si + 1}</span>
+          <input class="pset-in" type="number" step="${kind === 'sbd' ? stepW(u) : 1}" placeholder="Auto" value="${sp.w || ''}" onchange="edSetPlan('${dayId}','${kind}',${idx},${si},'w',this.value)" />
+          <input class="pset-in" type="number" min="1" max="50" value="${sp.r}" onchange="edSetPlan('${dayId}','${kind}',${idx},${si},'r',this.value)" />
+          <input class="pset-in" type="number" step="0.5" min="${etype === 'RIR' ? 0 : 5}" max="${etype === 'RIR' ? 6 : 10}" value="${Number(sp.eff).toFixed(1)}" onchange="edSetPlan('${dayId}','${kind}',${idx},${si},'eff',this.value)" />
+          <button class="bxs b-white" style="min-height:28px;padding:0" ${plan.length <= 1 ? 'disabled' : ''} onclick="delSetPlanRow('${dayId}','${kind}',${idx},${si})">×</button>
+        </div>`).join('')}
+      </div>`;
+    }
+
+    function togSetPlan(dayId, kind, idx) {
+      const d = U.days.find(x => x.id === dayId); if (!d) return;
+      const obj = kind === 'sbd' ? d.sbdSlots?.[idx] : d.items?.[idx]; if (!obj) return;
+      const key = `${kind}_${dayId}_${idx}`;
+      if (state.openSetPlan.has(key)) {
+        state.openSetPlan.delete(key);
+      } else {
+        if (!Array.isArray(obj.setPlan) || !obj.setPlan.length) {
+          if (kind === 'sbd') {
+            const wsl = applyWaveToSlot(obj, 'green'), sug = suggestSlotW(wsl);
+            const br = parseInt(String(wsl.reps), 10) || 2;
+            const bEff = wsl.mode === 'RPE' ? snapHalf(wsl.val, 5, 10) : 6.0;
+            const arr = [];
+            if (wsl.topSingle) arr.push({ w: sug.topW || '', r: 1, eff: snapHalf(wsl.topRpe || 7.5, 5, 10) });
+            for (let k = 0; k < Math.max(1, Number(wsl.sets) || 2); k++) arr.push({ w: sug.backW || '', r: br, eff: bEff });
+            obj.setPlan = arr;
+          } else {
+            const rn = parseInt(String(obj.repRange), 10) || 6;
+            const ef = Number(obj.effort ?? 1);
+            obj.setPlan = Array.from({ length: Math.max(1, Number(obj.sets) || 1) }, () => ({ w: '', r: rn, eff: ef }));
+          }
+          save();
+        }
+        state.openSetPlan.add(key);
+      }
+      renderKeepScroll();
+    }
+    function edSetPlan(dayId, kind, idx, si, field, raw) {
+      const d = U.days.find(x => x.id === dayId); if (!d) return;
+      const obj = kind === 'sbd' ? d.sbdSlots?.[idx] : d.items?.[idx];
+      const sp = obj?.setPlan?.[si]; if (!sp) return;
+      if (field === 'w') {
+        const n = Number(raw);
+        sp.w = (!raw || Number.isNaN(n) || n <= 0) ? '' : (kind === 'sbd' ? roundLoad(n, U.profile.unit) : +n.toFixed(1));
+      } else if (field === 'r') {
+        sp.r = Math.max(1, Math.round(Number(raw) || 1));
+      } else if (field === 'eff') {
+        const isRir = kind !== 'sbd' && (obj.effortType || 'RIR') === 'RIR';
+        sp.eff = isRir ? snapHalf(raw, 0, 6) : snapHalf(raw, 5, 10);
+      }
+      if (kind !== 'sbd') obj.sets = obj.setPlan.length;
+      save(); renderKeepScroll();
+    }
+    function addSetPlanRow(dayId, kind, idx) {
+      const d = U.days.find(x => x.id === dayId); if (!d) return;
+      const obj = kind === 'sbd' ? d.sbdSlots?.[idx] : d.items?.[idx]; if (!obj?.setPlan) return;
+      const last = obj.setPlan[obj.setPlan.length - 1] || { w: '', r: 6, eff: kind === 'sbd' ? 7 : 1 };
+      obj.setPlan.push({ w: last.w, r: last.r, eff: last.eff });
+      if (kind !== 'sbd') obj.sets = obj.setPlan.length;
+      save(); renderKeepScroll();
+    }
+    function delSetPlanRow(dayId, kind, idx, si) {
+      const d = U.days.find(x => x.id === dayId); if (!d) return;
+      const obj = kind === 'sbd' ? d.sbdSlots?.[idx] : d.items?.[idx];
+      if (!obj?.setPlan || obj.setPlan.length <= 1) return;
+      obj.setPlan.splice(si, 1);
+      if (kind !== 'sbd') obj.sets = obj.setPlan.length;
+      save(); renderKeepScroll();
+    }
+    function resetSetPlan(dayId, kind, idx) {
+      const d = U.days.find(x => x.id === dayId); if (!d) return;
+      const obj = kind === 'sbd' ? d.sbdSlots?.[idx] : d.items?.[idx]; if (!obj) return;
+      delete obj.setPlan;
+      state.openSetPlan.delete(`${kind}_${dayId}_${idx}`);
+      save(); renderKeepScroll(); toast('Reset to uniform targets', 'blue');
+    }
+    function togPin(dayId, kind, idx) {
+      const d = U.days.find(x => x.id === dayId); if (!d) return;
+      const obj = kind === 'sbd' ? d.sbdSlots?.[idx] : d.items?.[idx]; if (!obj) return;
+      obj.pinned = !obj.pinned;
+      save(); renderKeepScroll();
+      toast(obj.pinned ? 'Pinned #1 priority for Auto-Arrange' : 'Unpinned', 'blue');
+    }
+
     function renderDayBuilderBody() {
       const p = U.profile;
       return U.days.map((day, dIdx) => {
@@ -2614,17 +3008,22 @@
           ${flags.length ? `<div class="rw">${flags.map(f => `<span class="tag ${f.tone === 'r' ? 't-red' : 't-amb'}" style="border:1.5px solid var(--ink);border-radius:9px">${esc(f.txt)}${f.moveIdx != null && U.days.length > 1 ? ` <button style="text-decoration:underline;color:var(--ink);font-weight:900;margin-left:4px" onclick="openMoveM('${day.id}',${f.moveIdx})">Move →</button>` : ''}</span>`).join('')}</div>` : ''}
 
           ${sbd.map((sl, si) => {
-            const ex = findEx(sl.liftId), wsl = applyWaveToSlot(sl, 'green');
-            return `<div class="sub-blue rb" style="padding:9px 11px">
-              <div class="mw0">
-                <div class="row" style="gap:5px;flex-wrap:wrap"><span class="tag t-ink">SBD</span>${wsl.waveTag ? `<span class="wave-pill ${wsl.waveTone}">${esc(wsl.waveTag)}</span>` : ''}<span class="h3 tr">${esc(ex?.name || 'SBD Lift')}</span></div>
-                <div class="dm" style="margin-top:2px">${esc(ex?.region || '')}</div>
-                <div class="mono c-blue" style="font-size:11px;font-weight:800;margin-top:2px">${esc(fmtSlot(wsl))}</div>
+            const ex = findEx(sl.liftId), wsl = applyWaveToSlot(sl, 'green'), hasP = Array.isArray(sl.setPlan) && sl.setPlan.length > 0;
+            return `<div class="sub-blue col" style="gap:4px;padding:9px 11px">
+              <div class="rb" style="align-items:flex-start">
+                <div class="mw0">
+                  <div class="row" style="gap:5px;flex-wrap:wrap"><span class="tag t-ink">SBD</span>${sl.pinned ? '<span class="pin-tag">PIN #1</span>' : ''}${!hasP && wsl.waveTag ? `<span class="wave-pill ${wsl.waveTone}">${esc(wsl.waveTag)}</span>` : ''}<span class="h3 tr">${esc(ex?.name || 'SBD Lift')}</span></div>
+                  <div class="dm" style="margin-top:2px">${esc(ex?.region || '')}</div>
+                  <div class="mono c-blue" style="font-size:11px;font-weight:800;margin-top:2px">${hasP ? `Custom ${sl.setPlan.length} sets (Per-Set)` : esc(fmtSlot(wsl))}</div>
+                </div>
+                <div class="row s0" style="gap:3px;flex-wrap:wrap;justify-content:flex-end">
+                  <button class="bxs ${sl.pinned ? 'b-blue' : 'b-white'}" onclick="togPin('${day.id}','sbd',${si})" title="Pin #1 priority">📌</button>
+                  <button class="bxs ${hasP || state.openSetPlan.has('sbd_' + day.id + '_' + si) ? 'b-blue-p' : 'b-white'}" onclick="togSetPlan('${day.id}','sbd',${si})">Per-Set</button>
+                  <button class="bxs b-white" onclick="openSbdSlotM('${day.id}',${si})">Edit</button>
+                  <button class="bxs b-red-p" onclick="delSbdSlot('${day.id}',${si})">✕</button>
+                </div>
               </div>
-              <div class="row s0" style="gap:4px">
-                <button class="bxs b-white" onclick="openSbdSlotM('${day.id}',${si})">Edit</button>
-                <button class="bxs b-red-p" onclick="delSbdSlot('${day.id}',${si})">✕</button>
-              </div>
+              ${renderSetPlanDrawer(day.id, 'sbd', si, sl, 'RPE')}
             </div>`;
           }).join('')}
 
@@ -2632,18 +3031,26 @@
             ? `<div class="empty" style="padding:11px">Tap <strong>+ Day</strong> on any exercise in the library below.</div>`
             : day.items.map((it, idx) => {
                 const ex = findEx(it.liftId); if (!ex) return '';
-                return `<div class="sub-white rb ${it.superset ? 'ss-bar' : ''}" style="padding:8px 10px">
-                  <div class="mw0">
-                    <div class="row" style="gap:6px">${it.superset ? `<span class="tag t-amb">SS-${esc(it.superset)}</span>` : `<span class="mono dm">${idx + 1}.</span>`}<span class="h3 tr">${esc(ex.name)}</span></div>
-                    <div class="dm" style="margin-top:2px">${esc(ex.region)}</div>
-                    <button class="mono c-blue" style="font-size:11px;font-weight:800;margin-top:2px;text-decoration:underline" onclick="openEditIt('${day.id}',${idx})">${it.sets}×${esc(it.repRange)} @ ${it.effort} ${it.effortType}</button>
+                const hasP = Array.isArray(it.setPlan) && it.setPlan.length > 0;
+                return `<div class="sub-white col ${it.superset ? 'ss-bar' : ''}" style="gap:4px;padding:8px 10px">
+                  <div class="rb" style="align-items:flex-start">
+                    <div class="mw0">
+                      <div class="row" style="gap:5px;flex-wrap:wrap">${it.pinned ? '<span class="pin-tag">PIN #1</span>' : ''}${it.superset ? `<span class="tag t-amb">SS-${esc(it.superset)}</span>` : `<span class="mono dm">${idx + 1}.</span>`}<span class="h3 tr">${esc(ex.name)}</span></div>
+                      <div class="dm" style="margin-top:2px">${esc(ex.region)}</div>
+                      <div class="row" style="gap:6px;margin-top:3px;flex-wrap:wrap">
+                        <button class="mono c-blue" style="font-size:11px;font-weight:800;text-decoration:underline" onclick="openEditIt('${day.id}',${idx})">${hasP ? `Custom ${it.setPlan.length} sets (${it.effortType})` : `${it.sets}×${esc(it.repRange)} @ ${it.effort} ${it.effortType}`}</button>
+                        <button class="bxs ${hasP || state.openSetPlan.has('acc_' + day.id + '_' + idx) ? 'b-blue-p' : 'b-white'}" style="min-height:22px;padding:0 7px;font-size:9.5px" onclick="togSetPlan('${day.id}','acc',${idx})">Per-Set</button>
+                      </div>
+                    </div>
+                    <div class="row s0" style="gap:3px">
+                      <button class="bxs ${it.pinned ? 'b-blue' : 'b-white'}" style="padding:0 6px" onclick="togPin('${day.id}','acc',${idx})" title="Pin #1 priority">📌</button>
+                      <button class="bxs ${it.superset ? 'b-amb-p' : 'b-white'}" onclick="cycSS('${day.id}',${idx})">${it.superset ? `SS-${it.superset}` : 'SS'}</button>
+                      <button class="bxs b-white" ${idx === 0 ? 'disabled' : ''} onclick="movIt('${day.id}',${idx},-1)">↑</button>
+                      <button class="bxs b-white" ${idx === day.items.length - 1 ? 'disabled' : ''} onclick="movIt('${day.id}',${idx},1)">↓</button>
+                      <button class="bxs b-red-p" onclick="rmIt('${day.id}',${idx})">✕</button>
+                    </div>
                   </div>
-                  <div class="row s0" style="gap:3px">
-                    <button class="bxs ${it.superset ? 'b-amb-p' : 'b-white'}" onclick="cycSS('${day.id}',${idx})">${it.superset ? `SS-${it.superset}` : 'SS'}</button>
-                    <button class="bxs b-white" ${idx === 0 ? 'disabled' : ''} onclick="movIt('${day.id}',${idx},-1)">↑</button>
-                    <button class="bxs b-white" ${idx === day.items.length - 1 ? 'disabled' : ''} onclick="movIt('${day.id}',${idx},1)">↓</button>
-                    <button class="bxs b-red-p" onclick="rmIt('${day.id}',${idx})">✕</button>
-                  </div>
+                  ${renderSetPlanDrawer(day.id, 'acc', idx, it, it.effortType || 'RIR')}
                 </div>`;
               }).join('')}
         </div>`;
@@ -2739,7 +3146,14 @@
         ${renderWeeklyVolumeCard()}
 
         <section class="card col">
-          <div class="rb"><div><h2 class="h2">Session Day Builder</h2><div class="dm">Edit every day's SBD slots, accessories &amp; supersets.</div></div><button class="btn bsm b-blue s0" onclick="openAddDay()">+ Day</button></div>
+          <div class="rb">
+            <div class="mw0"><h2 class="h2">Session Day Builder</h2><div class="dm">Edit SBD slots, per-set targets, pins &amp; supersets.</div></div>
+            <div class="row s0" style="gap:5px">
+              <button class="btn bsm b-amb-p s0" onclick="openAutoArrangeM()">✨ Auto-Arrange</button>
+              <button class="btn bsm b-blue s0" onclick="openAddDay()">+ Day</button>
+            </div>
+          </div>
+          ${state.undoArrange ? `<div class="ban-g rb" style="padding:8px 11px"><span style="font-weight:800;font-size:11.5px">Auto-Arrange applied.</span><div class="row s0" style="gap:5px"><button class="bxs b-white" onclick="undoAutoArrange()">↩ Undo Auto-Arrange</button><button class="bxs b-white" onclick="state.undoArrange=null;renderKeepScroll()">✕</button></div></div>` : ''}
           <div id="day-builder-list" class="col">${renderDayBuilderBody()}</div>
         </section>
 
@@ -2794,12 +3208,15 @@
       const origD = U.days.find(x => x.id === origDayId), targetD = U.days.find(x => x.id === targetDayId);
       if (!origD || !targetD) return;
       const mode = String(fd.get('mode')), rawV = Number(fd.get('val')) || 75;
+      const prevSl = idx >= 0 ? origD.sbdSlots[idx] : null;
       const sl = {
-        id: idx >= 0 ? origD.sbdSlots[idx].id : uid('sbd'), liftId: String(fd.get('liftId')),
+        id: prevSl ? prevSl.id : uid('sbd'), liftId: String(fd.get('liftId')),
         topSingle: fd.get('topSingle') === '1', topRpe: snapHalf(fd.get('topRpe'), 5, 10),
         sets: Math.max(1, Number(fd.get('sets')) || 2), reps: String(fd.get('reps') || '3').trim(),
         mode, val: mode === 'RPE' ? snapHalf(rawV, 5, 10) : Math.min(100, Math.max(50, rawV)),
-        rest: Math.max(30, Number(fd.get('rest')) || 120)
+        rest: Math.max(30, Number(fd.get('rest')) || 120),
+        ...(prevSl?.pinned ? { pinned: true } : {}),
+        ...(Array.isArray(prevSl?.setPlan) ? { setPlan: prevSl.setPlan } : {})
       };
       if (idx >= 0) {
         if (origDayId === targetDayId) origD.sbdSlots[idx] = sl;
@@ -2831,7 +3248,409 @@
           <div class="g2"><div><label class="lbl">Metric</label><select class="sel ism" name="t"><option value="RIR" ${it.effortType === 'RIR' ? 'selected' : ''}>RIR</option><option value="RPE" ${it.effortType === 'RPE' ? 'selected' : ''}>RPE</option></select></div><div><label class="lbl">Target (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="10" name="e" value="${it.effort}" /></div></div>
         </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Save</button></div></form>`);
     }
-    function saveEdIt(e, dId, i) { e.preventDefault(); const fd = new FormData(e.target), it = U.days.find(x => x.id === dId)?.items?.[i]; if (!it) return; it.sets = Math.max(1, Number(fd.get('s')) || 1); it.repRange = String(fd.get('r') || '4-6').trim(); it.effortType = String(fd.get('t')); it.effort = snapHalf(fd.get('e'), 0, 10); save(); closeM(); renderKeepScroll(); }
+    function saveEdIt(e, dId, i) { e.preventDefault(); const fd = new FormData(e.target), it = U.days.find(x => x.id === dId)?.items?.[i]; if (!it) return; it.sets = Math.max(1, Number(fd.get('s')) || 1); it.repRange = String(fd.get('r') || '4-6').trim(); it.effortType = String(fd.get('t')); it.effort = snapHalf(fd.get('e'), 0, 10); delete it.setPlan; save(); closeM(); renderKeepScroll(); }
+
+    /* =====================================================================
+       8B. EVIDENCE-BASED AUTO-ARRANGE ENGINE (WITHIN & BETWEEN SESSIONS)
+       ===================================================================== */
+    function liftProfile(liftId, setsCount = 1) {
+      const ex = findEx(liftId) || { id: liftId, name: 'Lift', muscle: 'Quads', muscles: { Quads: 1 }, cenMult: 0.75, eimdTier: 'Mod' };
+      const mw = getMuscleWeights(ex);
+      const eimd = eimdFactor(ex.eimdTier);
+      const mKeys = Object.keys(mw);
+      const isCompound = mKeys.length > 1 || (Number(ex.cenMult) || 0.75) >= 1.0;
+      const isHeavyComp = (Number(ex.cenMult) || 0.75) >= 1.0 || mKeys.filter(k => mw[k] >= 0.5).length >= 3;
+      const baseMax = Math.max(28, ...mKeys.map(m => MUSCLE_BASE_HOURS[m] || 32));
+      const stim = Math.max(1, Number(setsCount) || 1) * eimd * (baseMax / 36);
+      return { ex, mw, eimd, isCompound, isHeavyComp, baseMax, stim };
+    }
+
+    function buildAtomicBlocks(items) {
+      const blocks = [], ssMap = new Map();
+      (items || []).forEach(it => {
+        if (it.superset) {
+          if (ssMap.has(it.superset)) {
+            ssMap.get(it.superset).items.push(it);
+          } else {
+            const blk = { ss: it.superset, items: [it] };
+            ssMap.set(it.superset, blk);
+            blocks.push(blk);
+          }
+        } else {
+          blocks.push({ ss: null, items: [it] });
+        }
+      });
+      return blocks.map(b => {
+        const mw = {};
+        let maxEimd = 0.8, isCompound = false, isHeavyComp = false, stim = 0, pinned = false;
+        const primarySet = new Set();
+        b.items.forEach(it => {
+          const pr = liftProfile(it.liftId, Array.isArray(it.setPlan) ? it.setPlan.length : it.sets);
+          Object.entries(pr.mw).forEach(([m, w]) => { mw[m] = Math.max(mw[m] || 0, w); if (w >= 0.99) primarySet.add(m); });
+          if (pr.eimd > maxEimd) maxEimd = pr.eimd;
+          if (pr.isCompound) isCompound = true;
+          if (pr.isHeavyComp) isHeavyComp = true;
+          if (it.pinned) pinned = true;
+          stim += pr.stim;
+        });
+        const tier = isHeavyComp ? 0 : isCompound ? 1 : 2;
+        return { ...b, mw, primarySet, maxEimd, isCompound, isHeavyComp, tier, stim, pinned };
+      });
+    }
+
+    function blockMuscleOverlap(mwA, eimdA, mwB, eimdB) {
+      let sc = 0;
+      Object.entries(mwA).forEach(([m, wA]) => {
+        const wB = mwB[m] || 0;
+        if (wB > 0) sc += wA * wB * ((MUSCLE_BASE_HOURS[m] || 36) / 36) * eimdA * eimdB;
+      });
+      return sc;
+    }
+
+    function arrangeWithinDay(day, target, reasons) {
+      const hasSbd = !!(U.profile.isPowerlifter && (day.sbdSlots || []).length);
+      if (hasSbd && (target === 'sbd' || target === 'both')) {
+        const sbdOrder = { squat: 0, bench: 1, deadlift: 2 };
+        day.sbdSlots.sort((a, b) => {
+          if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+          const ka = findEx(a.liftId)?.sbdKey, kb = findEx(b.liftId)?.sbdKey;
+          return (sbdOrder[ka] ?? 3) - (sbdOrder[kb] ?? 3);
+        });
+      }
+      if (target === 'sbd' || !(day.items || []).length) return;
+
+      const origNames = day.items.map(it => findEx(it.liftId)?.name || '');
+      const blocks = buildAtomicBlocks(day.items);
+      const pinnedBlks = blocks.filter(b => b.pinned);
+      const pool = blocks.filter(b => !b.pinned);
+
+      // Build synergist pre-fatigue precedence: compound needing muscle M (>=0.5) must precede isolation targeting M
+      const mustComeAfter = new Map(); // isoIdx -> Set of compIdx
+      pool.forEach((bIso, i) => {
+        if (bIso.isCompound) return;
+        const deps = new Set();
+        pool.forEach((bComp, j) => {
+          if (i === j || !bComp.isCompound) return;
+          for (const m of bIso.primarySet) {
+            if ((bComp.mw[m] || 0) >= 0.5) deps.add(j);
+          }
+        });
+        if (deps.size) mustComeAfter.set(i, deps);
+      });
+
+      const placed = [], used = new Set();
+      let prevMw = {};
+      if (hasSbd) {
+        const lastSbd = day.sbdSlots[day.sbdSlots.length - 1];
+        if (lastSbd) prevMw = getMuscleWeights(findEx(lastSbd.liftId));
+      }
+      if (pinnedBlks.length) prevMw = pinnedBlks[pinnedBlks.length - 1].mw;
+
+      while (used.size < pool.length) {
+        const avail = [];
+        for (let i = 0; i < pool.length; i++) {
+          if (used.has(i)) continue;
+          const deps = mustComeAfter.get(i);
+          if (deps && [...deps].some(d => !used.has(d))) continue;
+          avail.push(i);
+        }
+        if (!avail.length) {
+          for (let i = 0; i < pool.length; i++) if (!used.has(i)) avail.push(i);
+        }
+        const minTier = Math.min(...avail.map(i => pool[i].tier));
+        const tierCands = avail.filter(i => pool[i].tier === minTier);
+        // Lightly interleave non-overlapping regions / antagonists while keeping high-demand lifts early
+        tierCands.sort((ia, ib) => {
+          const a = pool[ia], b = pool[ib];
+          const ovA = blockMuscleOverlap(a.mw, 1, prevMw, 1);
+          const ovB = blockMuscleOverlap(b.mw, 1, prevMw, 1);
+          if (Math.abs(ovA - ovB) > 0.15) return ovA - ovB;
+          return b.stim - a.stim;
+        });
+        const pick = tierCands[0];
+        used.add(pick);
+        placed.push(pool[pick]);
+        prevMw = pool[pick].mw;
+      }
+
+      const ordered = [...pinnedBlks, ...placed].flatMap(b => b.items);
+      // Detect a concrete human-readable reason if an isolation moved after a compound
+      if (reasons.length < 3) {
+        for (let ni = 0; ni < ordered.length; ni++) {
+          const curEx = findEx(ordered[ni].liftId);
+          const oi = origNames.indexOf(curEx?.name || '');
+          if (oi >= 0 && ni > oi && !liftProfile(ordered[ni].liftId).isCompound) {
+            const beforeComp = ordered.slice(0, ni).find(x => {
+              const pr = liftProfile(x.liftId);
+              return pr.isCompound && (pr.mw[curEx.muscle] || 0) >= 0.5;
+            });
+            if (beforeComp) {
+              reasons.push(`Moved ${curEx.name} after ${findEx(beforeComp.liftId)?.name}`);
+              break;
+            }
+          }
+        }
+      }
+      day.items = ordered;
+    }
+
+    function arrangeBetweenDays(days, target, reasons) {
+      const N = days.length;
+      if (N < 2) return;
+      const isPL = !!U.profile.isPowerlifter;
+
+      // Represent each day's locked & movable items
+      const dayLocked = days.map(() => []);
+      const movable = [];
+
+      days.forEach((d, di) => {
+        const sbdList = isPL ? (d.sbdSlots || []) : [];
+        sbdList.forEach(sl => {
+          const pr = liftProfile(sl.liftId, (sl.topSingle ? 1 : 0) + (Number(sl.sets) || 2));
+          const unit = { kind: 'sbd', data: sl, origDay: di, mw: pr.mw, eimd: pr.eimd, stim: pr.stim, sbdKey: pr.ex.sbdKey, name: pr.ex.name };
+          if (target === 'sbd' || target === 'both') movable.push(unit);
+          else dayLocked[di].push(unit);
+        });
+        const accBlks = buildAtomicBlocks(d.items || []);
+        accBlks.forEach(blk => {
+          const firstEx = findEx(blk.items[0]?.liftId);
+          const unit = { kind: 'acc', data: blk, origDay: di, mw: blk.mw, eimd: blk.maxEimd, stim: blk.stim, sbdKey: null, name: firstEx?.name || 'Lift' };
+          if (target === 'acc' || target === 'both') movable.push(unit);
+          else dayLocked[di].push(unit);
+        });
+      });
+
+      if (!movable.length) return;
+      // Sort heaviest / highest-EIMD movable blocks first (SBD first if both)
+      movable.sort((a, b) => (a.kind === 'sbd' ? 0 : 1) - (b.kind === 'sbd' ? 0 : 1) || b.stim - a.stim);
+
+      const assign = new Array(movable.length).fill(0);
+      const circDist = (a, b) => { const diff = Math.abs(a - b); return Math.min(diff, N - diff); };
+
+      const scoreState = (asg) => {
+        const buckets = days.map((_, di) => [...dayLocked[di]]);
+        asg.forEach((di, mi) => buckets[di].push(movable[mi]));
+        let cost = 0;
+
+        // Adjacent / cyclic spacing cost + same-day conflict cost
+        for (let d1 = 0; d1 < N; d1++) {
+          for (let d2 = d1; d2 < N; d2++) {
+            const dist = circDist(d1, d2);
+            if (dist > 2) continue;
+            const wDist = dist === 0 ? 0.55 : dist === 1 ? 1.45 : 0.22;
+            const b1 = buckets[d1], b2 = buckets[d2];
+            for (let i = 0; i < b1.length; i++) {
+              const startJ = d1 === d2 ? i + 1 : 0;
+              for (let j = startJ; j < b2.length; j++) {
+                const u1 = b1[i], u2 = b2[j];
+                if (dist === 0 && u1.sbdKey && u2.sbdKey && u1.sbdKey === u2.sbdKey) cost += 25;
+                const ov = blockMuscleOverlap(u1.mw, u1.eimd, u2.mw, u2.eimd);
+                if (ov > 0) {
+                  // Heavy same-pattern overlap (e.g. Comp Deadlift + SLDL) gets extra same-day & adjacent-day separation
+                  const heavyPair = (u1.eimd >= 1.2 && u2.eimd >= 1.2) ? 1.4 : 1.0;
+                  cost += ov * wDist * heavyPair;
+                }
+              }
+            }
+          }
+        }
+        // Day stimulus balance
+        const loads = buckets.map(b => b.reduce((acc, u) => acc + u.stim, 0));
+        const mean = loads.reduce((a, v) => a + v, 0) / N;
+        loads.forEach(l => { cost += Math.pow(l - mean, 2) * 0.14; });
+        return cost;
+      };
+
+      // Greedy initial placement
+      const placedBuckets = days.map((_, di) => [...dayLocked[di]]);
+      movable.forEach((u, mi) => {
+        let bestD = u.origDay, bestInc = Infinity;
+        for (let d = 0; d < N; d++) {
+          let inc = 0;
+          for (let od = 0; od < N; od++) {
+            const dist = circDist(d, od);
+            if (dist > 2) continue;
+            const wDist = dist === 0 ? 0.55 : dist === 1 ? 1.45 : 0.22;
+            placedBuckets[od].forEach(exU => {
+              if (dist === 0 && u.sbdKey && exU.sbdKey && u.sbdKey === exU.sbdKey) inc += 25;
+              const ov = blockMuscleOverlap(u.mw, u.eimd, exU.mw, exU.eimd);
+              inc += ov * wDist * (u.eimd >= 1.2 && exU.eimd >= 1.2 ? 1.4 : 1.0);
+            });
+          }
+          const dLoad = placedBuckets[d].reduce((a, x) => a + x.stim, 0);
+          inc += dLoad * 0.22;
+          if (inc < bestInc - 1e-6) { bestInc = inc; bestD = d; }
+        }
+        assign[mi] = bestD;
+        placedBuckets[bestD].push(u);
+      });
+
+      // Local search refinement (moves + swaps)
+      let bestCost = scoreState(assign);
+      for (let iter = 0; iter < 6; iter++) {
+        let improved = false;
+        for (let i = 0; i < movable.length; i++) {
+          const origD = assign[i];
+          for (let d = 0; d < N; d++) {
+            if (d === origD) continue;
+            assign[i] = d;
+            const c = scoreState(assign);
+            if (c < bestCost - 0.02) { bestCost = c; improved = true; break; }
+            assign[i] = origD;
+          }
+        }
+        for (let i = 0; i < movable.length; i++) {
+          for (let j = i + 1; j < movable.length; j++) {
+            if (assign[i] === assign[j]) continue;
+            const tmp = assign[i]; assign[i] = assign[j]; assign[j] = tmp;
+            const c = scoreState(assign);
+            if (c < bestCost - 0.02) { bestCost = c; improved = true; }
+            else { assign[j] = assign[i]; assign[i] = tmp; }
+          }
+        }
+        if (!improved) break;
+      }
+
+      // Rebuild days from final assignment
+      days.forEach(d => {
+        if (target === 'sbd' || target === 'both') d.sbdSlots = [];
+        if (target === 'acc' || target === 'both') d.items = [];
+      });
+      let movedCount = 0;
+      let spacedPair = null;
+      assign.forEach((di, mi) => {
+        const u = movable[mi];
+        if (di !== u.origDay) {
+          movedCount++;
+          if (!spacedPair && u.eimd >= 1.2) {
+            const clash = [...dayLocked[u.origDay], ...movable.filter((x, j) => j !== mi && assign[j] === u.origDay)]
+              .find(x => blockMuscleOverlap(u.mw, u.eimd, x.mw, x.eimd) > 0.6);
+            if (clash) spacedPair = `Spaced ${u.name} and ${clash.name} across non-adjacent days`;
+          }
+        }
+        if (u.kind === 'sbd') days[di].sbdSlots.push(u.data);
+        else days[di].items.push(...u.data.items);
+      });
+      if (spacedPair) reasons.unshift(spacedPair);
+      else if (movedCount > 0) reasons.unshift(`Balanced ${movedCount} lift${movedCount === 1 ? '' : 's'} across days for 36–48h muscle recovery`);
+    }
+
+    function computeAutoArrange(scope, dayScope, target) {
+      const clone = JSON.parse(JSON.stringify(U.days));
+      const reasons = [];
+      const hasSbd = !!(U.profile.isPowerlifter && clone.some(d => (d.sbdSlots || []).length));
+      const effTarget = hasSbd ? target : 'acc';
+
+      if (scope === 'between' || scope === 'both') {
+        arrangeBetweenDays(clone, effTarget, reasons);
+      }
+      if (scope === 'within' || scope === 'both') {
+        clone.forEach(d => {
+          if (scope === 'within' && dayScope !== 'all' && d.id !== dayScope) return;
+          arrangeWithinDay(d, effTarget, reasons);
+        });
+      }
+
+      const changed = JSON.stringify(clone.map(d => ({
+        s: (d.sbdSlots || []).map(x => x.id),
+        i: (d.items || []).map(x => x.liftId + ':' + (x.superset || ''))
+      }))) !== JSON.stringify(U.days.map(d => ({
+        s: (d.sbdSlots || []).map(x => x.id),
+        i: (d.items || []).map(x => x.liftId + ':' + (x.superset || ''))
+      })));
+
+      if (!reasons.length) {
+        reasons.push(changed ? 'Reordered compounds ahead of isolations and interleaved non-overlapping muscles' : 'Current program order already minimizes overlap and interference');
+      }
+      return { days: clone, reasons: reasons.slice(0, 2), changed };
+    }
+
+    function openAutoArrangeM() {
+      const hasSbd = !!(U.profile.isPowerlifter && U.days.some(d => (d.sbdSlots || []).length));
+      if (!hasSbd) state.arrTarget = 'acc';
+      else if (!['acc','sbd','both'].includes(state.arrTarget)) state.arrTarget = 'both';
+      if (U.days.length < 2 && state.arrScope === 'between') state.arrScope = 'within';
+      if (state.arrDay !== 'all' && !U.days.some(d => d.id === state.arrDay)) state.arrDay = 'all';
+      renAutoArrangeM();
+    }
+    function renAutoArrangeM() {
+      const hasSbd = !!(U.profile.isPowerlifter && U.days.some(d => (d.sbdSlots || []).length));
+      const multiDay = U.days.length >= 2;
+      const res = computeAutoArrange(state.arrScope, state.arrDay, state.arrTarget);
+      // Map original day index of each lift for subtle "Moved" badges
+      const origDayMap = new Map();
+      U.days.forEach((d, di) => {
+        (d.sbdSlots || []).forEach(sl => origDayMap.set('sbd:' + sl.id, d.name));
+        (d.items || []).forEach(it => origDayMap.set('acc:' + it.liftId + ':' + d.id, d.name));
+      });
+      openM(`<div class="mhead"><div><h3 class="h2">✨ Evidence-Based Auto-Arrange</h3><div class="dm">Optimizes recoverability spacing &amp; acute exercise order</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <div class="mbody" style="gap:10px">
+          <div>
+            <label class="lbl">Scope</label>
+            <div class="g3">
+              <button type="button" class="btn bsm ${state.arrScope === 'within' ? 'b-blue' : 'b-white'}" onclick="state.arrScope='within';renAutoArrangeM()">Within Day</button>
+              <button type="button" class="btn bsm ${state.arrScope === 'between' ? 'b-blue' : 'b-white'}" ${!multiDay ? 'disabled' : ''} onclick="state.arrScope='between';renAutoArrangeM()">Between Days</button>
+              <button type="button" class="btn bsm ${state.arrScope === 'both' ? 'b-blue' : 'b-white'}" ${!multiDay ? 'disabled' : ''} onclick="state.arrScope='both';renAutoArrangeM()">Both</button>
+            </div>
+          </div>
+          ${state.arrScope === 'within' && multiDay ? `<div>
+            <label class="lbl">Target Day</label>
+            <div class="pills nosb">
+              <button type="button" class="pill ${state.arrDay === 'all' ? 'on' : ''}" onclick="state.arrDay='all';renAutoArrangeM()">All Days</button>
+              ${U.days.map(d => `<button type="button" class="pill ${state.arrDay === d.id ? 'on' : ''}" onclick="state.arrDay='${d.id}';renAutoArrangeM()">${esc(d.name)}</button>`).join('')}
+            </div>
+          </div>` : ''}
+          <div>
+            <label class="lbl">Target Lifts</label>
+            <div class="${hasSbd ? 'g3' : 'g2'}">
+              <button type="button" class="btn bsm ${state.arrTarget === 'acc' ? 'b-blue' : 'b-white'}" onclick="state.arrTarget='acc';renAutoArrangeM()">Accessories Only</button>
+              ${hasSbd ? `<button type="button" class="btn bsm ${state.arrTarget === 'sbd' ? 'b-blue' : 'b-white'}" onclick="state.arrTarget='sbd';renAutoArrangeM()">SBD Only</button>
+              <button type="button" class="btn bsm ${state.arrTarget === 'both' ? 'b-blue' : 'b-white'}" onclick="state.arrTarget='both';renAutoArrangeM()">Both</button>` : ''}
+            </div>
+          </div>
+          <div class="sub-blue col" style="gap:4px">
+            <div class="dm" style="font-size:9.5px;font-weight:900;text-transform:uppercase;color:var(--blue-d)">Why This Arrangement</div>
+            ${res.reasons.map(r => `<div style="font-size:11.5px;font-weight:700">• ${esc(r)}</div>`).join('')}
+          </div>
+          <div class="col" style="gap:7px">
+            <div class="rb"><span class="lbl" style="margin:0">Proposed Preview</span><span class="tag ${res.changed ? 't-mint' : ''}">${res.changed ? 'Changes Ready' : 'No Changes'}</span></div>
+            ${res.days.map((d, di) => {
+              const sbd = U.profile.isPowerlifter ? (d.sbdSlots || []) : [];
+              return `<div class="arr-prev-day">
+                <div class="rb"><span class="h3">${esc(d.name)}</span><span class="dm mono">${sbd.length + d.items.length} lifts</span></div>
+                ${!sbd.length && !d.items.length ? '<div class="dm">Rest / Empty</div>' : ''}
+                ${sbd.map(sl => {
+                  const ex = findEx(sl.liftId), from = origDayMap.get('sbd:' + sl.id);
+                  return `<div class="arr-item" style="background:var(--blue-soft)"><span class="tr"><strong>SBD</strong> · ${esc(ex?.name || 'SBD')}</span>${from && from !== d.name ? `<span class="tag t-amb">← ${esc(from)}</span>` : ''}</div>`;
+                }).join('')}
+                ${d.items.map((it, idx) => {
+                  const ex = findEx(it.liftId);
+                  return `<div class="arr-item"><span class="tr">${it.pinned ? '📌 ' : ''}${it.superset ? `[SS-${esc(it.superset)}] ` : `${idx + 1}. `}${esc(ex?.name || 'Lift')}</span><span class="dm s0" style="font-size:10px">${esc(ex?.muscle || '')}</span></div>`;
+                }).join('')}
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+        <div class="mfoot">
+          <button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button>
+          <button type="button" class="btn bsm b-blue" ${!res.changed ? 'disabled' : ''} onclick="applyAutoArrange()">Apply Arrangement</button>
+        </div>`);
+    }
+    function applyAutoArrange() {
+      const res = computeAutoArrange(state.arrScope, state.arrDay, state.arrTarget);
+      if (!res.changed) { closeM(); return; }
+      state.undoArrange = { days: JSON.parse(JSON.stringify(U.days)), at: Date.now() };
+      U.days = res.days;
+      syncFreqFromSlots(); save(); closeM(); renderKeepScroll();
+      toast('Program arranged — tap Undo anytime to revert', 'mint');
+    }
+    function undoAutoArrange() {
+      if (!state.undoArrange?.days) return;
+      U.days = state.undoArrange.days;
+      state.undoArrange = null;
+      syncFreqFromSlots(); save(); renderKeepScroll();
+      toast('Reverted to previous program order', 'blue');
+    }
 
     /* =====================================================================
        FIX 1 & FIX 2: NON-RERENDERING LIBRARY SEARCH + SCROLL-PRESERVING ADD
@@ -3387,7 +4206,44 @@
         <section class="card col">
           <div><h2 class="h2">JSON Backup &amp; Restore</h2><div class="dm">Export or restore your isolated account data anytime.</div></div>
           <div class="g2"><button class="btn bsm b-blue-p" onclick="exportJson()">Export JSON</button><button class="btn bsm b-white" onclick="document.getElementById('jsonIn').click()">Import JSON</button></div>
+        </section>
+
+        <section class="card rb" style="padding:13px 15px">
+          <div class="mw0">
+            <div class="row" style="gap:7px"><h2 class="h2">KINETIC</h2><span class="tag t-blue mono">${APP_VERSION}</span></div>
+            <div class="dm" style="margin-top:2px">Pull the latest GitHub Pages release &amp; bypass iOS cache</div>
+          </div>
+          <button id="chkUpdBtn" class="btn bsm b-white s0" onclick="checkAppUpdate()">↻ Check for Updates</button>
         </section>`;
+    }
+
+    async function checkAppUpdate() {
+      const btn = document.getElementById('chkUpdBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+      try {
+        const ts = Date.now();
+        const res = await fetch(`index.html?t=${ts}`, { cache: 'no-store' });
+        if (res.ok) {
+          const txt = await res.text();
+          const m = txt.match(/const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
+          const remoteVer = m ? m[1] : null;
+          if (remoteVer && remoteVer !== APP_VERSION) {
+            toast(`Found ${remoteVer} — reloading app…`, 'mint');
+          } else {
+            toast(`Up to date (${APP_VERSION}) — refreshing cache…`, 'blue');
+          }
+          setTimeout(() => {
+            const base = window.location.href.split('?')[0].split('#')[0];
+            window.location.replace(`${base}?t=${Date.now()}`);
+          }, 550);
+          return;
+        }
+      } catch {}
+      toast('Reloading latest app…', 'blue');
+      setTimeout(() => {
+        const base = window.location.href.split('?')[0].split('#')[0];
+        window.location.replace(`${base}?t=${Date.now()}`);
+      }, 450);
     }
 
     function loadDemo() {
@@ -3406,15 +4262,15 @@
         if (t === 'A') {
           exs.push({ liftId:'sbd_sq', name:'Comp Squat', isSbd:true, muscle:'Quads', secMuscle:'Glutes', equip:'Barbell', cenMult:1.35, eimdTier:'High', effortType:'RPE', sets:[mk(sq*.89*p,1,7.5,'RPE',1.35,true,true), mk(sq*.74*p,3,6.0,'RPE',1.35,true), mk(sq*.74*p,3,6.5,'RPE',1.35,true)] });
           exs.push({ liftId:'ex_c0', name:'Top-Half DB Pullover', isSbd:false, muscle:'Chest', secMuscle:'Triceps', equip:'Dumbbell', cenMult:.75, eimdTier:'Mod', effortType:'RIR', sets:[mk(32*sc*p,6,1,'RIR',.75,false), mk(32*sc*p,5,0.5,'RIR',.75,false)] });
-          exs.push({ liftId:'tri_oh_cab', name:'Overhead Cable Tricep Extension', isSbd:false, muscle:'Triceps', secMuscle:null, equip:'Cable', cenMult:.75, eimdTier:'Mod', effortType:'RIR', sets:[mk(35*sc*p,8,1,'RIR',.75,false)] });
+          exs.push({ liftId:'tri_oh_cab', name:'Overhead Cable Tricep Extension', isSbd:false, muscle:'Triceps', secMuscle:null, equip:'Cable', cenMult:.75, eimdTier:'High', effortType:'RIR', sets:[mk(35*sc*p,8,1,'RIR',.75,false)] });
         } else if (t === 'B') {
-          exs.push({ liftId:'sbd_bp', name:'Comp Bench', isSbd:true, muscle:'Chest', secMuscle:'Triceps', equip:'Barbell', cenMult:1.0, eimdTier:'Mod', effortType:'RPE', sets:[mk(bp*.89*p,1,7.5,'RPE',1.0,true,true), mk(bp*.75*p,3,6.0,'RPE',1.0,true), mk(bp*.75*p,3,6.5,'RPE',1.0,true)] });
-          exs.push({ liftId:'ex_q1', name:'Hack Squat', isSbd:false, muscle:'Quads', secMuscle:'Glutes', equip:'Machine', cenMult:1.0, eimdTier:'High', effortType:'RIR', sets:[mk(110*sc*p,6,1,'RIR',1.0,false), mk(110*sc*p,5,0.5,'RIR',1.0,false)] });
+          exs.push({ liftId:'sbd_bp', name:'Comp Bench', isSbd:true, muscle:'Chest', secMuscle:'Triceps', equip:'Barbell', cenMult:1.0, eimdTier:'High', effortType:'RPE', sets:[mk(bp*.89*p,1,7.5,'RPE',1.0,true,true), mk(bp*.75*p,3,6.0,'RPE',1.0,true), mk(bp*.75*p,3,6.5,'RPE',1.0,true)] });
+          exs.push({ liftId:'ex_q1', name:'Hack Squat', isSbd:false, muscle:'Quads', secMuscle:'Glutes', equip:'Machine', cenMult:1.0, eimdTier:'Mod', effortType:'RIR', sets:[mk(110*sc*p,6,1,'RIR',1.0,false), mk(110*sc*p,5,0.5,'RIR',1.0,false)] });
           exs.push({ liftId:'ex_b1', name:'Recline DB Curl', isSbd:false, muscle:'Biceps', secMuscle:null, equip:'Dumbbell', cenMult:.75, eimdTier:'High', effortType:'RIR', sets:[mk(15*sc*p,7,0.5,'RIR',.75,false), mk(15*sc*p,6,0.5,'RIR',.75,false)] });
         } else {
-          exs.push({ liftId:'sbd_dl', name:'Comp Deadlift', isSbd:true, muscle:'Glutes', secMuscle:'Hamstrings', equip:'Barbell', cenMult:1.35, eimdTier:'Mod', effortType:'RPE', sets:[mk(dl*.89*p,1,st==='red'?6.0:7.5,'RPE',1.35,true,true), mk(dl*.74*p,2,5.5,'RPE',1.35,true)] });
+          exs.push({ liftId:'sbd_dl', name:'Comp Deadlift', isSbd:true, muscle:'Glutes', secMuscle:'Hamstrings', equip:'Barbell', cenMult:1.35, eimdTier:'High', effortType:'RPE', sets:[mk(dl*.89*p,1,st==='red'?6.0:7.5,'RPE',1.35,true,true), mk(dl*.74*p,2,5.5,'RPE',1.35,true)] });
           exs.push({ liftId:'ex_h1', name:'Stiff-Legged Deadlift (SLDL)', isSbd:false, muscle:'Hamstrings', secMuscle:'Glutes', equip:'Barbell', cenMult:1.35, eimdTier:'High', effortType:'RIR', sets:[mk(140*sc*p,6,1,'RIR',1.35,false)] });
-          exs.push({ liftId:'ex_c1', name:'Elbow-Padded Pec Deck', isSbd:false, muscle:'Chest', secMuscle:null, equip:'Machine', cenMult:.75, eimdTier:'Mod', effortType:'RIR', sets:[mk(65*sc*p,6,1,'RIR',.75,false)] });
+          exs.push({ liftId:'ex_c1', name:'Elbow-Padded Pec Deck', isSbd:false, muscle:'Chest', secMuscle:null, equip:'Machine', cenMult:.75, eimdTier:'High', effortType:'RIR', sets:[mk(65*sc*p,6,1,'RIR',.75,false)] });
         }
         let ts = 0, tl = 0, tc = 0; exs.forEach(x => x.sets.forEach(z => { ts++; tl += z.localLoad; tc += z.centralLoad; }));
         return { id: uid('dm'), isSample: true, date: new Date(Date.now() - hrsAgo * 36e5).toISOString(), dayName: day, blockTag: blk, unit: u, readiness: { status: st, score: scR, ovr: false }, totalSets: ts, totalLocal: +tl.toFixed(2), totalCentral: +tc.toFixed(2), exercises: exs };
@@ -3442,7 +4298,7 @@
           const b = blankUser(activeId, U.username);
           U = {
             ...b, ...imp, id: activeId, username: U.username, onboarded: true,
-            profile: { ...b.profile, ...(imp.profile || {}) },
+            profile: { ...b.profile, ...(imp.profile || {}), autoRegLoad: !!imp.profile?.autoRegLoad },
             blockState: imp.blockState ? { ...b.blockState, ...imp.blockState } : defBlockState(imp.sbdBaselines),
             schedule: (imp.schedule && typeof imp.schedule === 'object') ? imp.schedule : {},
             exNotes: (imp.exNotes && typeof imp.exNotes === 'object') ? imp.exNotes : {},
