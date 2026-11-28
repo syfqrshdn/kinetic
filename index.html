@@ -473,6 +473,12 @@
     .ex-note-btn.empty-n { background: var(--canvas); color: var(--slate); font-weight: 600; }
     .pr-tag { background: var(--amb-bg); color: var(--amb); border: 1.5px solid var(--ink); padding: 2px 7px; border-radius: 99px; font-size: 9.5px; font-weight: 900; white-space: nowrap; }
     .warm-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: var(--white); border: 1.5px solid var(--ink); border-radius: 10px; padding: 5px 8px; font-size: 11px; }
+    /* v1.2 Enhancements: Weekly Sets per Muscle & SBD Wave pills */
+    .vol-row { display: flex; flex-direction: column; gap: 4px; padding: 7px 9px; border-radius: 13px; background: var(--white); border: 1.5px solid #CBD5E1; }
+    .vol-bar-bg { width: 100%; height: 6px; border-radius: 99px; background: var(--canvas); border: 1px solid #CBD5E1; overflow: hidden; }
+    .vol-bar-fg { height: 100%; border-radius: 99px; transition: width 0.2s ease; }
+    .wave-pill { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 99px; font-size: 9.5px; font-weight: 900; border: 1.5px solid var(--ink); white-space: nowrap; }
+    .vol-note { font-size: 10.5px; font-weight: 600; color: var(--slate); background: var(--canvas); border: 1.5px dashed #CBD5E1; border-radius: 11px; padding: 7px 9px; line-height: 1.35; }
   </style>
 </head>
 <body>
@@ -531,63 +537,65 @@
       Biceps: 26, Triceps: 26, 'Calves/Core': 20
     };
 
+    // Multi-Muscle Fractional Map: [id, name, primaryMuscle, synergistsMap, regionLabel, equip, cenMult, eimdTier, overlapKey, sbdKey]
+    // Tiers: 1.0 Primary | 0.5 High-Leverage Synergist | 0.25 Low-Leverage / Biarticular / Isometric Helper
     const EX_TUPLES = [
       // SBD & Close Competition Variations
-      ['sbd_sq','Comp Squat','Quads','Glutes','Quads · Glutes · Adductors','Barbell',1.35,'High','squat','squat'],
-      ['sbd_bp','Comp Bench','Chest','Triceps','Mid Chest · Triceps','Barbell',1.0,'Mod','press','bench'],
-      ['sbd_dl','Comp Deadlift','Hamstrings','Glutes','Hamstrings · Glutes · Erectors','Barbell',1.35,'Mod','hinge','deadlift'],
-      ['sbd_psq','Pause Squat','Quads','Glutes','Quads · Glutes','Barbell',1.35,'High','squat','squat'],
-      ['sbd_pbp','Pause Bench','Chest','Triceps','Mid Chest · Triceps','Barbell',1.0,'Mod','press','bench'],
-      ['sbd_pdl','Pause Deadlift','Hamstrings','Glutes','Hamstrings · Glutes','Barbell',1.35,'Mod','hinge','deadlift'],
-      ['ex_cgb','Close-Grip Bench','Triceps','Chest','Triceps · Mid Chest','Barbell',1.0,'Mod','press','bench'],
+      ['sbd_sq','Comp Squat','Quads',{Glutes:0.5,Adductors:0.5},'Quads · Glutes · Adductors','Barbell',1.35,'High','squat','squat'],
+      ['sbd_bp','Comp Bench','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Triceps · Front Delts','Barbell',1.0,'Mod','press','bench'],
+      ['sbd_dl','Comp Deadlift','Glutes',{Hamstrings:0.5,Adductors:0.5,'Upper Back':0.25},'Glutes · Hamstrings · Adductors · Erectors','Barbell',1.35,'Mod','hinge','deadlift'],
+      ['sbd_psq','Pause Squat','Quads',{Glutes:0.5,Adductors:0.5},'Quads · Glutes · Adductors','Barbell',1.35,'High','squat','squat'],
+      ['sbd_pbp','Pause Bench','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Triceps · Front Delts','Barbell',1.0,'Mod','press','bench'],
+      ['sbd_pdl','Pause Deadlift','Glutes',{Hamstrings:0.5,Adductors:0.5,'Upper Back':0.25},'Glutes · Hamstrings · Adductors','Barbell',1.35,'Mod','hinge','deadlift'],
+      ['ex_cgb','Close-Grip Bench','Triceps',{Chest:0.5,Shoulders:0.25},'Triceps · Mid Chest','Barbell',1.0,'Mod','press','bench'],
       // Quads
-      ['ex_q1','Hack Squat','Quads','Glutes','Quads','Machine',1.0,'High','squat'],
-      ['ex_q2','Pendulum Squat','Quads','Glutes','Quads · Glutes','Machine',1.0,'High','squat'],
-      ['ex_q3','Leg Press','Quads','Glutes','Quads · Glutes','Machine',1.0,'Mod','squat'],
+      ['ex_q1','Hack Squat','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'High','squat'],
+      ['ex_q2','Pendulum Squat','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'High','squat'],
+      ['ex_q3','Leg Press','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'Mod','squat'],
       ['ex_q4','Leg Extension','Quads',null,'Quads · Rectus Femoris','Machine',0.75,'Low'],
-      ['ex_q5','High-Bar Squat','Quads','Glutes','Quads · Glutes','Barbell',1.35,'High','squat'],
-      ['ex_q6','Smith Machine Squat','Quads','Glutes','Quads · Glutes','Machine',1.0,'High','squat'],
+      ['ex_q5','High-Bar Squat','Quads',{Glutes:0.5,Adductors:0.5},'Quads · Glutes · Adductors','Barbell',1.35,'High','squat'],
+      ['ex_q6','Smith Machine Squat','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'High','squat'],
       // Hamstrings
-      ['ex_h1','Stiff-Legged Deadlift (SLDL)','Hamstrings','Glutes','Hamstrings · Glutes','Barbell',1.35,'High','hinge'],
+      ['ex_h1','Stiff-Legged Deadlift (SLDL)','Hamstrings',{Glutes:0.5,Adductors:0.25},'Hamstrings · Glutes','Barbell',1.35,'High','hinge'],
       ['ex_h2','Lying Hamstring Curl','Hamstrings',null,'Hamstrings','Machine',0.75,'Low'],
       ['ex_h3','Seated Leg Curl','Hamstrings',null,'Hamstrings','Machine',0.75,'High'],
-      ['ex_h4','DB SLDL','Hamstrings','Glutes','Hamstrings · Glutes','Dumbbell',1.0,'High','hinge'],
+      ['ex_h4','DB SLDL','Hamstrings',{Glutes:0.5,Adductors:0.25},'Hamstrings · Glutes','Dumbbell',1.0,'High','hinge'],
       // Glutes
-      ['ex_g1','Romanian Deadlift (RDL)','Glutes','Hamstrings','Hamstrings · Glutes','Barbell',1.25,'High','hinge'],
-      ['ex_g2','45° Back Extension','Glutes','Hamstrings','Glutes · Hamstrings','Machine',1.0,'Mod','hinge'],
-      ['ex_g3','Bulgarian Split Squat','Glutes','Quads','Glutes · Quads','Dumbbell',1.25,'High','squat'],
+      ['ex_g1','Romanian Deadlift (RDL)','Glutes',{Hamstrings:0.5,Adductors:0.25},'Glutes · Hamstrings','Barbell',1.25,'High','hinge'],
+      ['ex_g2','45° Back Extension','Glutes',{Hamstrings:0.5,Adductors:0.25},'Glutes · Hamstrings','Machine',1.0,'Mod','hinge'],
+      ['ex_g3','Bulgarian Split Squat','Glutes',{Quads:0.5,Adductors:0.25},'Glutes · Quads','Dumbbell',1.25,'High','squat'],
       ['ex_g4','Hip Abductor Machine','Glutes',null,'Upper Glutes · Glute Medius','Machine',0.75,'Low'],
       ['ex_g5','Hip Thrust Machine','Glutes',null,'Glute Max','Machine',0.75,'Low'],
       // Adductors
       ['ex_a1','Hip Adductor Machine','Adductors',null,'Adductors','Machine',0.75,'Mod'],
       ['ex_a2','Cable Hip Adduction','Adductors',null,'Adductors','Cable',0.75,'Low'],
-      ['ex_a3','Sumo DB Squat','Adductors','Glutes','Adductors · Glutes','Dumbbell',1.0,'High','squat'],
+      ['ex_a3','Sumo DB Squat','Adductors',{Glutes:0.5,Quads:0.5},'Adductors · Glutes · Quads','Dumbbell',1.0,'High','squat'],
       // Chest
-      ['ex_c0','Top-Half DB Pullover','Chest','Triceps','Lower Chest · Triceps Long Head','Dumbbell',0.75,'Mod'],
+      ['ex_c0','Top-Half DB Pullover','Chest',{Triceps:0.25,Lats:0.25},'Lower Chest · Triceps Long Head · Lats','Dumbbell',0.75,'Mod'],
       ['ex_c1','Elbow-Padded Pec Deck','Chest',null,'Mid Chest','Machine',0.75,'Mod'],
-      ['ex_c2','Flat Machine Press','Chest','Triceps','Mid Chest · Triceps','Machine',0.75,'Mod','press'],
-      ['ex_c3','Incline Machine Press','Chest','Shoulders','Upper Chest · Front Delts','Machine',0.75,'Mod','press'],
-      ['ex_c4','Incline DB Press','Chest','Shoulders','Upper Chest · Front Delts','Dumbbell',1.0,'High','press'],
-      ['ex_c5','Weighted Dip','Chest','Triceps','Lower Chest · Triceps','Machine',1.0,'High','press'],
+      ['ex_c2','Flat Machine Press','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Triceps · Front Delts','Machine',0.75,'Mod','press'],
+      ['ex_c3','Incline Machine Press','Chest',{Shoulders:0.5,Triceps:0.5},'Upper Chest · Front Delts · Triceps','Machine',0.75,'Mod','press'],
+      ['ex_c4','Incline DB Press','Chest',{Shoulders:0.5,Triceps:0.5},'Upper Chest · Front Delts · Triceps','Dumbbell',1.0,'High','press'],
+      ['ex_c5','Weighted Dip','Chest',{Triceps:0.5,Shoulders:0.5},'Lower Chest · Triceps · Front Delts','Machine',1.0,'High','press'],
       ['ex_c6','Seated Cable Fly','Chest',null,'Mid Chest','Cable',0.75,'Mod'],
       // Lats
-      ['ex_l1','Wide-Grip Lat Pulldown','Lats','Upper Back','Upper Lats · Teres Major','Cable',0.75,'Mod'],
-      ['ex_l2','Neutral-Grip Lat Pulldown','Lats','Upper Back','Lats · Mid Back','Cable',0.75,'Mod'],
-      ['ex_l3','Single-Arm Cable Pulldown','Lats',null,'Lower Lats','Cable',0.75,'Mod'],
-      ['ex_l4','Straight-Arm Cable Pulldown','Lats','Triceps','Lats · Triceps Long Head','Cable',0.75,'Low'],
-      ['ex_l5','Pull-Up','Lats','Upper Back','Lats · Upper Back','Machine',1.0,'High'],
-      ['ex_l6','Machine Pullover','Lats','Chest','Lats · Lower Chest','Machine',0.75,'Mod'],
+      ['ex_l1','Wide-Grip Lat Pulldown','Lats',{'Upper Back':0.5,Biceps:0.5},'Upper Lats · Teres Major','Cable',0.75,'Mod'],
+      ['ex_l2','Neutral-Grip Lat Pulldown','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Mid Back · Biceps','Cable',0.75,'Mod'],
+      ['ex_l3','Single-Arm Cable Pulldown','Lats',{'Upper Back':0.5,Biceps:0.5},'Lower Lats · Upper Back · Biceps','Cable',0.75,'Mod'],
+      ['ex_l4','Straight-Arm Cable Pulldown','Lats',{Triceps:0.25,Chest:0.25},'Lats · Triceps Long Head','Cable',0.75,'Low'],
+      ['ex_l5','Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Upper Back · Biceps','Machine',1.0,'High'],
+      ['ex_l6','Machine Pullover','Lats',{Triceps:0.25,Chest:0.25},'Lats · Lower Chest · Triceps','Machine',0.75,'Mod'],
       // Upper Back
-      ['ex_u1','Chest-Supported T-Bar Row','Upper Back','Lats','Mid Traps · Rhomboids','Machine',1.0,'Mod'],
+      ['ex_u1','Chest-Supported T-Bar Row','Upper Back',{Lats:0.5,Biceps:0.5,Shoulders:0.25},'Mid Traps · Rhomboids · Lats','Machine',1.0,'Mod'],
       ['ex_u2','Kelso Shrug','Upper Back',null,'Mid Traps · Rhomboids','Machine',0.75,'Low'],
-      ['ex_u3','Seated Wide Cable Row','Upper Back',null,'Mid Traps · Rhomboids · Rear Delts','Cable',1.0,'Mod'],
-      ['ex_u4','Chest-Supported DB Row','Upper Back','Lats','Mid Traps · Rhomboids','Dumbbell',1.0,'Mod'],
-      ['ex_u5','Pendlay Barbell Row','Upper Back','Hamstrings','Mid Traps · Rhomboids · Erectors','Barbell',1.25,'Mod','hinge'],
+      ['ex_u3','Seated Wide Cable Row','Upper Back',{Shoulders:0.5,Biceps:0.5,Lats:0.25},'Mid Traps · Rhomboids · Rear Delts','Cable',1.0,'Mod'],
+      ['ex_u4','Chest-Supported DB Row','Upper Back',{Lats:0.5,Biceps:0.5,Shoulders:0.25},'Mid Traps · Rhomboids · Lats','Dumbbell',1.0,'Mod'],
+      ['ex_u5','Pendlay Barbell Row','Upper Back',{Lats:0.5,Biceps:0.5,Shoulders:0.25},'Mid Traps · Rhomboids · Lats','Barbell',1.25,'Mod','hinge'],
       // Shoulders
-      ['ex_s1','Machine Shoulder Press','Shoulders','Triceps','Front · Side Delts','Machine',0.75,'Low'],
-      ['ex_s2','Cable Y-Raise','Shoulders','Upper Back','Side Delts','Cable',0.75,'Low'],
+      ['ex_s1','Machine Shoulder Press','Shoulders',{Triceps:0.5},'Front · Side Delts · Triceps','Machine',0.75,'Low'],
+      ['ex_s2','Cable Y-Raise','Shoulders',null,'Side Delts','Cable',0.75,'Low'],
       ['ex_s3','Lateral Raise Machine','Shoulders',null,'Side Delts','Machine',0.75,'Low'],
-      ['ex_s4','Rear Delt Fly','Shoulders','Upper Back','Rear Delts','Machine',0.75,'Low'],
+      ['ex_s4','Rear Delt Fly','Shoulders',{'Upper Back':0.25},'Rear Delts · Mid Traps','Machine',0.75,'Low'],
       ['ex_s5','Cable Lateral Raise','Shoulders',null,'Side Delts','Cable',0.75,'Low'],
       // Biceps
       ['ex_b1','Recline DB Curl','Biceps',null,'Biceps Long Head','Dumbbell',0.75,'High'],
@@ -603,19 +611,23 @@
       ['tri_mach','Machine Tricep Extension','Triceps',null,'Triceps Lateral · Medial Head','Machine',0.75,'Low'],
       ['tri_pd_bar','Cable Tricep Pushdown','Triceps',null,'Triceps Lateral · Medial Head','Cable',0.75,'Low'],
       ['tri_pd_rope','Rope Pushdown','Triceps',null,'Triceps Lateral · Medial Head','Cable',0.75,'Low'],
-      ['ex_t1','JM Press','Triceps','Chest','Triceps','Barbell',1.0,'Mod'],
-      ['ex_t3','Seated Dip Machine','Triceps','Chest','Triceps · Lower Chest','Machine',0.75,'Mod'],
+      ['ex_t1','JM Press','Triceps',{Chest:0.5,Shoulders:0.25},'Triceps · Chest','Barbell',1.0,'Mod'],
+      ['ex_t3','Seated Dip Machine','Triceps',{Chest:0.5,Shoulders:0.25},'Triceps · Lower Chest','Machine',0.75,'Mod'],
       // Calves/Core
       ['ex_k1','Standing Calf Raise','Calves/Core',null,'Gastrocnemius','Machine',0.75,'Mod'],
       ['ex_k2','Seated Calf Raise','Calves/Core',null,'Soleus','Machine',0.75,'Low'],
       ['ex_k3','Cable Crunch','Calves/Core',null,'Abs','Cable',0.75,'Low']
     ];
 
-    const BASE_EX = EX_TUPLES.map(([id, name, m1, m2, reg, eq, cen, eimd, ov, sbd]) => ({
-      id, name, muscle: m1, secMuscle: m2 || null, region: reg, equip: eq,
-      cenMult: cen, eimdTier: eimd || 'Mod', overlap: ov || null,
-      sbdKey: sbd || null, isSbd: !!sbd && id.startsWith('sbd_')
-    }));
+    const BASE_EX = EX_TUPLES.map(([id, name, m1, syn, reg, eq, cen, eimd, ov, sbd]) => {
+      const muscles = { [m1]: 1.0, ...(syn || {}) };
+      const secList = syn ? Object.keys(syn) : [];
+      return {
+        id, name, muscle: m1, secMuscle: secList[0] || null, muscles, region: reg, equip: eq,
+        cenMult: cen, eimdTier: eimd || 'Mod', overlap: ov || null,
+        sbdKey: sbd || null, isSbd: !!sbd && id.startsWith('sbd_')
+      };
+    });
     const SBD_VARS = BASE_EX.filter(e => e.sbdKey);
     const SBD_MAIN = { squat: 'sbd_sq', bench: 'sbd_bp', deadlift: 'sbd_dl' };
     const SBD_ALT = { squat: 'sbd_psq', bench: 'sbd_pbp', deadlift: 'sbd_pdl' };
@@ -652,7 +664,8 @@
       auth: 'signin', tab: 'train', dayId: null, dayManual: false, block: 'Block 1', optCI: false, ovr: false,
       ci: { sleep: 7.0, fatigue: 2, energy: 4, time: 60, joints: {} },
       libSearch: '', lMuscle: 'All', lEquip: 'All', lastAddDayId: null,
-      pSearch: '', pMuscle: 'All', pEquip: 'All', pLift: null, pMetric: 'e1rm', pWin: 'all', pNode: null,
+      pSearch: '', pMuscle: 'All', pEquip: 'All', pLift: null, pMetric: 'e1rm', pWin: 'all', pNode: null, pWeekMetric: 'sets',
+      volOpen: true,
       rpe1rm: 0, rpeEditPct: false, openHist: new Set(),
       calYear: new Date().getFullYear(), calMonth: new Date().getMonth(), calSel: null, swapQ: ''
     };
@@ -780,6 +793,20 @@
 
     const allEx = () => [...BASE_EX, ...(U?.customEx || [])];
     const findEx = id => allEx().find(e => e.id === id) || null;
+    const fmtNum = n => { const v = Number(n) || 0; return Number.isInteger(v) ? v.toLocaleString() : (+v.toFixed(1)).toLocaleString(); };
+    const fmtSetNum = v => { const r = Math.round((Number(v) || 0) * 10) / 10; return Number.isInteger(r) ? String(r) : r.toFixed(1); };
+    function getMuscleWeights(ex) {
+      if (!ex) return {};
+      const meta = ex.liftId ? findEx(ex.liftId) : (ex.id ? findEx(ex.id) : null);
+      if (meta?.muscles) return meta.muscles;
+      if (ex.muscles && typeof ex.muscles === 'object') return ex.muscles;
+      const out = {};
+      const m1 = ex.muscle || meta?.muscle;
+      const m2 = ex.secMuscle || meta?.secMuscle;
+      if (m1) out[m1] = 1.0;
+      if (m2 && m2 !== m1) out[m2] = 0.5;
+      return out;
+    }
 
     // FIX 4: Specific SBD Day Summary Formatter ("Squat + 6 lifts", "Squat & Bench + 4 lifts", etc.)
     function formatDaySummary(day, noun = 'lift') {
@@ -874,9 +901,9 @@
 
           ses.exercises.forEach(ex => {
             const meta = findEx(ex.liftId);
-            const m1 = ex.muscle || meta?.muscle, m2 = ex.secMuscle || meta?.secMuscle;
-            if (m1 !== m && m2 !== m) return;
-            const roleW = m1 === m ? 1.0 : 0.45;
+            const mw = getMuscleWeights(ex);
+            const roleW = Number(mw[m]) || 0;
+            if (!roleW) return;
             const tier = ex.eimdTier || meta?.eimdTier || 'Mod';
             const et = ex.effortType || (ex.isSbd ? 'RPE' : 'RIR');
             const sets = ex.sets || [];
@@ -948,6 +975,33 @@
     }
 
     function isAutoBlock() { return !!(U?.profile?.isPowerlifter && U?.profile?.sbdMode === 'auto'); }
+    function getWaveMeta(weekNum) {
+      const wk = Math.max(1, Math.min(4, Number(weekNum) || 1));
+      if (wk === 1) return { wk: 1, tag: 'Wk 1 Intro', tone: 't-blue', desc: '−0.5 RPE / −2.5% · crisp bar speed' };
+      if (wk === 2) return { wk: 2, tag: 'Wk 2 Base', tone: 't-mint', desc: 'Standard method prescription' };
+      if (wk === 3) return { wk: 3, tag: 'Wk 3 Peak', tone: 't-amb', desc: '+0.5 RPE (≤8.5) / +2.5% on Green' };
+      return { wk: 4, tag: 'Wk 4 Pivot', tone: 't-ink', desc: 'Crisp top end · −1 back-off set' };
+    }
+    function applyWaveToSlot(sl, readyStatus = 'green') {
+      if (!sl || !isAutoBlock()) return { ...sl, waveTag: null, waveTone: '', waveWk: null };
+      const wm = getWaveMeta(U?.blockState?.weekNum || 1);
+      const o = { ...sl, waveTag: wm.tag, waveTone: wm.tone, waveWk: wm.wk };
+      if (wm.wk === 1) {
+        if (o.topSingle) o.topRpe = snapHalf(Math.max(5.0, Number(o.topRpe) - 0.5), 5, 10);
+        if (o.mode === 'RPE') o.val = snapHalf(Math.max(5.0, Number(o.val) - 0.5), 5, 10);
+        else o.val = Math.max(60, +(Number(o.val) - 2.5).toFixed(1));
+      } else if (wm.wk === 3 && readyStatus === 'green') {
+        if (o.topSingle) o.topRpe = snapHalf(Math.min(8.5, Number(o.topRpe) + 0.5), 5, 10);
+        if (o.mode === 'RPE') o.val = snapHalf(Math.min(8.5, Number(o.val) + 0.5), 5, 10);
+        else o.val = Math.min(92.5, +(Number(o.val) + 2.5).toFixed(1));
+        if (U?.sbdPrefs?.volPref === 'High' && !U?.sbdPrefs?.fastSessions) {
+          o.sets = Math.max(1, (Number(o.sets) || 1) + 1);
+        }
+      } else if (wm.wk === 4) {
+        o.sets = Math.max(1, (Number(o.sets) || 1) - 1);
+      }
+      return o;
+    }
     function currentBlockTag() {
       if (isAutoBlock()) {
         const bs = U.blockState || defBlockState(U.sbdBaselines);
@@ -1162,7 +1216,7 @@
     }
 
     function analyzeDayFlags(day, dayIdx) {
-      const flags = [], p = U.profile, sbd = p.isPowerlifter ? (day.sbdSlots || []) : [];
+      const flags = [], p = U.profile, sbd = p.isPowerlifter ? (day.sbdSlots || []).map(sl => applyWaveToSlot(sl, 'green')) : [];
       let mins = 0;
       sbd.forEach(sl => { const ts = (sl.topSingle ? 1 : 0) + (Number(sl.sets) || 2); mins += 5.5 + ts * ((Number(sl.rest) || 120) / 60 + 0.6); });
       (day.items || []).forEach(it => { const sc = Number(it.sets) || 1; mins += it.superset ? sc * 1.5 : sc * 2.5 + 1.1; });
@@ -1272,11 +1326,12 @@
     }
 
     function adjSlot(sl, ready, ovr) {
-      if (ovr) return { ...sl, adj: false };
-      const ex = findEx(sl.liftId);
+      const waved = applyWaveToSlot(sl, ovr ? 'green' : ready.status);
+      if (ovr) return { ...waved, adj: false };
+      const ex = findEx(waved.liftId);
       const jointCap = ex?.sbdKey && ready.cappedPatterns.has(ex.sbdKey);
-      if (ready.status === 'green' && !jointCap) return { ...sl, adj: false };
-      const o = { ...sl, adj: true };
+      if (ready.status === 'green' && !jointCap) return { ...waved, adj: false };
+      const o = { ...waved, adj: true };
       if (ready.status === 'amber') {
         const d = ready.score < 62 ? 1.0 : 0.5;
         if (o.topSingle) o.topRpe = snapHalf(Math.max(6.0, o.topRpe - d));
@@ -1750,9 +1805,12 @@
         ${sbd.length ? `<div class="col" style="gap:7px;margin-top:8px">
           <div class="rb"><span class="lbl" style="margin:0">Planned vs. Adjusted SBD</span><button class="bxs b-blue-p" onclick="openBaseM()">Edit 1RMs</button></div>
           ${sbd.map(sl => {
-            const ex = findEx(sl.liftId), pl = fmtSlot(sl), ad = adjSlot(sl, ready, state.ovr), adTxt = state.ovr ? `${pl} (Override)` : fmtSlot(ad);
+            const ex = findEx(sl.liftId), baseW = applyWaveToSlot(sl, 'green'), pl = fmtSlot(baseW), ad = adjSlot(sl, ready, state.ovr), adTxt = state.ovr ? `${pl} (Override)` : fmtSlot(ad);
             return `<div class="sub-white col" style="gap:6px">
-              <div><div class="h3">${esc(ex?.name || 'SBD Lift')}</div><div class="dm">${esc(ex?.region || '')}</div></div>
+              <div class="rb" style="align-items:flex-start">
+                <div class="mw0"><div class="h3 tr">${esc(ex?.name || 'SBD Lift')}</div><div class="dm">${esc(ex?.region || '')}</div></div>
+                ${baseW.waveTag ? `<span class="wave-pill ${baseW.waveTone}">${esc(baseW.waveTag)}</span>` : ''}
+              </div>
               <div class="g2" style="gap:6px">
                 <div class="sub-flat" style="padding:6px 8px"><div class="dm" style="font-size:9.5px">PLANNED</div><div class="mono" style="font-size:10.5px;font-weight:700;color:var(--slate)">${esc(pl)}</div></div>
                 <div class="sub-flat" style="padding:6px 8px;background:${ad.adj ? 'var(--amb-soft)' : 'var(--mint-soft)'};border-color:var(--ink)"><div class="dm" style="font-size:9.5px">${state.ovr ? 'OVERRIDE' : 'ADJUSTED'}</div><div class="mono ${ad.adj ? 'c-amb' : 'c-mint'}" style="font-size:10.5px;font-weight:900">${esc(adTxt)}</div></div>
@@ -1900,8 +1958,8 @@
           ${autoBlk ? `
             <div class="sub-blue rb" style="padding:9px 11px">
               <div class="mw0">
-                <div class="dm" style="font-size:9.5px;font-weight:800;text-transform:uppercase">Auto Block &amp; Week</div>
-                <div class="mono h3 c-blue" style="margin-top:2px">${esc(blkTag)} <span class="dm">(${bs.weekSessionsDone || 0}/${wkGoal} this wk · ${bs.blockWeeks || 4}w block)</span></div>
+                <div class="row" style="gap:6px"><span class="dm" style="font-size:9.5px;font-weight:800;text-transform:uppercase">Auto Block &amp; Week</span><span class="wave-pill ${getWaveMeta(bs.weekNum).tone}">${esc(getWaveMeta(bs.weekNum).tag)}</span></div>
+                <div class="mono h3 c-blue" style="margin-top:3px">${esc(blkTag)} <span class="dm">(${bs.weekSessionsDone || 0}/${wkGoal} this wk · ${esc(getWaveMeta(bs.weekNum).desc)})</span></div>
               </div>
               <button class="bxs b-white c-blue s0" onclick="openBlockSummaryM(${bs.blockNum || 1},true)">Start New Block</button>
             </div>
@@ -1955,7 +2013,7 @@
         const bEff = ad.mode === 'RPE' ? snapHalf(ad.val, 5, 10) : 6.0, sets = [];
         if (ad.topSingle) sets.push({ w: seedT, r: 1, e: snapHalf(ad.topRpe || 7.5, 5, 10), dn: false, top: true });
         for (let i = 0; i < Math.max(1, Number(ad.sets) || 2); i++) sets.push({ w: seedB, r: br, e: bEff, dn: false, top: false });
-        exs.push({ liftId: ex.id, name: ex.name, isSbd: true, slot: ad, muscle: ex.muscle, secMuscle: ex.secMuscle, region: ex.region, equip: ex.equip, cenMult: ex.cenMult, eimdTier: ex.eimdTier, ss: null, etype: 'RPE', spec: fmtSlot(ad), warmW: seedT, warmOpen: false, sets });
+        exs.push({ liftId: ex.id, name: ex.name, isSbd: true, slot: ad, waveTag: ad.waveTag || null, waveTone: ad.waveTone || '', muscle: ex.muscle, secMuscle: ex.secMuscle, region: ex.region, equip: ex.equip, cenMult: ex.cenMult, eimdTier: ex.eimdTier, ss: null, etype: 'RPE', spec: fmtSlot(ad), warmW: seedT, warmOpen: false, sets });
       });
       (day.items || []).forEach(it => {
         const ex = findEx(it.liftId); if (!ex) return;
@@ -1976,23 +2034,33 @@
     }
 
     function liveTotals() {
-      const s = U?.activeSession; if (!s) return { dn: 0, tot: 0, loc: 0, cen: 0 };
-      let dn = 0, tot = 0, loc = 0, cen = 0;
+      const s = U?.activeSession; if (!s) return { dn: 0, tot: 0, loc: 0, cen: 0, hasSbd: false, sbdTon: 0, avgRir: null };
+      let dn = 0, tot = 0, loc = 0, cen = 0, sbdTon = 0, rirSum = 0;
+      const hasSbd = s.exercises.some(ex => ex.isSbd);
       s.exercises.forEach(ex => ex.sets.forEach(st => {
         tot++;
-        if (st.dn) { dn++; const l = calcSetLoad(st.r, st.e, ex.etype, ex.cenMult); loc += l.local; cen += l.central; }
+        if (st.dn) {
+          dn++;
+          const l = calcSetLoad(st.r, st.e, ex.etype, ex.cenMult);
+          loc += l.local; cen += l.central;
+          if (ex.isSbd) sbdTon += (Number(st.w) || 0) * (Number(st.r) || 0);
+          const rir = ex.etype === 'RIR' ? Number(st.e) : Math.max(0, 10 - Number(st.e));
+          rirSum += Number.isFinite(rir) ? rir : 0;
+        }
       }));
-      return { dn, tot, loc: +loc.toFixed(2), cen: +cen.toFixed(2) };
+      return { dn, tot, loc: +loc.toFixed(2), cen: +cen.toFixed(2), hasSbd, sbdTon: Math.round(sbdTon), avgRir: dn > 0 ? +(rirSum / dn).toFixed(1) : null };
     }
 
     function renderLive() {
       const s = U.activeSession, u = U.profile.unit, ws = stepW(u), tot = liveTotals();
       const cap = Number(U.profile.timeCap) || 60, elap = elapsedMins();
       const rc = !s.readiness ? '' : s.readiness.status === 'green' ? 't-mint' : s.readiness.status === 'amber' ? 't-amb' : 't-red';
+      const midVal = tot.hasSbd ? (tot.sbdTon > 0 ? `${fmtNum(tot.sbdTon)}${u}` : `0${u}`) : (tot.avgRir != null ? tot.avgRir.toFixed(1) : '—');
+      const midLbl = tot.hasSbd ? 'SBD Tonnage' : 'Avg RIR';
       return `
         <section class="kpi-grid">
           <div class="kpi kpi-blue"><div class="kpi-num c-blue mono">${tot.dn}/${tot.tot}</div><div class="kpi-lbl">Sets Done</div></div>
-          <div class="kpi kpi-mint"><div class="kpi-num c-mint mono">${tot.loc.toFixed(1)}</div><div class="kpi-lbl">Local Load</div></div>
+          <div class="kpi kpi-mint"><div class="kpi-num c-mint mono" style="font-size:${midVal.length > 6 ? '15.5px' : '18px'}">${midVal}</div><div class="kpi-lbl">${midLbl}</div></div>
           <div class="kpi ${elap > cap ? 'kpi-red' : 'kpi-amb'}"><div id="live-elapsed-val" class="kpi-num ${elap > cap ? 'c-red' : 'c-amb'} mono" style="font-size:17px">${elap}m/${cap}m</div><div class="kpi-lbl">Elapsed Time</div></div>
         </section>
 
@@ -2009,6 +2077,7 @@
               <div class="mw0">
                 <div class="row" style="gap:5px;flex-wrap:wrap">
                   ${ex.isSbd ? '<span class="tag t-blue">SBD</span>' : ''}
+                  ${ex.isSbd && ex.waveTag ? `<span class="wave-pill ${ex.waveTone || 't-blue'}">${esc(ex.waveTag)}</span>` : ''}
                   ${ex.ss ? `<span class="tag t-amb">SS-${esc(ex.ss)}</span>` : ''}
                   ${ex.swapped ? '<span class="tag t-mint">Swapped</span>' : ''}
                   <h3 class="h2 tr">${esc(ex.name)}</h3>
@@ -2119,7 +2188,7 @@
       const filtered = list.filter(e => {
         if (ql) return e.name.toLowerCase().includes(ql) || e.muscle.toLowerCase().includes(ql) || (e.region || '').toLowerCase().includes(ql);
         if (curMeta?.sbdKey && e.sbdKey === curMeta.sbdKey) return true;
-        return e.muscle === ex.muscle || e.secMuscle === ex.muscle;
+        return (getMuscleWeights(e)[ex.muscle] || 0) >= 0.5;
       });
       return filtered.sort((a, b) => {
         const aSbd = (curMeta?.sbdKey && a.sbdKey === curMeta.sbdKey) ? 0 : 1;
@@ -2431,8 +2500,104 @@
     }
 
     /* =====================================================================
-       8. TAB 2: PROGRAM (FREQUENCY, DAY BUILDER, NON-RERENDERING SEARCH + SCROLL MEMORY)
+       8. TAB 2: PROGRAM (WEEKLY MUSCLE SETS, FREQUENCY, DAY BUILDER, LIBRARY)
        ===================================================================== */
+    function isSlotBackoffSubmax(sl) {
+      if (sl.mode === 'RPE') return Number(sl.val) <= 6.0;
+      const br = parseInt(String(sl.reps), 10) || 2;
+      const effPct = sl.mode === '%1RM'
+        ? (Number(sl.val) || 75)
+        : pct1RM(1, sl.topRpe || 7.5) * ((Number(sl.val) || 80) / 100);
+      return effPct <= pct1RM(br, 6.0) + 0.2;
+    }
+    function computeWeeklyMuscleVolume() {
+      const map = {};
+      MUSCLES.forEach(m => { map[m] = { muscle: m, direct: 0, frac: 0, total: 0 }; });
+      const addSets = (mw, rawSets, cred) => {
+        const eff = (Number(rawSets) || 0) * cred;
+        if (eff <= 0) return;
+        Object.entries(mw).forEach(([m, w]) => {
+          if (!map[m] || !w) return;
+          if (w >= 0.99) map[m].direct += eff;
+          else map[m].frac += eff * w;
+        });
+      };
+      (U?.days || []).forEach(day => {
+        if (U?.profile?.isPowerlifter) {
+          (day.sbdSlots || []).forEach(sl => {
+            const wsl = applyWaveToSlot(sl, 'green');
+            const mw = getMuscleWeights(findEx(wsl.liftId));
+            if (wsl.topSingle) addSets(mw, 1, Number(wsl.topRpe) <= 6.0 ? 0.5 : 1.0);
+            const bSets = Math.max(0, Number(wsl.sets) || 0);
+            if (bSets > 0) addSets(mw, bSets, isSlotBackoffSubmax(wsl) ? 0.5 : 1.0);
+          });
+        }
+        (day.items || []).forEach(it => {
+          const mw = getMuscleWeights(findEx(it.liftId));
+          const sets = Math.max(0, Number(it.sets) || 0);
+          const isSubmax = it.effortType === 'RPE' ? Number(it.effort) <= 6.0 : Number(it.effort) >= 4.0;
+          addSets(mw, sets, isSubmax ? 0.5 : 1.0);
+        });
+      });
+      return MUSCLES.map(m => {
+        const d = Math.round(map[m].direct * 10) / 10;
+        const f = Math.round(map[m].frac * 10) / 10;
+        const t = Math.round((map[m].direct + map[m].frac) * 10) / 10;
+        return { muscle: m, direct: d, frac: f, total: t };
+      });
+    }
+    function renderWeeklyVolumeInner() {
+      const rows = computeWeeklyMuscleVolume();
+      const maxT = Math.max(12, ...rows.map(r => r.total));
+      const trainedCnt = rows.filter(r => r.total > 0).length;
+      const totDirect = Math.round(rows.reduce((a, r) => a + r.direct, 0) * 10) / 10;
+      const sumEl = document.getElementById('weekly-vol-sum');
+      if (sumEl) sumEl.textContent = `${trainedCnt}/11 · ${fmtSetNum(totDirect)} direct`;
+      if (!state.volOpen) return '';
+      return `<div class="col" style="gap:7px">
+        <div class="vol-note">Submax sets (RPE ≤6 / 4+ RIR) count at <strong>0.5×</strong> hypertrophy credit · Synergists weighted <strong>0.5× / 0.25×</strong>.</div>
+        <div class="col" style="gap:6px">${rows.map(r => {
+          const pct = r.total > 0 ? Math.min(100, Math.max(6, Math.round((r.total / maxT) * 100))) : 0;
+          const stLbl = r.total === 0 ? 'Untrained' : r.total < 4 ? 'Low' : r.total < 10 ? 'Mod' : 'High';
+          const stCls = r.total === 0 ? '' : r.total < 4 ? 't-amb' : r.total < 10 ? 't-mint' : 't-blue';
+          const barCol = r.total === 0 ? '#CBD5E1' : r.total < 4 ? '#D97706' : r.total < 10 ? '#15803D' : '#2563EB';
+          const brk = r.total === 0 ? '0 sets' : (r.direct > 0 && r.frac > 0 ? `${fmtSetNum(r.direct)} direct + ${fmtSetNum(r.frac)} frac` : r.direct > 0 ? `${fmtSetNum(r.direct)} direct` : `${fmtSetNum(r.frac)} frac`);
+          return `<div class="vol-row">
+            <div class="rb">
+              <div class="row mw0" style="gap:6px"><span class="h3 tr">${esc(r.muscle)}</span><span class="tag ${stCls}" style="padding:1.5px 6px;font-size:9.5px">${stLbl}</span></div>
+              <div class="row s0" style="gap:6px"><span class="dm mono" style="font-size:10px">${brk}</span><span class="mono" style="font-size:12.5px;font-weight:900;color:${r.total > 0 ? 'var(--ink)' : 'var(--slate)'}">${fmtSetNum(r.total)}</span></div>
+            </div>
+            <div class="vol-bar-bg"><div class="vol-bar-fg" style="width:${pct}%;background:${barCol}"></div></div>
+          </div>`;
+        }).join('')}</div>
+      </div>`;
+    }
+    function togWeeklyVol() {
+      state.volOpen = !state.volOpen;
+      const body = document.getElementById('weekly-vol-body');
+      const chev = document.getElementById('weekly-vol-chev');
+      if (body) body.innerHTML = renderWeeklyVolumeInner();
+      if (chev) chev.textContent = state.volOpen ? '▾' : '▸';
+    }
+    function renderWeeklyVolumeCard() {
+      const rows = computeWeeklyMuscleVolume();
+      const trainedCnt = rows.filter(r => r.total > 0).length;
+      const totDirect = Math.round(rows.reduce((a, r) => a + r.direct, 0) * 10) / 10;
+      return `<section id="weekly-vol-card" class="card col" style="gap:9px">
+        <div class="rb" style="cursor:pointer" onclick="togWeeklyVol()">
+          <div class="mw0">
+            <h2 class="h2">Weekly Sets per Muscle</h2>
+            <div class="dm">Effective direct + fractional hypertrophy volume</div>
+          </div>
+          <div class="row s0" style="gap:6px">
+            <span id="weekly-vol-sum" class="tag t-blue mono">${trainedCnt}/11 · ${fmtSetNum(totDirect)} direct</span>
+            <span id="weekly-vol-chev" class="mono dm" style="font-weight:900">${state.volOpen ? '▾' : '▸'}</span>
+          </div>
+        </div>
+        <div id="weekly-vol-body">${renderWeeklyVolumeInner()}</div>
+      </section>`;
+    }
+
     function renderDayBuilderBody() {
       const p = U.profile;
       return U.days.map((day, dIdx) => {
@@ -2449,12 +2614,12 @@
           ${flags.length ? `<div class="rw">${flags.map(f => `<span class="tag ${f.tone === 'r' ? 't-red' : 't-amb'}" style="border:1.5px solid var(--ink);border-radius:9px">${esc(f.txt)}${f.moveIdx != null && U.days.length > 1 ? ` <button style="text-decoration:underline;color:var(--ink);font-weight:900;margin-left:4px" onclick="openMoveM('${day.id}',${f.moveIdx})">Move →</button>` : ''}</span>`).join('')}</div>` : ''}
 
           ${sbd.map((sl, si) => {
-            const ex = findEx(sl.liftId);
+            const ex = findEx(sl.liftId), wsl = applyWaveToSlot(sl, 'green');
             return `<div class="sub-blue rb" style="padding:9px 11px">
               <div class="mw0">
-                <div class="row" style="gap:6px"><span class="tag t-ink">SBD</span><span class="h3 tr">${esc(ex?.name || 'SBD Lift')}</span></div>
+                <div class="row" style="gap:5px;flex-wrap:wrap"><span class="tag t-ink">SBD</span>${wsl.waveTag ? `<span class="wave-pill ${wsl.waveTone}">${esc(wsl.waveTag)}</span>` : ''}<span class="h3 tr">${esc(ex?.name || 'SBD Lift')}</span></div>
                 <div class="dm" style="margin-top:2px">${esc(ex?.region || '')}</div>
-                <div class="mono c-blue" style="font-size:11px;font-weight:800;margin-top:2px">${esc(fmtSlot(sl))}</div>
+                <div class="mono c-blue" style="font-size:11px;font-weight:800;margin-top:2px">${esc(fmtSlot(wsl))}</div>
               </div>
               <div class="row s0" style="gap:4px">
                 <button class="bxs b-white" onclick="openSbdSlotM('${day.id}',${si})">Edit</button>
@@ -2541,8 +2706,8 @@
             ${p.sbdMode === 'auto' ? `
               <div class="sub-white rb" style="padding:9px 11px">
                 <div class="mw0">
-                  <div class="dm" style="font-size:9.5px;font-weight:800;text-transform:uppercase">Active Block Cycle</div>
-                  <div class="mono h3 c-blue" style="margin-top:2px">${esc(currentBlockTag())} <span class="dm">(${U.blockState?.weekSessionsDone || 0}/${U.profile.weeklyDays} · ${U.blockState?.blockWeeks || 4}w)</span></div>
+                  <div class="row" style="gap:6px"><span class="dm" style="font-size:9.5px;font-weight:800;text-transform:uppercase">Active Block Cycle</span><span class="wave-pill ${getWaveMeta(U.blockState?.weekNum).tone}">${esc(getWaveMeta(U.blockState?.weekNum).tag)}</span></div>
+                  <div class="mono h3 c-blue" style="margin-top:3px">${esc(currentBlockTag())} <span class="dm">(${U.blockState?.weekSessionsDone || 0}/${U.profile.weeklyDays} · ${esc(getWaveMeta(U.blockState?.weekNum).desc)})</span></div>
                 </div>
                 <button class="bxs b-blue-p s0" onclick="openBlockSummaryM(${U.blockState?.blockNum || 1},true)">Start New Block</button>
               </div>
@@ -2570,6 +2735,8 @@
             : `<div class="sub-flat dm">Manual Mode: adjust frequencies above or tap <strong>+ SBD</strong> and <strong>Edit</strong> on any day below. Smart Flags verify every change.</div>`}
           ` : ''}
         </section>
+
+        ${renderWeeklyVolumeCard()}
 
         <section class="card col">
           <div class="rb"><div><h2 class="h2">Session Day Builder</h2><div class="dm">Edit every day's SBD slots, accessories &amp; supersets.</div></div><button class="btn bsm b-blue s0" onclick="openAddDay()">+ Day</button></div>
@@ -2677,8 +2844,9 @@
       const list = allEx(), q = (state.libSearch || '').trim().toLowerCase(), mf = state.lMuscle, ef = state.lEquip;
       const filt = list.filter(ex => {
         if (ef !== 'All' && ex.equip !== ef) return false;
-        if (mf !== 'All' && ex.muscle !== mf && ex.secMuscle !== mf) return false;
-        if (q && !ex.name.toLowerCase().includes(q) && !ex.muscle.toLowerCase().includes(q) && !(ex.secMuscle || '').toLowerCase().includes(q) && !(ex.region || '').toLowerCase().includes(q)) return false;
+        const mw = getMuscleWeights(ex);
+        if (mf !== 'All' && !(mw[mf] >= 0.5)) return false;
+        if (q && !ex.name.toLowerCase().includes(q) && !Object.keys(mw).some(m => m.toLowerCase().includes(q)) && !(ex.region || '').toLowerCase().includes(q)) return false;
         return true;
       });
       const grp = new Map();
@@ -2760,13 +2928,15 @@
       save();
       closeM();
 
-      // Update ONLY the Session Day Builder list and button feedback — keep #lib-list & scroll position locked in place!
+      // Update Weekly Sets per Muscle & Session Day Builder in-place — keep #lib-list & scroll position locked!
       const dayHost = document.getElementById('day-builder-list');
+      const volHost = document.getElementById('weekly-vol-body');
       const libBox = document.getElementById('lib-list');
       if (dayHost && libBox) {
-        const beforeH = dayHost.offsetHeight;
+        const beforeH = dayHost.offsetHeight + (volHost ? volHost.offsetHeight : 0);
+        if (volHost) volHost.innerHTML = renderWeeklyVolumeInner();
         dayHost.innerHTML = renderDayBuilderBody();
-        const deltaH = dayHost.offsetHeight - beforeH;
+        const deltaH = (dayHost.offsetHeight + (volHost ? volHost.offsetHeight : 0)) - beforeH;
         // Compensate page scroll by exact height added above the library so the tapped card stays pinned under user's thumb
         const targetWinY = Math.max(0, savedModalScroll.winY + deltaH);
         const restore = () => {
@@ -2806,7 +2976,8 @@
       const fd = new FormData(e.target), n = String(fd.get('n') || '').trim(), m1 = String(fd.get('m1')), m2 = String(fd.get('m2')) || null;
       if (!n) return;
       const reg = String(fd.get('reg') || '').trim() || (m2 ? `${m1} · ${m2}` : m1);
-      U.customEx.push({ id: uid('cx'), name: n, muscle: m1, secMuscle: m2, region: reg, equip: String(fd.get('eq')), cenMult: Number(fd.get('cen')) || 0.75, eimdTier: String(fd.get('str')) || 'Mod', overlap: null, sbdKey: null, isSbd: false, custom: true });
+      const cMuscles = { [m1]: 1.0, ...(m2 && m2 !== m1 ? { [m2]: 0.5 } : {}) };
+      U.customEx.push({ id: uid('cx'), name: n, muscle: m1, secMuscle: m2, muscles: cMuscles, region: reg, equip: String(fd.get('eq')), cenMult: Number(fd.get('cen')) || 0.75, eimdTier: String(fd.get('str')) || 'Mod', overlap: null, sbdKey: null, isSbd: false, custom: true });
       save(); closeM(); renderKeepScroll('#lib-list', savedModalScroll); toast(`Created "${n}"`, 'mint');
     }
     const delCust = id => ask({ title: 'Delete Custom Exercise?', body: 'Removes it from your library and days.', ok: 'Delete', danger: true, onOk: () => { U.customEx = U.customEx.filter(x => x.id !== id); U.days.forEach(d => d.items = d.items.filter(i => i.liftId !== id)); save(); renderKeepScroll(); } });
@@ -2825,9 +2996,22 @@
       const all = [], sorted = [...(U.history || [])].sort((a, b) => new Date(a.date) - new Date(b.date));
       sorted.forEach(s => {
         const ex = (s.exercises || []).find(x => x.liftId === id && (x.sets || []).length); if (!ex) return;
-        let bE = ex.sets[0], tW = ex.sets[0], lS = 0;
-        ex.sets.forEach(st => { lS += Number(st.localLoad) || 0; if ((st.e1rm || 0) > (bE.e1rm || 0)) bE = st; if ((st.weight || 0) > (tW.weight || 0)) tW = st; });
-        all.push({ date: s.date, ts: new Date(s.date).getTime(), blk: s.blockTag || 'Block 1', rs: s.readiness?.status || 'none', et: ex.effortType || (ex.isSbd ? 'RPE' : 'RIR'), e1rm: +(Number(bE.e1rm) || 0).toFixed(1), topWeight: Number(tW.weight) || 0, localLoad: +lS.toFixed(2), bSet: bE, tSet: tW });
+        let bE = ex.sets[0], tW = ex.sets[0], lS = 0, ton = 0, reps = 0;
+        ex.sets.forEach(st => {
+          const w = Number(st.weight) || 0, r = Number(st.reps) || 0;
+          lS += Number(st.localLoad) || 0;
+          ton += w * r; reps += r;
+          if ((st.e1rm || 0) > (bE.e1rm || 0)) bE = st;
+          if (w > (tW.weight || 0)) tW = st;
+        });
+        const avgLoad = reps > 0 ? +(ton / reps).toFixed(1) : 0;
+        all.push({
+          date: s.date, ts: new Date(s.date).getTime(), blk: s.blockTag || 'Block 1',
+          rs: s.readiness?.status || 'none', et: ex.effortType || (ex.isSbd ? 'RPE' : 'RIR'),
+          e1rm: +(Number(bE.e1rm) || 0).toFixed(1), topWeight: Number(tW.weight) || 0,
+          tonnage: Math.round(ton), totalReps: reps, setsCount: ex.sets.length, avgLoad,
+          localLoad: +lS.toFixed(2), bSet: bE, tSet: tW
+        });
       });
       let pr = null, b1 = 0;
       all.forEach(p => { if (p.e1rm > b1) b1 = p.e1rm; if (!pr || p.tSet.weight > pr.weight || (p.tSet.weight === pr.weight && p.tSet.reps > pr.reps)) pr = p.tSet; });
@@ -2837,14 +3021,20 @@
       return { win, pr, b1, dlt };
     }
 
+    function fmtAxisVal(v, isBig) {
+      if (isBig && v >= 1000) return `${(v / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+      return String(Math.round(v));
+    }
+
     function svgLiftChart(pts, met, u) {
       if (!pts.length) return '<div class="empty">No sets logged yet. Try <strong>Load Sample History</strong> in Account to preview charts.</div>';
-      const W = 360, H = 176, pL = 38, pR = 14, pT = 16, pB = 26, pw = W - pL - pR, ph = H - pT - pB;
+      const isTon = met === 'tonnage';
+      const W = 360, H = 176, pL = isTon ? 42 : 38, pR = 14, pT = 16, pB = 26, pw = W - pL - pR, ph = H - pT - pB;
       const vs = pts.map(p => p[met]); let lo = Math.min(...vs), hi = Math.max(...vs);
       if (lo === hi) { lo = Math.max(0, lo - 5); hi += 5; } else { const pad = (hi - lo) * 0.16; lo = Math.max(0, lo - pad); hi += pad; }
       const xA = i => pts.length === 1 ? pL + pw / 2 : pL + (i / (pts.length - 1)) * pw, yA = v => pT + ph - ((v - lo) / (hi - lo)) * ph;
       const nd = pts.map((p, i) => ({ x: +xA(i).toFixed(1), y: +yA(p[met]).toFixed(1), p, i }));
-      const col = met === 'localLoad' ? '#15803D' : '#2563EB';
+      const col = isTon ? '#15803D' : '#2563EB';
       const rC = s => s === 'green' ? '#15803D' : s === 'amber' ? '#B45309' : s === 'red' ? '#DC2626' : '#2563EB';
       const ai = (state.pNode != null && state.pNode < pts.length) ? state.pNode : pts.length - 1, sel = pts[ai], ss = met === 'topWeight' ? sel.tSet : sel.bSet;
       const poly = nd.map(n => `${n.x},${n.y}`).join(' '), area = nd.length > 1 ? `M${nd[0].x},${pT + ph} ` + nd.map(n => `L${n.x},${n.y}`).join(' ') + ` L${nd[nd.length - 1].x},${pT + ph} Z` : '';
@@ -2852,58 +3042,118 @@
       return `<div class="cwrap">
         <svg class="csvg" viewBox="0 0 ${W} ${H}">
           <defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${col}" stop-opacity=".22"/><stop offset="100%" stop-color="${col}" stop-opacity=".02"/></linearGradient></defs>
-          ${[0, 0.5, 1].map(t => { const y = +(pT + ph * t).toFixed(1), v = lo + (hi - lo) * (1 - t); return `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="#CBD5E1" stroke-dasharray="3,3"/><text x="${pL - 5}" y="${y + 3}" fill="#64748B" font-size="9.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="end">${met === 'localLoad' ? v.toFixed(1) : Math.round(v)}</text>`; }).join('')}
+          ${[0, 0.5, 1].map(t => { const y = +(pT + ph * t).toFixed(1), v = lo + (hi - lo) * (1 - t); return `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="#CBD5E1" stroke-dasharray="3,3"/><text x="${pL - 5}" y="${y + 3}" fill="#64748B" font-size="9.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="end">${fmtAxisVal(v, isTon)}</text>`; }).join('')}
           ${area ? `<path d="${area}" fill="url(#ag)"/>` : ''}
           ${nd.length > 1 ? `<polyline points="${poly}" fill="none" stroke="${col}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
           ${xT.map(i => `<text x="${nd[i].x}" y="${H - 6}" fill="#64748B" font-size="9" font-weight="700" font-family="ui-monospace,monospace" text-anchor="middle">${new Date(pts[i].date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</text>`).join('')}
           ${nd.map(n => { const on = n.i === ai, c = rC(n.p.rs); return `<g class="hit" onclick="pickNd(${n.i})" onmouseenter="pickNd(${n.i})">${on ? `<circle cx="${n.x}" cy="${n.y}" r="9" fill="${c}" fill-opacity=".22"/>` : ''}<circle cx="${n.x}" cy="${n.y}" r="${on ? 5 : 3.8}" fill="${c}" stroke="#111827" stroke-width="1.6"/><circle cx="${n.x}" cy="${n.y}" r="14" fill="transparent"/></g>`; }).join('')}
         </svg>
         <div class="sub-white rb" style="margin-top:8px;padding:8px 10px">
-          <div class="row mw0" style="gap:8px"><span class="dot" style="background:${rC(sel.rs)}"></span><div class="mw0"><div class="mono" style="font-weight:900;font-size:12px">${ss.weight}${u}×${ss.reps} @ ${ss.effort} ${sel.et}</div><div class="dm">${new Date(sel.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' })} · ${esc(sel.blk)}</div></div></div>
-          <div class="mono s0" style="text-align:right"><div class="c-blue" style="font-weight:900;font-size:12px">e1RM ${sel.e1rm}${u}</div><div class="dm">Local ${sel.localLoad}</div></div>
+          <div class="row mw0" style="gap:8px"><span class="dot" style="background:${rC(sel.rs)}"></span><div class="mw0">
+            <div class="mono" style="font-weight:900;font-size:12px">${isTon ? `${sel.setsCount} set${sel.setsCount === 1 ? '' : 's'} · ${sel.totalReps} reps` : `${ss.weight}${u}×${ss.reps} @ ${ss.effort} ${sel.et}`}</div>
+            <div class="dm">${new Date(sel.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' })} · ${esc(sel.blk)}</div>
+          </div></div>
+          <div class="mono s0" style="text-align:right">
+            ${isTon
+              ? `<div class="c-mint" style="font-weight:900;font-size:12px">${fmtNum(sel.tonnage)}${u}</div><div class="dm">Avg Load ${sel.avgLoad}${u}</div>`
+              : `<div class="c-blue" style="font-weight:900;font-size:12px">e1RM ${sel.e1rm}${u}</div><div class="dm">${sel.setsCount} set${sel.setsCount === 1 ? '' : 's'}</div>`}
+          </div>
         </div>
       </div>`;
     }
     const pickNd = i => { if (state.pNode !== i) { state.pNode = i; refreshProgBody(); } };
 
-    function svgLoadChart() {
+    function svgWeeklyChart() {
+      const u = U.profile.unit, isPL = !!U.profile.isPowerlifter;
+      const mode = (isPL && state.pWeekMetric === 'tonnage') ? 'tonnage' : 'sets';
       const mp = new Map();
       (U.history || []).forEach(s => {
-        const d = new Date(s.date), dy = d.getDay(), mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() + ((dy === 0 ? -6 : 1) - dy)), k = mon.toISOString().slice(0, 10);
-        const cur = mp.get(k) || { k, l: mon.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), loc: 0, cen: 0, rs: 0, rc: 0 };
-        cur.loc += Number(s.totalLocal) || 0; cur.cen += Number(s.totalCentral) || 0;
+        const d = new Date(s.date), dy = d.getDay(), mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() + ((dy === 0 ? -6 : 1) - dy));
+        const k = dateKey(mon);
+        const cur = mp.get(k) || { k, l: mon.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), sets: 0, sbdTon: 0, rs: 0, rc: 0 };
+        cur.sets += Number(s.totalSets) || 0;
+        (s.exercises || []).forEach(ex => {
+          if (!ex.isSbd) return;
+          (ex.sets || []).forEach(st => { cur.sbdTon += (Number(st.weight) || 0) * (Number(st.reps) || 0); });
+        });
         if (s.readiness?.score) { cur.rs += Number(s.readiness.score); cur.rc++; }
         mp.set(k, cur);
       });
-      const wks = [...mp.values()].sort((a, b) => a.k.localeCompare(b.k)).slice(-6).map(w => ({ ...w, loc: +w.loc.toFixed(1), cen: +w.cen.toFixed(1), avg: w.rc ? Math.round(w.rs / w.rc) : null }));
-      if (!wks.length) return '<div class="empty">Complete workouts (or load Sample History in Account) to plot Weekly Local vs. Central Load.</div>';
-      const W = 360, H = 166, pL = 34, pR = 14, pT = 22, pB = 26, pw = W - pL - pR, ph = H - pT - pB;
-      const mx = Math.max(10, ...wks.map(w => Math.max(w.loc, w.cen))) * 1.18, cw = pw / wks.length, bw = Math.min(22, cw * 0.36);
-      const yL = v => +(pT + ph - (v / mx) * ph).toFixed(1), sp = wks.map((w, i) => ({ x: +(pL + i * cw + cw / 2).toFixed(1), y: yL(w.cen) }));
-      const ln = sp.length > 1 ? sp.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ') : '';
+      const wks = [...mp.values()].sort((a, b) => a.k.localeCompare(b.k)).slice(-6).map(w => ({
+        ...w, sbdTon: Math.round(w.sbdTon), avg: w.rc ? Math.round(w.rs / w.rc) : null
+      }));
+      if (!wks.length) return '<div class="empty">Complete workouts (or load Sample History in Account) to plot Weekly Sets vs. Readiness.</div>';
+      const isTon = mode === 'tonnage';
+      const W = 360, H = 166, pL = isTon ? 42 : 34, pR = 14, pT = 24, pB = 26, pw = W - pL - pR, ph = H - pT - pB;
+      const vals = wks.map(w => isTon ? w.sbdTon : w.sets);
+      const mx = Math.max(isTon ? 500 : 10, ...vals) * 1.18, cw = pw / wks.length, bw = Math.min(24, cw * 0.40);
+      const yBar = v => +(pT + ph - (v / mx) * ph).toFixed(1);
+      const yReady = sc => +(pT + ph - (Math.max(0, Math.min(100, sc)) / 100) * ph).toFixed(1);
+      const rPts = wks.map((w, i) => w.avg != null ? { x: +(pL + i * cw + cw / 2).toFixed(1), y: yReady(w.avg), avg: w.avg } : null).filter(Boolean);
+      const rLine = rPts.length > 1 ? rPts.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ') : '';
+      const barFill = isTon ? '#86EFAC' : '#93C5FD';
+      const barDot = isTon ? 'var(--mint)' : 'var(--blue)';
       return `<div class="cwrap">
-        <div class="rb" style="padding:0 4px 6px;font-size:10.5px;font-weight:700"><div class="row" style="gap:10px"><span class="row" style="gap:4px"><span class="dot" style="background:var(--blue)"></span><span>Local (Bars)</span></span><span class="row" style="gap:4px"><span class="dot" style="background:var(--amb)"></span><span>Central (Line)</span></span></div><span class="dm">Avg Readiness</span></div>
+        <div class="rb" style="padding:0 4px 6px;font-size:10.5px;font-weight:700">
+          <div class="row" style="gap:10px">
+            <span class="row" style="gap:4px"><span class="dot" style="background:${barDot}"></span><span>${isTon ? `SBD Tonnage (${u})` : 'Weekly Sets'}</span></span>
+            <span class="row" style="gap:4px"><span class="dot" style="background:var(--amb)"></span><span>Avg Readiness</span></span>
+          </div>
+          <span class="dm">Top Badge</span>
+        </div>
         <svg class="csvg" viewBox="0 0 ${W} ${H}">
-          ${[0, 0.5, 1].map(t => { const y = +(pT + ph * t).toFixed(1); return `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="#CBD5E1" stroke-dasharray="3,3"/><text x="${pL - 5}" y="${y + 3}" fill="#64748B" font-size="9.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="end">${Math.round(mx * (1 - t))}</text>`; }).join('')}
+          ${[0, 0.5, 1].map(t => { const y = +(pT + ph * t).toFixed(1); return `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="#CBD5E1" stroke-dasharray="3,3"/><text x="${pL - 5}" y="${y + 3}" fill="#64748B" font-size="9.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="end">${fmtAxisVal(mx * (1 - t), isTon)}</text>`; }).join('')}
           ${wks.map((w, i) => {
-            const cx = pL + i * cw + cw / 2, yl = yL(w.loc), hl = Math.max(2, pT + ph - yl);
+            const v = isTon ? w.sbdTon : w.sets;
+            const cx = pL + i * cw + cw / 2, yl = yBar(v), hl = Math.max(v > 0 ? 3 : 0, pT + ph - yl);
             const rbg = w.avg == null ? '#E2E8F0' : w.avg >= 74 ? '#DCFCE7' : w.avg >= 48 ? '#FEF3C7' : '#FEE2E2';
             const rtx = w.avg == null ? '#64748B' : w.avg >= 74 ? '#15803D' : w.avg >= 48 ? '#B45309' : '#DC2626';
-            return `<rect x="${(cx - bw / 2).toFixed(1)}" y="${yl}" width="${bw.toFixed(1)}" height="${hl.toFixed(1)}" rx="5" fill="#93C5FD" stroke="#111827" stroke-width="1.4"/>
+            return `${hl > 0 ? `<rect x="${(cx - bw / 2).toFixed(1)}" y="${yl}" width="${bw.toFixed(1)}" height="${hl.toFixed(1)}" rx="5" fill="${barFill}" stroke="#111827" stroke-width="1.4"/>` : ''}
               ${w.avg != null ? `<rect x="${(cx - 14).toFixed(1)}" y="2" width="28" height="14" rx="5" fill="${rbg}" stroke="#111827" stroke-width="1.2"/><text x="${cx.toFixed(1)}" y="12" fill="${rtx}" font-size="8.5" font-weight="900" font-family="ui-monospace,monospace" text-anchor="middle">${w.avg}</text>` : ''}
               <text x="${cx.toFixed(1)}" y="${H - 6}" fill="#64748B" font-size="9" font-weight="700" font-family="ui-monospace,monospace" text-anchor="middle">${w.l}</text>`;
           }).join('')}
-          ${ln ? `<path d="${ln}" fill="none" stroke="#B45309" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
-          ${sp.map(p => `<circle cx="${p.x}" cy="${p.y}" r="4.2" fill="#B45309" stroke="#111827" stroke-width="1.5"/>`).join('')}
+          ${rLine ? `<path d="${rLine}" fill="none" stroke="#B45309" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4,3"/>` : ''}
+          ${rPts.map(p => `<circle cx="${p.x}" cy="${p.y}" r="4" fill="${p.avg >= 74 ? '#15803D' : p.avg >= 48 ? '#B45309' : '#DC2626'}" stroke="#111827" stroke-width="1.5"/>`).join('')}
         </svg>
       </div>`;
+    }
+    function setProgWeekMetric(m) {
+      state.pWeekMetric = m;
+      const box = document.getElementById('prog-weekly-card');
+      if (box) box.innerHTML = renderWeeklyCardInner();
+    }
+    function renderWeeklyCardInner() {
+      const isPL = !!U.profile.isPowerlifter;
+      const mode = (isPL && state.pWeekMetric === 'tonnage') ? 'tonnage' : 'sets';
+      return `<div class="rb" style="align-items:flex-start">
+          <div><h2 class="h2">Weekly Sets vs. Readiness</h2><div class="dm">${mode === 'tonnage' ? 'Weekly SBD working tonnage alongside average Readiness.' : 'Weekly total working sets alongside average Readiness.'}</div></div>
+        </div>
+        ${isPL ? `<div class="seg"><button class="sb ${mode === 'sets' ? 'on' : ''}" onclick="setProgWeekMetric('sets')">Weekly Sets</button><button class="sb ${mode === 'tonnage' ? 'on' : ''}" onclick="setProgWeekMetric('tonnage')">SBD Tonnage</button></div>` : ''}
+        ${svgWeeklyChart()}`;
+    }
+
+    function fmtHistSummary(s, u) {
+      const dt = new Date(s.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      const su = s.unit || u;
+      let sbdTon = 0, topEx = null, topScore = -1;
+      (s.exercises || []).forEach(ex => {
+        (ex.sets || []).forEach(st => {
+          const w = Number(st.weight) || 0, r = Number(st.reps) || 0;
+          if (ex.isSbd) sbdTon += w * r;
+          const sc = (Number(st.e1rm) || 0) || w * r;
+          if (sc > topScore) { topScore = sc; topEx = { name: ex.name, w, r }; }
+        });
+      });
+      if (sbdTon > 0) return `${dt} · ${s.totalSets} sets · SBD ${fmtNum(Math.round(sbdTon))}${su}`;
+      if (topEx) return `${dt} · ${s.totalSets} sets · ${topEx.name} ${topEx.w}${su}×${topEx.r}`;
+      return `${dt} · ${s.totalSets} sets`;
     }
 
     function renderProgressLiftBody() {
       const hist = U.history || [], u = U.profile.unit, allL = trackedLifts(), q = state.pSearch.trim().toLowerCase();
       const filt = allL.filter(l => {
         if (state.pMuscle === 'SBD' && !l.isSbd) return false;
-        if (state.pMuscle !== 'All' && state.pMuscle !== 'SBD' && l.muscle !== state.pMuscle && l.secMuscle !== state.pMuscle) return false;
+        if (state.pMuscle !== 'All' && state.pMuscle !== 'SBD' && !(getMuscleWeights(l)[state.pMuscle] >= 0.5)) return false;
         if (state.pEquip !== 'All' && l.equip !== state.pEquip) return false;
         if (q && !l.name.toLowerCase().includes(q)) return false;
         return true;
@@ -2912,19 +3162,34 @@
         const logged = new Set(); hist.forEach(s => (s.exercises || []).forEach(e => logged.add(e.liftId)));
         state.pLift = filt.find(l => logged.has(l.id))?.id || filt[0]?.id || null; state.pNode = null;
       }
-      const act = filt.find(l => l.id === state.pLift) || null, ser = act ? liftSeries(act.id) : null;
+      const act = filt.find(l => l.id === state.pLift) || null;
+      const isSbdLift = !!(act && act.isSbd);
+      if ((!isSbdLift && state.pMetric === 'tonnage') || state.pMetric === 'localLoad') state.pMetric = 'e1rm';
+      const ser = act ? liftSeries(act.id) : null;
       const mTag = document.getElementById('prog-muscle-tag');
       if (mTag) { mTag.textContent = act ? act.muscle : ''; mTag.style.display = act ? '' : 'none'; }
+      const selPt = ser?.win?.length ? ser.win[(state.pNode != null && state.pNode < ser.win.length) ? state.pNode : ser.win.length - 1] : null;
+      const showTonKpi = isSbdLift && state.pMetric === 'tonnage';
       return `
         ${filt.length ? `<select class="sel ism" style="font-weight:800" onchange="state.pLift=this.value;state.pNode=null;refreshProgBody()">${filt.map(l => `<option value="${l.id}" ${l.id === state.pLift ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>` : '<div class="empty">No matching lifts.</div>'}
         ${act && ser ? `
-          <div class="seg seg3"><button class="sb ${state.pMetric === 'e1rm' ? 'on' : ''}" onclick="state.pMetric='e1rm';refreshProgBody()">e1RM</button><button class="sb ${state.pMetric === 'topWeight' ? 'on' : ''}" onclick="state.pMetric='topWeight';refreshProgBody()">Top Set</button><button class="sb ${state.pMetric === 'localLoad' ? 'on' : ''}" onclick="state.pMetric='localLoad';refreshProgBody()">Local Load</button></div>
+          ${isSbdLift
+            ? `<div class="seg seg3"><button class="sb ${state.pMetric === 'e1rm' ? 'on' : ''}" onclick="state.pMetric='e1rm';refreshProgBody()">e1RM</button><button class="sb ${state.pMetric === 'topWeight' ? 'on' : ''}" onclick="state.pMetric='topWeight';refreshProgBody()">Top Set</button><button class="sb ${state.pMetric === 'tonnage' ? 'on' : ''}" onclick="state.pMetric='tonnage';refreshProgBody()">Tonnage</button></div>`
+            : `<div class="seg"><button class="sb ${state.pMetric === 'e1rm' ? 'on' : ''}" onclick="state.pMetric='e1rm';refreshProgBody()">e1RM</button><button class="sb ${state.pMetric === 'topWeight' ? 'on' : ''}" onclick="state.pMetric='topWeight';refreshProgBody()">Top Set</button></div>`}
           <div class="g4">${[['4w','4W'],['12w','12W'],['block','Block'],['all','All']].map(([id, l]) => `<button class="bxs ${state.pWin === id ? 'b-blue' : 'b-white'}" onclick="state.pWin='${id}';state.pNode=null;refreshProgBody()">${l}</button>`).join('')}</div>
-          <div class="kpi-grid">
-            <div class="kpi kpi-blue" style="padding:9px 5px"><div class="mono c-blue" style="font-size:13px;font-weight:900">${ser.pr ? `${ser.pr.weight}${u}×${ser.pr.reps}` : '—'}</div><div class="kpi-lbl">PR</div></div>
-            <div class="kpi kpi-mint" style="padding:9px 5px"><div class="mono c-mint" style="font-size:13px;font-weight:900">${ser.b1 ? `${ser.b1}${u}` : '—'}</div><div class="kpi-lbl">Best e1RM</div></div>
-            <div class="kpi kpi-amb" style="padding:9px 5px"><div class="mono ${ser.dlt == null ? '' : ser.dlt >= 0 ? 'c-mint' : 'c-red'}" style="font-size:13px;font-weight:900">${ser.dlt == null ? '—' : `${ser.dlt >= 0 ? '+' : ''}${ser.dlt}%`}</div><div class="kpi-lbl">Trend</div></div>
-          </div>
+          ${showTonKpi ? `
+            <div class="kpi-grid">
+              <div class="kpi kpi-blue" style="padding:9px 5px"><div class="mono c-blue" style="font-size:13px;font-weight:900">${selPt ? `${fmtNum(selPt.tonnage)}${u}` : '—'}</div><div class="kpi-lbl">Tonnage</div></div>
+              <div class="kpi kpi-mint" style="padding:9px 5px"><div class="mono c-mint" style="font-size:13px;font-weight:900">${selPt?.avgLoad ? `${selPt.avgLoad}${u}` : '—'}</div><div class="kpi-lbl">Avg Load</div></div>
+              <div class="kpi kpi-amb" style="padding:9px 5px"><div class="mono ${ser.dlt == null ? '' : ser.dlt >= 0 ? 'c-mint' : 'c-red'}" style="font-size:13px;font-weight:900">${ser.dlt == null ? '—' : `${ser.dlt >= 0 ? '+' : ''}${ser.dlt}%`}</div><div class="kpi-lbl">Trend</div></div>
+            </div>
+          ` : `
+            <div class="kpi-grid">
+              <div class="kpi kpi-blue" style="padding:9px 5px"><div class="mono c-blue" style="font-size:13px;font-weight:900">${ser.pr ? `${ser.pr.weight}${u}×${ser.pr.reps}` : '—'}</div><div class="kpi-lbl">PR</div></div>
+              <div class="kpi kpi-mint" style="padding:9px 5px"><div class="mono c-mint" style="font-size:13px;font-weight:900">${ser.b1 ? `${ser.b1}${u}` : '—'}</div><div class="kpi-lbl">Best e1RM</div></div>
+              <div class="kpi kpi-amb" style="padding:9px 5px"><div class="mono ${ser.dlt == null ? '' : ser.dlt >= 0 ? 'c-mint' : 'c-red'}" style="font-size:13px;font-weight:900">${ser.dlt == null ? '—' : `${ser.dlt >= 0 ? '+' : ''}${ser.dlt}%`}</div><div class="kpi-lbl">Trend</div></div>
+            </div>
+          `}
           ${svgLiftChart(ser.win, state.pMetric, u)}` : ''}`;
     }
     function refreshProgBody() {
@@ -2981,9 +3246,8 @@
           <div id="prog-lift-body" class="col">${liftBody}</div>
         </section>
 
-        <section class="card col">
-          <div><h2 class="h2">Weekly Load Index</h2><div class="dm">Weekly Local Load (bars) vs. Central Load (line).</div></div>
-          ${svgLoadChart()}
+        <section id="prog-weekly-card" class="card col">
+          ${renderWeeklyCardInner()}
         </section>
 
         <section class="card col">
@@ -2993,8 +3257,8 @@
             return `<div class="sub-white col" style="gap:7px">
               <div class="rb" style="cursor:pointer" onclick="togH('${s.id}')">
                 <div class="mw0">
-                  <div class="row" style="gap:5px"><span class="h3 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.blockTag || 'Block 1')}</span>${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()}</span>` : ''}${s.isSample ? '<span class="tag t-blue">Sample</span>' : ''}</div>
-                  <div class="dm mono" style="margin-top:3px">${new Date(s.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${s.totalSets} sets · Local ${s.totalLocal} · Central ${s.totalCentral || 0}</div>
+                  <div class="row" style="gap:5px;flex-wrap:wrap"><span class="h3 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.blockTag || 'Block 1')}</span>${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()} ${s.readiness.score}</span>` : ''}${s.isSample ? '<span class="tag t-blue">Sample</span>' : ''}</div>
+                  <div class="dm mono tr" style="margin-top:3px">${esc(fmtHistSummary(s, u))}</div>
                 </div>
                 <span class="mono dm s0">${op ? '▾' : '▸'}</span>
               </div>
@@ -3148,7 +3412,7 @@
           exs.push({ liftId:'ex_q1', name:'Hack Squat', isSbd:false, muscle:'Quads', secMuscle:'Glutes', equip:'Machine', cenMult:1.0, eimdTier:'High', effortType:'RIR', sets:[mk(110*sc*p,6,1,'RIR',1.0,false), mk(110*sc*p,5,0.5,'RIR',1.0,false)] });
           exs.push({ liftId:'ex_b1', name:'Recline DB Curl', isSbd:false, muscle:'Biceps', secMuscle:null, equip:'Dumbbell', cenMult:.75, eimdTier:'High', effortType:'RIR', sets:[mk(15*sc*p,7,0.5,'RIR',.75,false), mk(15*sc*p,6,0.5,'RIR',.75,false)] });
         } else {
-          exs.push({ liftId:'sbd_dl', name:'Comp Deadlift', isSbd:true, muscle:'Hamstrings', secMuscle:'Glutes', equip:'Barbell', cenMult:1.35, eimdTier:'Mod', effortType:'RPE', sets:[mk(dl*.89*p,1,st==='red'?6.0:7.5,'RPE',1.35,true,true), mk(dl*.74*p,2,5.5,'RPE',1.35,true)] });
+          exs.push({ liftId:'sbd_dl', name:'Comp Deadlift', isSbd:true, muscle:'Glutes', secMuscle:'Hamstrings', equip:'Barbell', cenMult:1.35, eimdTier:'Mod', effortType:'RPE', sets:[mk(dl*.89*p,1,st==='red'?6.0:7.5,'RPE',1.35,true,true), mk(dl*.74*p,2,5.5,'RPE',1.35,true)] });
           exs.push({ liftId:'ex_h1', name:'Stiff-Legged Deadlift (SLDL)', isSbd:false, muscle:'Hamstrings', secMuscle:'Glutes', equip:'Barbell', cenMult:1.35, eimdTier:'High', effortType:'RIR', sets:[mk(140*sc*p,6,1,'RIR',1.35,false)] });
           exs.push({ liftId:'ex_c1', name:'Elbow-Padded Pec Deck', isSbd:false, muscle:'Chest', secMuscle:null, equip:'Machine', cenMult:.75, eimdTier:'Mod', effortType:'RIR', sets:[mk(65*sc*p,6,1,'RIR',.75,false)] });
         }
