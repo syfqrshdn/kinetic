@@ -554,7 +554,7 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.4.1';
+    const APP_VERSION = 'v1.5';
     const K_REG = 'kinetic_accounts_v8', K_ACT = 'kinetic_active_v8', K_PFX = 'kinetic_u_';
     const MUSCLES = ['Quads','Hamstrings','Glutes','Adductors','Chest','Lats','Upper Back','Shoulders','Biceps','Triceps','Calves/Core'];
     const EQUIPS = ['All','Bodyweight','Machine','Cable','Dumbbell','Barbell'];
@@ -746,6 +746,14 @@
       9: {10:76.3,9.5:75.1,9:74.0,8.5:72.9,8:71.8,7.5:70.7,7:69.7,6.5:68.7,6:67.7},
       10:{10:74.0,9.5:72.9,9:71.8,8.5:70.7,8:69.7,7.5:68.7,7:67.7,6.5:66.7,6:65.7}
     };
+    // Dedicated Ballistic RPE-to-%1RM Table (Weighted Muscle-Up / Explosive Calisthenics: steeper ~5.5-6% rep drop-off)
+    const DEF_BALLISTIC_RPE = {
+      1: {10:100.0,9.5:97.8,9:95.6,8.5:93.5,8:91.5,7.5:89.5,7:87.5,6.5:85.5,6:83.5},
+      2: {10:93.5, 9.5:91.5,9:89.5,8.5:87.5,8:85.5,7.5:83.5,7:81.5,6.5:79.5,6:77.5},
+      3: {10:88.0, 9.5:86.0,9:84.0,8.5:82.0,8:80.0,7.5:78.0,7:76.0,6.5:74.0,6:72.0},
+      4: {10:83.0, 9.5:81.0,9:79.0,8.5:77.0,8:75.0,7.5:73.0,7:71.0,6.5:69.0,6:67.0},
+      5: {10:78.5, 9.5:76.5,9:74.5,8.5:72.5,8:70.5,7.5:68.5,7:66.5,6.5:64.5,6:62.5}
+    };
 
     /* =====================================================================
        2. STATE, ISOLATED STORAGE, SCROLL PRESERVATION & LOAD INDEX ENGINE
@@ -759,7 +767,7 @@
       pSearch: '', pMuscle: 'All', pEquip: 'All', pLift: null, pMetric: 'e1rm', pWin: 'all', pNode: null, pWeekMetric: 'sets',
       volOpen: true, openSetPlan: new Set(),
       arrScope: 'both', arrDay: 'all', arrTarget: 'both', undoArrange: null, lastAutoUndo: null,
-      rpe1rm: 0, rpeEditPct: false, openHist: new Set(),
+      rpe1rm: 0, rpeEditPct: false, rpeCurve: 'barbell', openHist: new Set(),
       calYear: new Date().getFullYear(), calMonth: new Date().getMonth(), calSel: null, swapQ: ''
     };
     const tm = { open: false, run: false, dn: false, dur: 120, rem: 120, endAt: null, why: 'PCr Resynthesis', iid: null };
@@ -885,8 +893,13 @@
         muscleup: { m:'known', w:0, r:2, rpe:8 }, pullup: { m:'known', w:0, r:5, rpe:8 }, dip: { m:'known', w:0, r:5, rpe:8 }
       }
     });
-    const defBlockState = (bs) => ({
+    const defTtpHistory = () => ({ squat: [], bench: [], deadlift: [], muscleup: [], pullup: [], dip: [] });
+    const defBlockState = (bs, coachStyle = 'adaptive') => ({
       blockNum: 1, weekNum: 1, blockWeeks: 4, weekSessionsDone: 0,
+      cycleMode: coachStyle === 'strict' ? 'fixed' : 'dynamic',
+      phase: 'intro',
+      peakWeekByLift: {},
+      peakSysByLift: {},
       startBaselines: {
         squat: Number(bs?.squat) || 0, bench: Number(bs?.bench) || 0, deadlift: Number(bs?.deadlift) || 0,
         muscleup: isValidBaseline('muscleup', bs?.muscleup) ? Number(bs.muscleup) : null,
@@ -894,14 +907,28 @@
         dip: isValidBaseline('dip', bs?.dip) ? Number(bs.dip) : null
       }
     });
+    function migrateBlockState(rawBs, sb, coachStyle = 'adaptive') {
+      const def = defBlockState(sb, coachStyle);
+      if (!rawBs || typeof rawBs !== 'object') return def;
+      const cycleMode = ['dynamic', 'fixed'].includes(rawBs.cycleMode) ? rawBs.cycleMode : (coachStyle === 'strict' ? 'fixed' : 'dynamic');
+      const wk = Math.max(1, Number(rawBs.weekNum) || 1);
+      const inferPhase = wk === 1 ? 'intro' : wk === 2 ? 'build' : (cycleMode === 'fixed' && wk >= 4 ? 'pivot' : 'peak');
+      const phase = ['intro', 'build', 'peak', 'pivot'].includes(rawBs.phase) ? rawBs.phase : inferPhase;
+      return {
+        ...def, ...rawBs, cycleMode, phase,
+        peakWeekByLift: (rawBs.peakWeekByLift && typeof rawBs.peakWeekByLift === 'object' && !Array.isArray(rawBs.peakWeekByLift)) ? { ...rawBs.peakWeekByLift } : {},
+        peakSysByLift: (rawBs.peakSysByLift && typeof rawBs.peakSysByLift === 'object' && !Array.isArray(rawBs.peakSysByLift)) ? { ...rawBs.peakSysByLift } : {},
+        startBaselines: { ...def.startBaselines, ...(rawBs.startBaselines || {}) }
+      };
+    }
     function blankUser(id, name) {
       const days = ['1','2','3'].map(l => ({ id: uid('d'), name: `Day ${l}`, sbdSlots: [], items: [] }));
       return {
         v: 8, id, username: name, onboarded: false,
-        profile: { displayName: name, unit: 'kg', bw: 74, weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], trainMode: 'hyp', isPowerlifter: false, sbdMode: 'auto', coachStyle: 'adaptive', sysSens: 1.0, autoRegLoad: false },
+        profile: { displayName: name, unit: 'kg', bw: 74, weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], trainMode: 'hyp', isPowerlifter: false, sbdMode: 'auto', coachStyle: 'adaptive', sysSens: 1.0, autoRegLoad: false, ttpHistory: defTtpHistory() },
         sbdPrefs: { avoidSingles: false, fastSessions: false, volPref: 'Moderate', method: 'anchor', freq: { squat: 1, bench: 2, deadlift: 1, muscleup: 2, pullup: 2, dip: 2 } },
         sbdBaselines: defBase(),
-        blockState: defBlockState(),
+        blockState: defBlockState(null, 'adaptive'),
         schedule: {},
         exNotes: {},
         rpeTable: JSON.parse(JSON.stringify(DEF_RPE)),
@@ -917,6 +944,13 @@
       merged.coachStyle = ['adaptive', 'strict'].includes(rawProf?.coachStyle) ? rawProf.coachStyle : 'adaptive';
       merged.bw = (Number(rawProf?.bw) > 20) ? +Number(rawProf.bw).toFixed(1) : defaultBW(u);
       merged.autoRegLoad = !!rawProf?.autoRegLoad;
+      const ttp = defTtpHistory();
+      ALL_COMP_KEYS.forEach(k => {
+        if (Array.isArray(rawProf?.ttpHistory?.[k])) {
+          ttp[k] = rawProf.ttpHistory[k].map(Number).filter(n => Number.isFinite(n) && n >= 1 && n <= 12).slice(-4);
+        }
+      });
+      merged.ttpHistory = ttp;
       return merged;
     }
     function loadUser(id, fb) {
@@ -927,14 +961,11 @@
         const db = defBase(), sbMeta = {};
         ALL_COMP_KEYS.forEach(k => { sbMeta[k] = { ...db.meta[k], ...(p.sbdBaselines?.meta?.[k] || {}) }; });
         const sb = { ...db, ...(p.sbdBaselines || {}), meta: sbMeta };
-        const bsDef = defBlockState(sb);
-        const bs = p.blockState ? {
-          ...bsDef, ...p.blockState,
-          startBaselines: { ...bsDef.startBaselines, ...(p.blockState.startBaselines || {}) }
-        } : bsDef;
+        const prof = migrateProfile(p.profile, b.profile);
+        const bs = migrateBlockState(p.blockState, sb, prof.coachStyle);
         return {
           ...b, ...p,
-          profile: migrateProfile(p.profile, b.profile),
+          profile: prof,
           sbdPrefs: { ...b.sbdPrefs, ...(p.sbdPrefs || {}), freq: { ...b.sbdPrefs.freq, ...(p.sbdPrefs?.freq || {}) } },
           sbdBaselines: sb,
           blockState: bs,
@@ -987,21 +1018,91 @@
       return compLabel || accLabel || 'No lifts';
     }
 
-    function pct1RM(reps, rpe) {
+    function medianNum(arr) {
+      if (!arr || !arr.length) return 0;
+      const s = [...arr].sort((a, b) => a - b), mid = Math.floor(s.length / 2);
+      return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+    }
+    function resolveLiftEx(liftOrEx) {
+      if (!liftOrEx) return null;
+      if (typeof liftOrEx === 'string') return findEx(liftOrEx);
+      if (liftOrEx.liftId) return findEx(liftOrEx.liftId) || liftOrEx;
+      if (liftOrEx.id) return findEx(liftOrEx.id) || liftOrEx;
+      return liftOrEx;
+    }
+    function basePct1RM(reps, rpe, isBallistic = false) {
       const r = Math.min(10, Math.max(1, Math.round(Number(reps) || 1)));
       const e = snapHalf(rpe, 4.5, 10);
+      if (isBallistic) {
+        const rb = Math.min(5, r);
+        const row = DEF_BALLISTIC_RPE[rb] || DEF_BALLISTIC_RPE[5];
+        let p = e >= 6 ? Number(row[e] ?? row[6]) : Number(row[6]) - (6 - e) * 4.0;
+        if (r > 5) p -= (r - 5) * 4.0;
+        return Math.max(45, +p.toFixed(2));
+      }
       const row = U?.rpeTable?.[r] || DEF_RPE[r];
       if (e >= 6) return Number(row[e] ?? DEF_RPE[r][e] ?? 85);
-      return Math.max(50, Number(row[6] ?? DEF_RPE[r][6]) - (6 - e) * 2.6);
+      return Math.max(50, +(Number(row[6] ?? DEF_RPE[r][6]) - (6 - e) * 2.6).toFixed(2));
     }
-    function rpeForPct(reps, effPct) {
+    function getLiftRpeSlopeDelta(liftOrEx, userObj = U) {
+      const ex = resolveLiftEx(liftOrEx);
+      if (!ex?.compKey || !userObj?.history?.length) return 0;
+      const isBal = !!ex.isBallistic, usesBW = !!ex.usesBW;
+      const cut = Date.now() - 112 * 864e5;
+      const lowE1 = [], lowReps = [], hiE1 = [], hiReps = [], hiPcts = [];
+      (userObj.history || []).forEach(s => {
+        if (s.isSample) return;
+        const ts = new Date(s.date).getTime();
+        if (!Number.isFinite(ts) || ts < cut) return;
+        const bw = Number(s.bw) > 20 ? Number(s.bw) : (Number(userObj?.profile?.bw) > 20 ? Number(userObj.profile.bw) : defaultBW(userObj?.profile?.unit));
+        (s.exercises || []).forEach(eLog => {
+          if (eLog.liftId !== ex.id) return;
+          const et = eLog.effortType || 'RPE';
+          (eLog.sets || []).forEach(st => {
+            const reps = Math.round(Number(st.reps) || 0);
+            const rpe = et === 'RIR' ? snapHalf(10 - Number(st.effort), 4.5, 10) : snapHalf(st.effort, 4.5, 10);
+            const sysLoad = (usesBW ? bw : 0) + (Number(st.weight) || 0);
+            if (sysLoad <= 0 || reps < 1 || rpe < 5.0) return;
+            const bp = basePct1RM(reps, rpe, isBal);
+            if (bp <= 0) return;
+            const e1 = sysLoad / (bp / 100);
+            if (isBal) {
+              if (reps === 1) { lowE1.push(e1); lowReps.push(1); }
+              else if (reps >= 2 && reps <= 3) { hiE1.push(e1); hiReps.push(reps); hiPcts.push(bp); }
+            } else {
+              if (reps >= 1 && reps <= 2) { lowE1.push(e1); lowReps.push(reps); }
+              else if (reps >= 3 && reps <= 8) { hiE1.push(e1); hiReps.push(reps); hiPcts.push(bp); }
+            }
+          });
+        });
+      });
+      if ((lowE1.length + hiE1.length) < 4 || !lowE1.length || !hiE1.length) return 0;
+      const medLo = medianNum(lowE1), medHi = medianNum(hiE1);
+      if (medLo <= 0 || medHi <= 0) return 0;
+      const medHiPct = medianNum(hiPcts);
+      const repSpan = Math.max(1, medianNum(hiReps) - medianNum(lowReps));
+      const pctError = medHiPct * ((medHi / medLo) - 1);
+      const rawDeltaPerRep = pctError / repSpan;
+      const shrink = Math.min(1, Math.min(lowE1.length, hiE1.length) / 6);
+      return +Math.max(-1.0, Math.min(1.0, rawDeltaPerRep * shrink)).toFixed(3);
+    }
+    function pct1RM(reps, rpe, liftOrEx = null) {
+      const r = Math.min(10, Math.max(1, Math.round(Number(reps) || 1)));
+      const ex = resolveLiftEx(liftOrEx);
+      if (!ex) return basePct1RM(r, rpe, false);
+      const base = basePct1RM(r, rpe, !!ex.isBallistic);
+      if (r <= 1) return base;
+      const delta = getLiftRpeSlopeDelta(ex, U);
+      return +Math.max(45, Math.min(100, base + (r - 1) * delta)).toFixed(2);
+    }
+    function rpeForPct(reps, effPct, liftOrEx = null) {
       const r = Math.min(10, Math.max(1, Math.round(Number(reps) || 1)));
       const target = Number(effPct);
       if (!Number.isFinite(target)) return 6.0;
       let bestRpe = 6.0, bestDiff = Infinity;
       for (let rpe = 4.5; rpe <= 10.001; rpe += 0.5) {
         const e = +(Math.round(rpe * 2) / 2).toFixed(1);
-        const d = Math.abs(pct1RM(r, e) - target);
+        const d = Math.abs(pct1RM(r, e, liftOrEx) - target);
         if (d < bestDiff - 1e-6) { bestDiff = d; bestRpe = e; }
       }
       return bestRpe;
@@ -1012,19 +1113,19 @@
       const reps = parseInt(String(slot.reps), 10) || 2;
       const effPct = slot.mode === '%1RM'
         ? Number(slot.val)
-        : pct1RM(1, slot.topRpe || 7.5) * (Number(slot.val) / 100);
-      return rpeForPct(reps, effPct);
+        : pct1RM(1, slot.topRpe || 7.5, slot.liftId) * (Number(slot.val) / 100);
+      return rpeForPct(reps, effPct, slot.liftId);
     }
-    function calcTotalSysE1RM(w, reps, eff, etype, usesBW = false, bwVal = null) {
+    function calcTotalSysE1RM(w, reps, eff, etype, usesBW = false, bwVal = null, liftOrEx = null) {
       const wt = Number(w) || 0, r = Number(reps) || 0;
       const bw = usesBW ? (Number(bwVal) > 20 ? Number(bwVal) : activeBW()) : 0;
       const sysLoad = bw + wt;
       if (sysLoad <= 0 || r <= 0) return 0;
       const rpe = etype === 'RIR' ? snapHalf(10 - Number(eff), 4.5, 10) : snapHalf(eff, 4.5, 10);
-      return sysLoad / (pct1RM(r, rpe) / 100);
+      return sysLoad / (pct1RM(r, rpe, liftOrEx) / 100);
     }
-    function calcE1RM(w, reps, eff, etype, roundComp = false, usesBW = false, bwVal = null) {
-      const rawSys = calcTotalSysE1RM(w, reps, eff, etype, usesBW, bwVal);
+    function calcE1RM(w, reps, eff, etype, roundComp = false, usesBW = false, bwVal = null, liftOrEx = null) {
+      const rawSys = calcTotalSysE1RM(w, reps, eff, etype, usesBW, bwVal, liftOrEx);
       if (rawSys <= 0) return 0;
       if (usesBW) {
         const bw = Number(bwVal) > 20 ? Number(bwVal) : activeBW();
@@ -1057,6 +1158,26 @@
       let sum = (U?.history || []).reduce((a, s) => new Date(s.date).getTime() >= cut ? a + (Number(s.totalCentral) || 0) : a, 0);
       if (incLive && U?.activeSession) sum += liveTotals().cen;
       return +sum.toFixed(1);
+    }
+    function computeCentralACWR(userObj = U, incLive = false) {
+      const now = Date.now(), cut7 = now - 7 * 864e5, cut28 = now - 28 * 864e5;
+      const realHist = (userObj?.history || []).filter(s => !s.isSample && Number.isFinite(new Date(s.date).getTime()));
+      let acute7 = 0, chronic28 = 0, oldestTs = Infinity;
+      realHist.forEach(s => {
+        const ts = new Date(s.date).getTime(), c = Number(s.totalCentral) || 0;
+        if (ts < oldestTs) oldestTs = ts;
+        if (ts >= cut7) acute7 += c;
+        if (ts >= cut28) chronic28 += c;
+      });
+      if (incLive && userObj === U && U?.activeSession) acute7 += liveTotals().cen;
+      const chronicWeekly = +(chronic28 / 4).toFixed(2);
+      const historyAgeDays = oldestTs < Infinity ? (now - oldestTs) / 864e5 : 0;
+      if (historyAgeDays < 14 || chronicWeekly < 6.0) {
+        return { ready: false, acute7: +acute7.toFixed(1), chronicWeekly, acwr: null, status: 'calibrating' };
+      }
+      const acwr = +(acute7 / chronicWeekly).toFixed(2);
+      const status = acwr >= 1.40 ? 'overreaching' : acwr >= 1.25 ? 'elevated' : 'optimal';
+      return { ready: true, acute7: +acute7.toFixed(1), chronicWeekly, acwr, status };
     }
     function t7Sets() {
       const cut = Date.now() - 7 * 864e5;
@@ -1198,12 +1319,31 @@
     }
 
     function isAutoBlock() { return !!(hasCompMode() && U?.profile?.sbdMode === 'auto'); }
-    function getWaveMeta(weekNum) {
-      const wk = Math.max(1, Math.min(4, Number(weekNum) || 1));
-      if (wk === 1) return { wk: 1, tag: 'Wk 1 Intro', tone: 't-blue', desc: '−0.5 RPE / −2.5% · crisp velocity' };
-      if (wk === 2) return { wk: 2, tag: 'Wk 2 Base', tone: 't-mint', desc: 'Standard method prescription' };
-      if (wk === 3) return { wk: 3, tag: 'Wk 3 Peak', tone: 't-amb', desc: '+0.5 RPE (≤8.5) / +2.5% on Green' };
-      return { wk: 4, tag: 'Wk 4 Pivot', tone: 't-ink', desc: 'Pivot deload · crisp submax volume' };
+    function effectiveCycleMode(userObj = U) {
+      if ((userObj?.profile?.coachStyle || 'adaptive') === 'strict') return 'fixed';
+      return userObj?.blockState?.cycleMode === 'fixed' ? 'fixed' : 'dynamic';
+    }
+    function avgLiftTTP(compKey, userObj = U) {
+      const arr = userObj?.profile?.ttpHistory?.[compKey];
+      if (!Array.isArray(arr) || !arr.length) return null;
+      return +(arr.reduce((a, v) => a + Number(v), 0) / arr.length).toFixed(1);
+    }
+    function getWaveMeta(weekNum, bsOverride = null) {
+      const bs = bsOverride || U?.blockState || {};
+      const cMode = effectiveCycleMode(U);
+      if (cMode === 'fixed') {
+        const wk = Math.max(1, Math.min(4, Number(weekNum) || 1));
+        if (wk === 1) return { wk: 1, phase: 'intro', tag: 'Wk 1 Intro', tone: 't-blue', desc: '−0.5 RPE / −2.5% · crisp velocity' };
+        if (wk === 2) return { wk: 2, phase: 'build', tag: 'Wk 2 Base', tone: 't-mint', desc: 'Standard method prescription' };
+        if (wk === 3) return { wk: 3, phase: 'peak', tag: 'Wk 3 Peak', tone: 't-amb', desc: '+0.5 RPE (≤8.5) / +2.5% on Green' };
+        return { wk: 4, phase: 'pivot', tag: 'Wk 4 Pivot', tone: 't-ink', desc: 'Pivot deload · crisp submax volume' };
+      }
+      const wk = Math.max(1, Math.min(8, Number(weekNum) || 1));
+      const phase = ['intro', 'build', 'peak', 'pivot'].includes(bs.phase) ? bs.phase : (wk === 1 ? 'intro' : wk === 2 ? 'build' : 'peak');
+      if (phase === 'intro') return { wk, phase: 'intro', tag: `Wk ${wk} Intro`, tone: 't-blue', desc: '−0.5 RPE / −2.5% · crisp velocity' };
+      if (phase === 'build') return { wk, phase: 'build', tag: `Wk ${wk} Base`, tone: 't-mint', desc: 'Standard method prescription' };
+      if (phase === 'pivot') return { wk, phase: 'pivot', tag: `Wk ${wk} Pivot`, tone: 't-ink', desc: 'Pivot deload · crisp submax volume' };
+      return { wk, phase: 'peak', tag: `Wk ${wk} Peak`, tone: 't-amb', desc: '+0.5 RPE (≤8.5) / +2.5% · performance-gated' };
     }
     function enforceLiftGuardrails(sl) {
       const ex = findEx(sl?.liftId);
@@ -1221,26 +1361,26 @@
     }
     function applyWaveToSlot(sl, readyStatus = 'green') {
       if (!sl || !isAutoBlock()) return enforceLiftGuardrails({ ...sl, waveTag: null, waveTone: '', waveWk: null });
-      const wm = getWaveMeta(U?.blockState?.weekNum || 1);
+      const wm = getWaveMeta(U?.blockState?.weekNum || 1, U?.blockState);
       const ex = findEx(sl.liftId), isMU = !!(ex?.isBallistic || ex?.compKey === 'muscleup');
       const isPol = U?.sbdPrefs?.method === 'polarized';
       const maxRpeCap = isMU ? 8.0 : 8.5;
-      const o = { ...sl, waveTag: wm.tag, waveTone: wm.tone, waveWk: wm.wk };
-      if (wm.wk === 1) {
+      const o = { ...sl, waveTag: wm.tag, waveTone: wm.tone, waveWk: wm.wk, wavePhase: wm.phase };
+      if (wm.phase === 'intro') {
         if (o.topSingle) o.topRpe = snapHalf(Math.max(5.0, Number(o.topRpe) - 0.5), 5, maxRpeCap);
         if (o.mode === 'RPE') o.val = snapHalf(Math.max(4.5, Number(o.val) - 0.5), 4.5, maxRpeCap);
         else o.val = Math.max(60, +(Number(o.val) - 2.5).toFixed(1));
-      } else if (wm.wk === 3 && readyStatus === 'green') {
+      } else if (wm.phase === 'peak' && readyStatus === 'green') {
         if (o.topSingle) o.topRpe = snapHalf(Math.min(maxRpeCap, Number(o.topRpe) + 0.5), 5, maxRpeCap);
         if (o.mode === 'RPE') o.val = snapHalf(Math.min(isPol ? 5.5 : maxRpeCap, Number(o.val) + 0.5), 4.5, maxRpeCap);
         else o.val = Math.min(isPol ? 74 : 92.5, +(Number(o.val) + 2.5).toFixed(1));
         if (U?.sbdPrefs?.volPref === 'High' && !U?.sbdPrefs?.fastSessions && !isMU) {
-          o.sets = Math.max(1, (Number(o.sets) || 1) + 1);
+          o.sets = Math.max(1, (Number(sl.sets) || 1) + 1);
         }
-      } else if (wm.wk === 4) {
+      } else if (wm.phase === 'pivot') {
         o.sets = Math.max(1, (Number(o.sets) || 1) - 1);
         if (isPol) {
-          o.topSingle = false; // Wk 4 Pivot Polarized = submax velocity only
+          o.topSingle = false; // Pivot Polarized = submax velocity only
         } else {
           if (o.topSingle) o.topRpe = snapHalf(Math.min(6.5, Math.max(5.0, (Number(o.topRpe) || 7.5) - 1.0)), 5.0, 6.5);
           if (o.mode === 'RPE') o.val = snapHalf(Math.min(6.0, Math.max(4.5, (Number(o.val) || 6.5) - 1.0)), 4.5, 6.0);
@@ -1248,6 +1388,76 @@
         }
       }
       return enforceLiftGuardrails(o);
+    }
+    function recordBlockPeaks(rec, userObj = U) {
+      if (!rec || !userObj?.blockState) return;
+      const bs = userObj.blockState;
+      if (!bs.peakWeekByLift || typeof bs.peakWeekByLift !== 'object') bs.peakWeekByLift = {};
+      if (!bs.peakSysByLift || typeof bs.peakSysByLift !== 'object') bs.peakSysByLift = {};
+      const wk = Math.max(1, Number(bs.weekNum) || 1);
+      const bw = Number(rec.bw) > 20 ? Number(rec.bw) : activeBW();
+      (rec.exercises || []).forEach(ex => {
+        const meta = findEx(ex.liftId), k = meta?.compKey;
+        if (!k) return;
+        let maxSys = 0;
+        (ex.sets || []).forEach(st => {
+          const sysE1 = calcTotalSysE1RM(st.weight, st.reps, st.effort, ex.effortType || 'RPE', !!meta.usesBW, bw, ex.liftId);
+          if (sysE1 > maxSys) maxSys = sysE1;
+        });
+        if (maxSys > (Number(bs.peakSysByLift[k]) || 0)) {
+          bs.peakSysByLift[k] = +maxSys.toFixed(2);
+          bs.peakWeekByLift[k] = wk;
+        }
+      });
+    }
+    function recordTtpHistoryFromBlock(bs, userObj = U) {
+      if (!bs || !userObj?.profile) return;
+      if (!userObj.profile.ttpHistory) userObj.profile.ttpHistory = defTtpHistory();
+      activeCompKeys(getTrainMode(userObj.profile)).forEach(k => {
+        const pw = Number(bs.peakWeekByLift?.[k]);
+        if (Number.isFinite(pw) && pw >= 1) {
+          if (!Array.isArray(userObj.profile.ttpHistory[k])) userObj.profile.ttpHistory[k] = [];
+          userObj.profile.ttpHistory[k].push(Math.round(pw));
+          userObj.profile.ttpHistory[k] = userObj.profile.ttpHistory[k].slice(-4);
+        }
+      });
+    }
+    function evaluateDynamicWeekGate(userObj = U) {
+      const bs = userObj?.blockState || {}, wk = Math.max(1, Number(bs.weekNum) || 1);
+      if (wk >= 7) return { shouldPivot: true, reason: '7-wk cap reached' };
+      const acwrState = computeCentralACWR(userObj, false);
+      if (acwrState.ready && acwrState.acwr >= 1.35) return { shouldPivot: true, reason: 'systemic load spike' };
+      const realHist = (userObj?.history || []).filter(s => !s.isSample);
+      const recentBadReady = realHist.slice(0, 3).filter(s => s.readiness?.status === 'amber' || s.readiness?.status === 'red').length;
+      if (recentBadReady >= 2) return { shouldPivot: true, reason: 'readiness fatigue' };
+
+      const keys = activeCompKeys(getTrainMode(userObj?.profile));
+      let evaluatedLifts = 0, flatOrOvershoot = 0, driftSum = 0, driftLifts = 0;
+      const ttpVals = [];
+      keys.forEach(k => {
+        const t = avgLiftTTP(k, userObj);
+        if (t !== null) ttpVals.push(t);
+        const h = analyzeLiftHistory(k, userObj);
+        const hasSignal = (h.recent2WkGainPct !== null) || (h.driftCount >= 2);
+        if (hasSignal) {
+          evaluatedLifts++;
+          const isFlat = h.recent2WkGainPct !== null && h.recent2WkGainPct <= 0;
+          const isOvershoot = h.driftCount >= 2 && h.avgRpeDrift >= 0.75;
+          if (isFlat || isOvershoot) flatOrOvershoot++;
+        }
+        if (h.driftCount >= 1) { driftSum += h.avgRpeDrift; driftLifts++; }
+      });
+      if (evaluatedLifts > 0 && (flatOrOvershoot / evaluatedLifts) >= 0.5) {
+        return { shouldPivot: true, reason: 'performance plateau / RPE drift' };
+      }
+      const avgDriftAll = driftLifts > 0 ? +(driftSum / driftLifts).toFixed(2) : 0;
+      if (ttpVals.length > 0) {
+        const avgTTP = ttpVals.reduce((a, v) => a + v, 0) / ttpVals.length;
+        if (wk >= Math.round(avgTTP) && avgDriftAll >= 0.5) {
+          return { shouldPivot: true, reason: `personal TTP (~${avgTTP.toFixed(1)} wks) + RPE drift` };
+        }
+      }
+      return { shouldPivot: false, reason: 'momentum solid' };
     }
     function currentBlockTag() {
       if (isAutoBlock()) {
@@ -1340,25 +1550,97 @@
       return meta?.usesBW ? null : 0;
     }
 
+    // Learned Variation Ratio Engine (Bayesian shrinkage from 0.93 prior toward lifter's own ratio)
+    function getVariationRatio(liftId, userObj = U) {
+      if (!liftId || Object.values(SBD_MAIN).includes(liftId)) return { ratio: 1.0, learned: false, samples: 0 };
+      const ex = findEx(liftId);
+      if (!ex?.compKey) return { ratio: 1.0, learned: false, samples: 0 };
+      const mainId = SBD_MAIN[ex.compKey], mainEx = findEx(mainId);
+      const cut = Date.now() - 112 * 864e5;
+      const defBw = Number(userObj?.profile?.bw) > 20 ? Number(userObj.profile.bw) : defaultBW(userObj?.profile?.unit);
+      const hist = (userObj?.history || []).filter(s => !s.isSample && Number.isFinite(new Date(s.date).getTime()) && new Date(s.date).getTime() >= cut)
+        .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+      const mainExp = [], varExp = [];
+      hist.forEach(s => {
+        const ts = new Date(s.date).getTime(), bw = Number(s.bw) > 20 ? Number(s.bw) : defBw;
+        (s.exercises || []).forEach(eLog => {
+          if (!(eLog.sets || []).length) return;
+          if (eLog.liftId === mainId) {
+            let best = 0;
+            eLog.sets.forEach(st => {
+              const v = calcTotalSysE1RM(st.weight, st.reps, st.effort, eLog.effortType || 'RPE', !!mainEx?.usesBW, bw, mainId);
+              if (v > best) best = v;
+            });
+            if (best > 0) mainExp.push({ ts, bestSys: best });
+          } else if (eLog.liftId === liftId && varExp.length < 6) {
+            let best = 0;
+            eLog.sets.forEach(st => {
+              const v = calcTotalSysE1RM(st.weight, st.reps, st.effort, eLog.effortType || 'RPE', !!ex.usesBW, bw, liftId);
+              if (v > best) best = v;
+            });
+            if (best > 0) varExp.push({ ts, bw, bestSys: best });
+          }
+        });
+      });
+
+      const rawBase = userObj?.sbdBaselines?.[ex.compKey];
+      const hasBase = isValidBaseline(ex.compKey, rawBase);
+      const validRatios = [];
+      varExp.forEach((ve, idx) => {
+        let nearest = null, bestDt = 21 * 864e5 + 1;
+        mainExp.forEach(me => {
+          const dt = Math.abs(me.ts - ve.ts);
+          if (dt <= 21 * 864e5 && dt < bestDt) { bestDt = dt; nearest = me; }
+        });
+        let mainSys = nearest ? nearest.bestSys : 0;
+        if (mainSys <= 0 && hasBase) {
+          mainSys = (mainEx?.usesBW ? ve.bw : 0) + Number(rawBase);
+        }
+        if (mainSys > 0) {
+          const r = ve.bestSys / mainSys;
+          if (r >= 0.65 && r <= 1.12) validRatios.push({ r, w: 1 / (1 + idx * 0.25) });
+        }
+      });
+
+      const samples = validRatios.length;
+      if (!samples) return { ratio: 0.93, learned: false, samples: 0 };
+      const wSum = validRatios.reduce((a, x) => a + x.w, 0);
+      const rawRatio = validRatios.reduce((a, x) => a + x.r * x.w, 0) / wSum;
+      const weight = Math.min(1, samples / 4);
+      const shrunk = weight * rawRatio + (1 - weight) * 0.93;
+      const ratio = +Math.max(0.72, Math.min(1.05, shrunk)).toFixed(3);
+      return { ratio, learned: true, samples };
+    }
+    function fmtVariationRatioNote(liftId, userObj = U) {
+      if (!liftId || Object.values(SBD_MAIN).includes(liftId)) return '';
+      const ex = findEx(liftId);
+      if (!ex?.compKey) return '';
+      const vi = getVariationRatio(liftId, userObj);
+      const mainNm = COMP_META[ex.compKey]?.name || ex.compKey;
+      if (vi.learned) return `Variation Ratio: ${Math.round(vi.ratio * 100)}% of ${mainNm} (learned from ${vi.samples} session${vi.samples === 1 ? '' : 's'})`;
+      return `Variation Ratio: Default 93% of ${mainNm} · learns automatically after logging`;
+    }
+
     // Total System Load math (BW + Added) for usesBW lifts, barbell math for SBD
     function suggestSlotW(slot, bwOverride = null) {
       const ex = findEx(slot.liftId), u = U?.profile?.unit || 'kg', k = ex?.compKey;
       const rm = anchor1RM(k);
       if (rm === null || (!ex?.usesBW && rm <= 0)) return { rm: null, hasTarget: false, topW: null, backW: null, topSys: 0, backSys: 0 };
       const bw = ex?.usesBW ? (Number(bwOverride) > 20 ? Number(bwOverride) : activeBW()) : 0;
-      const isVar = !Object.values(SBD_MAIN).includes(slot.liftId);
       const total1RM = bw + rm;
       if (total1RM <= 0) return { rm, hasTarget: false, topW: null, backW: null, topSys: 0, backSys: 0 };
-      const effSysRm = total1RM * (isVar ? 0.93 : 1.0);
-      const topSys = slot.topSingle ? effSysRm * (pct1RM(1, slot.topRpe || 7.5) / 100) : 0;
+      const varInfo = getVariationRatio(slot.liftId);
+      const effSysRm = total1RM * varInfo.ratio;
+      const topSys = slot.topSingle ? effSysRm * (pct1RM(1, slot.topRpe || 7.5, slot.liftId) / 100) : 0;
       const topW = slot.topSingle ? (ex.usesBW ? roundBeltLoad(topSys - bw, u) : roundLoad(topSys, u)) : null;
       const br = parseInt(String(slot.reps), 10) || 2;
       let backSys = 0;
       if (slot.mode === '%Single' && topSys > 0) backSys = (bw + (topW ?? 0)) * ((Number(slot.val) || 80) / 100);
       else if (slot.mode === '%1RM') backSys = effSysRm * ((Number(slot.val) || 75) / 100);
-      else backSys = effSysRm * (pct1RM(br, snapHalf(slot.val || 6.5, 4.5, 10)) / 100);
+      else backSys = effSysRm * (pct1RM(br, snapHalf(slot.val || 6.5, 4.5, 10), slot.liftId) / 100);
       const backW = ex.usesBW ? roundBeltLoad(backSys - bw, u) : roundLoad(backSys, u);
-      return { rm, hasTarget: true, topW, backW, topSys: Math.round(topSys), backSys: Math.round(backSys) };
+      return { rm, hasTarget: true, topW, backW, topSys: Math.round(topSys), backSys: Math.round(backSys), varRatio: varInfo.ratio };
     }
 
     function fmtSlot(slot) {
@@ -1661,7 +1943,7 @@
           if (meta?.compKey !== compKey || !(ex.sets || []).length) return;
           let bestSys = 0, driftSum = 0, driftN = 0;
           ex.sets.forEach(st => {
-            const sysE1 = calcTotalSysE1RM(st.weight, st.reps, st.effort, ex.effortType || 'RPE', !!meta.usesBW, bw);
+            const sysE1 = calcTotalSysE1RM(st.weight, st.reps, st.effort, ex.effortType || 'RPE', !!meta.usesBW, bw, ex.liftId);
             if (sysE1 > bestSys) bestSys = sysE1;
             if (st.targetRpe != null && Number.isFinite(Number(st.targetRpe))) {
               const logRpe = (ex.effortType || 'RPE') === 'RIR' ? (10 - Number(st.effort)) : Number(st.effort);
@@ -1685,9 +1967,13 @@
       const latestExp = exposures[exposures.length - 1];
       const gainPct = (anchorExp && latestExp && anchorExp.bestSys > 0 && exposures.length >= 3)
         ? +(((latestExp.bestSys - anchorExp.bestSys) / anchorExp.bestSys) * 100).toFixed(2) : null;
+      const twoWkCut = latestExp ? latestExp.ts - 16 * 864e5 : 0;
+      const last2WkExps = exposures.filter(e => e.ts >= twoWkCut);
+      const recent2WkGainPct = (last2WkExps.length >= 2 && last2WkExps[0].bestSys > 0)
+        ? +(((last2WkExps[last2WkExps.length - 1].bestSys - last2WkExps[0].bestSys) / last2WkExps[0].bestSys) * 100).toFixed(2) : null;
       const last3Ses = (userObj?.history || []).filter(s => !s.isSample).slice(0, 3);
       const recentBadReady = last3Ses.filter(s => s.readiness?.status === 'amber' || s.readiness?.status === 'red').length;
-      return { count: exposures.length, spanDays, gainPct, avgRpeDrift, driftCount: drifts.length, recentBadReady };
+      return { count: exposures.length, spanDays, gainPct, recent2WkGainPct, avgRpeDrift, driftCount: drifts.length, recentBadReady };
     }
 
     // Evidence-Based Adaptive Coach Engine (5 silent blending rules — Strict Method skips cleanly)
@@ -1720,6 +2006,19 @@
         o.adj = true;
         o.coachRule = 'fatigue';
         o.coachNote = 'Coach adapted · Submax back-offs for recovery';
+        return enforceLiftGuardrails(o);
+      }
+
+      // Systemic Load Spike Rail (7d:28d ACWR >= 1.35 -> proactive Polarized speed sets & -1 set)
+      const acwrState = computeCentralACWR(userObj, false);
+      if (acwrState.ready && acwrState.acwr >= 1.35) {
+        o.mode = 'RPE';
+        o.val = isMU ? 5.0 : 5.5;
+        o.sets = Math.max(1, (Number(o.sets) || 3) - 1);
+        if (o.topSingle) o.topRpe = snapHalf(Math.min(7.0, Math.max(5.5, (Number(o.topRpe) || 7.5) - 0.5)), 5.0, 7.0);
+        o.adj = true;
+        o.coachRule = 'acwr';
+        o.coachNote = 'Coach adapted · Easing systemic load spike';
         return enforceLiftGuardrails(o);
       }
 
@@ -1785,7 +2084,7 @@
 
       const o = { ...adapted, adj: true };
       const isMU = !!(ex?.isBallistic || liftKey === 'muscleup');
-      const handledByCoach = adapted.coachRule === 'joint' || adapted.coachRule === 'fatigue';
+      const handledByCoach = adapted.coachRule === 'joint' || adapted.coachRule === 'fatigue' || adapted.coachRule === 'acwr';
 
       if (ready.status === 'amber') {
         if (!handledByCoach) {
@@ -1864,10 +2163,13 @@
     const runAsk = () => { const f = askCb; askCb = null; closeM(); if (f) f(); };
 
     function showLoadInfo() {
-      const r = evalReadiness();
+      const r = evalReadiness(), ac = computeCentralACWR(U, true);
+      const trendLbl = !ac.ready ? 'Calibrating' : ac.status === 'overreaching' ? 'Overreaching' : ac.status === 'elevated' ? 'Elevated' : 'Balanced';
+      const trendCls = !ac.ready ? 't-blue' : ac.status === 'overreaching' ? 't-red' : ac.status === 'elevated' ? 't-amb' : 't-mint';
       openM(`<div class="mhead"><h3 class="h2">Readiness &amp; Load Index</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <div class="mbody">
           <div class="sub-blue rb"><span class="h3">Today's Readiness Score</span><span class="mono h2 c-blue">${r.score}</span></div>
+          <div class="sub-white rb"><div class="mw0"><div class="h3">Systemic Load Trend</div><div class="dm">${!ac.ready ? 'Builds over 2+ weeks of logged sessions' : 'Silent 7d vs 28d central load pacing'}</div></div><span class="tag ${trendCls}" style="border:1.5px solid var(--ink)">${trendLbl}</span></div>
           <div class="sub-flat col" style="gap:3px"><div class="h3">Unified Daily Readiness</div><div class="dm">Combines sleep, work/life fatigue, energy, available time, Joint-Watch flags, and your Stress Sensitivity tier.</div></div>
           <div class="sub-flat col" style="gap:3px"><div class="h3">Local Load</div><div class="dm">Tracks peripheral stimulating reps (0–3 RIR) per lift silently under the hood.</div></div>
           <div class="sub-flat col" style="gap:3px"><div class="h3">Joint-Watch Flags</div><div class="dm">Smooth 0.0–10.0 check-in sliders automatically cap heavy SBD targets when a flagged joint hits ≥5.0.</div></div>
@@ -2127,7 +2429,7 @@
         }
       } else {
         obj.meta[k][f] = Number(raw) || 0;
-        obj[k] = calcE1RM(obj.meta[k].w, obj.meta[k].r, obj.meta[k].rpe, 'RPE', true, cm.usesBW, bw);
+        obj[k] = calcE1RM(obj.meta[k].w, obj.meta[k].r, obj.meta[k].rpe, 'RPE', true, cm.usesBW, bw, cm.mainId);
       }
       const el = document.getElementById(`${sc}_${k}_b`);
       if (el) {
@@ -2509,10 +2811,10 @@
           ${autoBlk ? `
             <div class="sub-blue rb" style="padding:9px 11px">
               <div class="mw0">
-                <div class="row" style="gap:6px"><span class="dm" style="font-size:9.5px;font-weight:800;text-transform:uppercase">Auto Block &amp; Week</span><span class="wave-pill ${getWaveMeta(bs.weekNum).tone}">${esc(getWaveMeta(bs.weekNum).tag)}</span></div>
-                <div class="mono h3 c-blue" style="margin-top:3px">${esc(blkTag)} <span class="dm">(${bs.weekSessionsDone || 0}/${wkGoal} this wk · ${esc(getWaveMeta(bs.weekNum).desc)})</span></div>
+                <div class="row" style="gap:6px"><span class="dm" style="font-size:9.5px;font-weight:800;text-transform:uppercase">Auto Block &amp; Week</span><span class="wave-pill ${getWaveMeta(bs.weekNum, bs).tone}">${esc(getWaveMeta(bs.weekNum, bs).tag)}</span></div>
+                <div class="mono h3 c-blue" style="margin-top:3px">${esc(blkTag)} <span class="dm">(${bs.weekSessionsDone || 0}/${wkGoal} this wk · ${esc(getWaveMeta(bs.weekNum, bs).desc)})</span></div>
               </div>
-              <button class="bxs b-white c-blue s0" onclick="openBlockSummaryM(${bs.blockNum || 1},true)">Start New Block</button>
+              <button class="bxs b-white c-blue s0" onclick="openBlockSummaryM(${bs.blockNum || 1},true)">Pivot / New Block</button>
             </div>
             ${!must ? `<button class="btn bsm b-white bf" onclick="state.optCI=!state.optCI;render()">${state.optCI ? 'Hide Pre-Session Check-In' : '+ Optional Pre-Session Check-In'}</button>` : ''}
           ` : `
@@ -2768,7 +3070,7 @@
             </div>` : ''}
 
             <div class="col" style="gap:7px">${ex.sets.map((st, si) => {
-              const e1 = calcE1RM(st.w, st.r, st.e, ex.etype, isComp, usesBW, sesBW);
+              const e1 = calcE1RM(st.w, st.r, st.e, ex.etype, isComp, usesBW, sesBW, ex.liftId);
               const sysE1 = usesBW ? Math.round(sesBW + e1) : 0;
               const sug = ex.autoSug && ex.autoSug.targetSi === si && !st.dn ? ex.autoSug : null;
               return `${sug ? `<div class="autoreg-ban ${sug.type === 'stop' ? 'autoreg-stop' : sug.type === 'bump' ? 'autoreg-bump' : 'autoreg-drop'}">
@@ -2837,7 +3139,7 @@
       if (e.autoSug && e.autoSug.targetSi === si && f === 'w') e.autoSug = null;
       if (s.dn) {
         const pb = histBestE1RM(e.liftId);
-        const curE1 = calcE1RM(s.w, s.r, s.e, e.etype, !!(e.isSbd || e.isComp), !!e.usesBW, activeBW(U.activeSession));
+        const curE1 = calcE1RM(s.w, s.r, s.e, e.etype, !!(e.isSbd || e.isComp), !!e.usesBW, activeBW(U.activeSession), e.liftId);
         s.pr = pb !== null && curE1 > pb;
       }
       save(); renderKeepScroll(null);
@@ -2970,8 +3272,8 @@
       const nx = e.sets[nextIdx];
       const nxRpe = toRpe(nx.planE != null ? nx.planE : nx.e);
       const nxReps = Math.max(1, Number(nx.planR || nx.r) || 1);
-      const liveSysE1 = loggedSys / (pct1RM(s.r, loggedRpe) / 100);
-      const rawNextSys = liveSysE1 * (pct1RM(nxReps, nxRpe) / 100);
+      const liveSysE1 = loggedSys / (pct1RM(s.r, loggedRpe, e.liftId) / 100);
+      const rawNextSys = liveSysE1 * (pct1RM(nxReps, nxRpe, e.liftId) / 100);
       const rawNew = usesBW ? (rawNextSys - bw) : rawNextSys;
       const curNxSys = bw + (Number(nx.w) || 0);
       const drop5W = usesBW ? roundBeltLoad(curNxSys * 0.95 - bw, u) : roundEquipLoad(Math.max(step, Number(nx.w) * 0.95), e, u);
@@ -3089,7 +3391,7 @@
       s.dn = !s.dn;
       const u = U.profile.unit, isComp = !!(e.isSbd || e.isComp), usesBW = !!e.usesBW, bw = usesBW ? activeBW(ses) : 0;
       if (s.dn) {
-        const curE1 = calcE1RM(s.w, s.r, s.e, e.etype, isComp, usesBW, bw);
+        const curE1 = calcE1RM(s.w, s.r, s.e, e.etype, isComp, usesBW, bw, e.liftId);
         const prevBest = histBestE1RM(e.liftId);
         s.pr = prevBest !== null && curE1 > prevBest;
         if (s.pr) toast(`🏆 NEW PR on ${e.name}! e1RM ${fmtBeltWeight(curE1, usesBW, u, true)}`, 'amb');
@@ -3099,12 +3401,12 @@
       }
       if (s.dn && isComp && s.top && (bw + Number(s.w)) > 0) {
         // Rule 1: Top-Single Preservation in Total System Load
-        const liveSys1RM = calcTotalSysE1RM(s.w, s.r, s.e, 'RPE', usesBW, bw);
+        const liveSys1RM = calcTotalSysE1RM(s.w, s.r, s.e, 'RPE', usesBW, bw, e.liftId);
         const sl = e.slot || {}, sysTop = bw + Number(s.w);
         let backSys = 0;
         if (sl.mode === '%Single') backSys = sysTop * ((Number(sl.val) || 80) / 100);
         else if (sl.mode === '%1RM') backSys = liveSys1RM * ((Number(sl.val) || 75) / 100);
-        else backSys = liveSys1RM * (pct1RM(e.sets[1]?.r || 2, snapHalf(sl.val || 5.5, 4.5, 10)) / 100);
+        else backSys = liveSys1RM * (pct1RM(e.sets[1]?.r || 2, snapHalf(sl.val || 5.5, 4.5, 10), e.liftId) / 100);
         const bwLoad = usesBW ? roundBeltLoad(backSys - bw, u) : roundLoad(backSys, u);
         let cnt = 0;
         e.sets.forEach((b, i) => { if (i > 0 && !b.dn && !b.custom && (usesBW || bwLoad > 0)) { b.w = bwLoad; b.planW = bwLoad; cnt++; } });
@@ -3150,7 +3452,7 @@
           return {
             weight: Number(x.w) || 0, reps: Number(x.r) || 1, effort: Number(x.e), targetRpe: planRpe,
             top: !!x.top, pr: !!x.pr,
-            e1rm: calcE1RM(x.w, x.r, x.e, ex.etype, isComp, usesBW, sesBW),
+            e1rm: calcE1RM(x.w, x.r, x.e, ex.etype, isComp, usesBW, sesBW, ex.liftId),
             localLoad: ld.local, centralLoad: ld.central
           };
         });
@@ -3170,23 +3472,56 @@
 
       let rolledBlockNum = null;
       if (isAutoBlock()) {
-        if (!U.blockState) U.blockState = defBlockState(U.sbdBaselines);
+        if (!U.blockState) U.blockState = defBlockState(U.sbdBaselines, U.profile.coachStyle);
+        recordBlockPeaks(rec, U);
         const bs = U.blockState, target = Math.max(1, Number(U.profile.weeklyDays) || 3), bWks = Math.max(1, Number(bs.blockWeeks) || 4);
+        const cMode = effectiveCycleMode(U);
         bs.weekSessionsDone = (Number(bs.weekSessionsDone) || 0) + 1;
         if (bs.weekSessionsDone >= target) {
           bs.weekSessionsDone = 0;
-          if ((bs.weekNum || 1) < bWks) {
-            bs.weekNum = (bs.weekNum || 1) + 1;
-            toast(`Advanced to Block ${bs.blockNum} · Wk ${bs.weekNum}`, 'blue');
-          } else {
+          const finishBlockRoll = () => {
             rolledBlockNum = bs.blockNum || 1;
+            recordTtpHistoryFromBlock(bs, U);
             const prevStarts = { ...(bs.startBaselines || {}) };
+            const prevPeaks = { ...(bs.peakWeekByLift || {}) };
             const nxStarts = {};
             ALL_COMP_KEYS.forEach(k => { nxStarts[k] = anchor1RM(k); });
             U.blockState = {
               blockNum: rolledBlockNum + 1, weekNum: 1, blockWeeks: bWks, weekSessionsDone: 0,
-              startBaselines: nxStarts, lastCompletedStarts: prevStarts
+              cycleMode: bs.cycleMode || cMode, phase: 'intro',
+              peakWeekByLift: {}, peakSysByLift: {},
+              startBaselines: nxStarts, lastCompletedStarts: prevStarts, lastCompletedPeaks: prevPeaks
             };
+          };
+          if (cMode === 'fixed') {
+            if ((bs.weekNum || 1) < bWks) {
+              bs.weekNum = (bs.weekNum || 1) + 1;
+              bs.phase = bs.weekNum === 2 ? 'build' : bs.weekNum === 3 ? 'peak' : 'pivot';
+              toast(`Advanced to Block ${bs.blockNum} · Wk ${bs.weekNum}`, 'blue');
+            } else {
+              finishBlockRoll();
+            }
+          } else {
+            const curWk = Math.max(1, Number(bs.weekNum) || 1);
+            if (bs.phase === 'pivot') {
+              finishBlockRoll();
+            } else if (curWk === 1) {
+              bs.weekNum = 2; bs.phase = 'build';
+              toast(`Advanced to Block ${bs.blockNum} · Wk 2 (Base)`, 'blue');
+            } else if (curWk === 2) {
+              bs.weekNum = 3; bs.phase = 'peak';
+              toast(`Advanced to Block ${bs.blockNum} · Wk 3 (Peak)`, 'blue');
+            } else {
+              const gate = evaluateDynamicWeekGate(U);
+              bs.weekNum = curWk + 1;
+              if (gate.shouldPivot) {
+                bs.phase = 'pivot';
+                toast(`Pivot week triggered for Wk ${bs.weekNum} (${gate.reason})`, 'amb');
+              } else {
+                bs.phase = 'peak';
+                toast(`Momentum solid — extending Block ${bs.blockNum} to Wk ${bs.weekNum}`, 'mint');
+              }
+            }
           }
         }
       }
@@ -3220,9 +3555,17 @@
       });
       return { best, sesCount };
     }
+    function triggerManualPivot() {
+      if (!U.blockState) U.blockState = defBlockState(U.sbdBaselines, U.profile.coachStyle);
+      U.blockState.phase = 'pivot';
+      if (effectiveCycleMode(U) === 'fixed') U.blockState.weekNum = 4;
+      save(); closeM(); render();
+      toast(`Switched Block ${U.blockState.blockNum} to Pivot Deload`, 'amb');
+    }
     function openBlockSummaryM(completedNum, isManual = false) {
-      const u = U.profile.unit, bs = U.blockState || defBlockState(U.sbdBaselines);
+      const u = U.profile.unit, bs = U.blockState || defBlockState(U.sbdBaselines, U.profile.coachStyle);
       const srcStarts = (!isManual && bs.lastCompletedStarts) ? bs.lastCompletedStarts : bs.startBaselines;
+      const srcPeaks = (!isManual && bs.lastCompletedPeaks) ? bs.lastCompletedPeaks : (bs.peakWeekByLift || {});
       const keys = activeCompKeys();
       const { best, sesCount } = computeBlockBestSbd(completedNum);
       const nextNum = completedNum + 1;
@@ -3233,13 +3576,23 @@
         const diff = (hi !== null && st !== null) ? +(hi - st).toFixed(1) : null;
         const dCls = diff == null ? 'dm' : diff > 0 ? 'c-mint' : diff < 0 ? 'c-red' : 'dm';
         const rpeTxt = h.driftCount ? `RPE drift ${h.avgRpeDrift >= 0 ? '+' : ''}${h.avgRpeDrift.toFixed(1)}` : 'No RPE drift';
+        const pkWk = Number(srcPeaks?.[k]) || null;
+        const avgT = avgLiftTTP(k, U);
+        const ttpParts = [];
+        if (pkWk) ttpParts.push(`Peaked Wk ${pkWk}`);
+        if (avgT !== null) ttpParts.push(`Avg TTP ${avgT} wks`);
+        const ttpTxt = ttpParts.join(' · ');
         if (!coachTip && h.driftCount >= 2 && h.avgRpeDrift >= 0.75) {
           coachTip = { lbl: `Switch next block to Polarized (${cm.short} overshot RPE)`, method: 'polarized' };
         } else if (!coachTip && diff !== null && diff <= 0 && U.sbdPrefs?.method === 'skill') {
           coachTip = { lbl: `Try Heavy Single + Back-Offs next block (${cm.short} stalled)`, method: 'anchor' };
         }
         return `<div class="sub-white rb" style="padding:9px 11px">
-          <div class="mw0"><div class="h3">${cm.name}</div><div class="dm mono">Start: ${st !== null ? fmtBeltWeight(st, cm.usesBW, u, true) : '—'} · ${rpeTxt}</div></div>
+          <div class="mw0">
+            <div class="h3">${cm.name}</div>
+            <div class="dm mono">Start: ${st !== null ? fmtBeltWeight(st, cm.usesBW, u, true) : '—'} · ${rpeTxt}</div>
+            ${ttpTxt ? `<div class="dm mono c-blue" style="font-size:10px;margin-top:2px">${esc(ttpTxt)}</div>` : ''}
+          </div>
           <div style="text-align:right" class="mono s0">
             <div class="h3 c-blue">Best: ${hi !== null ? fmtBeltWeight(hi, cm.usesBW, u, true) : 'No logs'}</div>
             ${diff != null ? `<div class="${dCls}" style="font-size:10.5px;font-weight:900">${diff > 0 ? '+' : ''}${diff}${u}</div>` : '<div class="dm" style="font-size:10px">—</div>'}
@@ -3247,9 +3600,10 @@
         </div>`;
       }).join('');
       const hasBest = keys.some(k => best[k] !== null);
+      const canManualPivot = isManual && bs.phase !== 'pivot';
       openM(`<div class="mhead"><div><h3 class="h2">Block ${completedNum} Coaching Review</h3><div class="dm">${sesCount} session${sesCount === 1 ? '' : 's'} logged · Ready for Block ${nextNum}</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <div class="mbody">
-          <div class="sub-blue dm" style="color:var(--ink)">Starting 1RMs vs. best e1RMs hit across your active ${compModeLabel()} lifts.</div>
+          <div class="sub-blue dm" style="color:var(--ink)">Starting 1RMs vs. best e1RMs &amp; Time-to-Peak across your active ${compModeLabel()} lifts.</div>
           <div class="col" style="gap:7px">${rows}</div>
           ${coachTip ? `<div class="sub-white rb" style="background:var(--amb-soft);padding:9px 11px;gap:8px">
             <div class="mw0"><div class="dm" style="font-size:9.5px;font-weight:900;color:var(--amb);text-transform:uppercase">Next-Block Suggestion</div><div style="font-size:11.5px;font-weight:800">${esc(coachTip.lbl)}</div></div>
@@ -3258,12 +3612,14 @@
         </div>
         <div class="mfoot" style="flex-wrap:wrap">
           ${isManual ? '<button class="btn bsm b-white" onclick="closeM()">Cancel</button>' : ''}
-          <button class="btn bsm b-white" onclick="rollToBlock(${nextNum},false)">Keep 1RMs → Block ${nextNum}</button>
-          <button class="btn bsm b-blue" ${!hasBest ? 'disabled' : ''} onclick="rollToBlock(${nextNum},true)">Update 1RMs for Block ${nextNum}</button>
+          ${canManualPivot ? '<button class="btn bsm b-amb-p" onclick="triggerManualPivot()">Trigger Pivot Wk</button>' : ''}
+          <button class="btn bsm b-white" onclick="rollToBlock(${nextNum},false,${isManual ? 'true' : 'false'})">Keep 1RMs → Block ${nextNum}</button>
+          <button class="btn bsm b-blue" ${!hasBest ? 'disabled' : ''} onclick="rollToBlock(${nextNum},true,${isManual ? 'true' : 'false'})">Update 1RMs for Block ${nextNum}</button>
         </div>`);
     }
-    function rollToBlock(nextNum, updateRms) {
+    function rollToBlock(nextNum, updateRms, isManual = false) {
       const completedNum = Math.max(1, nextNum - 1), u = U.profile.unit;
+      if (isManual && U.blockState) recordTtpHistoryFromBlock(U.blockState, U);
       const { best } = computeBlockBestSbd(completedNum);
       if (updateRms) {
         activeCompKeys().forEach(k => {
@@ -3272,8 +3628,10 @@
       }
       const nxStarts = {};
       ALL_COMP_KEYS.forEach(k => { nxStarts[k] = anchor1RM(k); });
+      const prevMode = U.blockState?.cycleMode || effectiveCycleMode(U);
       U.blockState = {
         blockNum: nextNum, weekNum: 1, blockWeeks: U.blockState?.blockWeeks || 4, weekSessionsDone: 0,
+        cycleMode: prevMode, phase: 'intro', peakWeekByLift: {}, peakSysByLift: {},
         startBaselines: nxStarts
       };
       save(); closeM(); render();
@@ -3401,8 +3759,8 @@
       const br = parseInt(String(sl.reps), 10) || 2;
       const effPct = sl.mode === '%1RM'
         ? (Number(sl.val) || 75)
-        : pct1RM(1, sl.topRpe || 7.5) * ((Number(sl.val) || 80) / 100);
-      return effPct <= pct1RM(br, 6.0) + 0.2;
+        : pct1RM(1, sl.topRpe || 7.5, sl.liftId) * ((Number(sl.val) || 80) / 100);
+      return effPct <= pct1RM(br, 6.0, sl.liftId) + 0.2;
     }
     function computeWeeklyMuscleVolume() {
       const map = {};
@@ -3725,12 +4083,21 @@
             </div>
 
             ${p.sbdMode === 'auto' ? `
-              <div class="sub-white rb" style="padding:9px 11px">
-                <div class="mw0">
-                  <div class="row" style="gap:6px"><span class="dm" style="font-size:9.5px;font-weight:800;text-transform:uppercase">Active Block Cycle</span><span class="wave-pill ${getWaveMeta(U.blockState?.weekNum).tone}">${esc(getWaveMeta(U.blockState?.weekNum).tag)}</span></div>
-                  <div class="mono h3 c-blue" style="margin-top:3px">${esc(currentBlockTag())} <span class="dm">(${U.blockState?.weekSessionsDone || 0}/${U.profile.weeklyDays} · ${esc(getWaveMeta(U.blockState?.weekNum).desc)})</span></div>
+              <div class="sub-white col" style="gap:7px;padding:9px 11px">
+                <div class="rb">
+                  <div class="mw0">
+                    <div class="row" style="gap:6px"><span class="dm" style="font-size:9.5px;font-weight:800;text-transform:uppercase">Active Block Cycle</span><span class="wave-pill ${getWaveMeta(U.blockState?.weekNum, U.blockState).tone}">${esc(getWaveMeta(U.blockState?.weekNum, U.blockState).tag)}</span></div>
+                    <div class="mono h3 c-blue" style="margin-top:3px">${esc(currentBlockTag())} <span class="dm">(${U.blockState?.weekSessionsDone || 0}/${U.profile.weeklyDays} · ${esc(getWaveMeta(U.blockState?.weekNum, U.blockState).desc)})</span></div>
+                  </div>
+                  <button class="bxs b-blue-p s0" onclick="openBlockSummaryM(${U.blockState?.blockNum || 1},true)">Pivot / New Block</button>
                 </div>
-                <button class="bxs b-blue-p s0" onclick="openBlockSummaryM(${U.blockState?.blockNum || 1},true)">Start New Block</button>
+                <div class="rb" style="gap:8px;padding-top:6px;border-top:1px dashed #CBD5E1">
+                  <span class="dm" style="font-size:10.5px;font-weight:800">Cycle</span>
+                  <div class="row s0" style="gap:4px">
+                    <button class="bxs ${effectiveCycleMode(U) === 'dynamic' ? 'b-blue' : 'b-white'}" style="min-height:25px;font-size:10px" ${coachStyle === 'strict' ? 'disabled title="Switch to Adaptive Coach for Dynamic cycle"' : ''} onclick="setBlockCycleMode('dynamic')">Dynamic</button>
+                    <button class="bxs ${effectiveCycleMode(U) === 'fixed' ? 'b-blue' : 'b-white'}" style="min-height:25px;font-size:10px" onclick="setBlockCycleMode('fixed')">Fixed 4-Wk</button>
+                  </div>
+                </div>
               </div>
 
               <div class="sub-flat col" style="gap:7px">
@@ -3784,10 +4151,32 @@
         ${renderLibrary()}`;
     }
 
+    function setBlockCycleMode(m) {
+      if (!U.blockState) U.blockState = defBlockState(U.sbdBaselines, U.profile.coachStyle);
+      const next = m === 'fixed' ? 'fixed' : 'dynamic';
+      if (next === 'dynamic' && (U.profile.coachStyle || 'adaptive') === 'strict') {
+        U.profile.coachStyle = 'adaptive';
+      }
+      U.blockState.cycleMode = next;
+      if (next === 'fixed') {
+        U.blockState.weekNum = Math.min(4, Math.max(1, Number(U.blockState.weekNum) || 1));
+        U.blockState.phase = U.blockState.weekNum === 1 ? 'intro' : U.blockState.weekNum === 2 ? 'build' : U.blockState.weekNum === 3 ? 'peak' : 'pivot';
+      }
+      save(); renderKeepScroll();
+      toast(next === 'dynamic' ? 'Block Cycle: Dynamic Time-to-Peak' : 'Block Cycle: Fixed 4-Wk', 'blue');
+    }
     function setCoachStyle(st) {
       U.profile.coachStyle = st === 'strict' ? 'strict' : 'adaptive';
+      if (!U.blockState) U.blockState = defBlockState(U.sbdBaselines, U.profile.coachStyle);
+      if (U.profile.coachStyle === 'strict') {
+        U.blockState.cycleMode = 'fixed';
+        U.blockState.weekNum = Math.min(4, Math.max(1, Number(U.blockState.weekNum) || 1));
+        U.blockState.phase = U.blockState.weekNum === 1 ? 'intro' : U.blockState.weekNum === 2 ? 'build' : U.blockState.weekNum === 3 ? 'peak' : 'pivot';
+      } else if (!U.blockState.cycleMode) {
+        U.blockState.cycleMode = 'dynamic';
+      }
       save(); renderKeepScroll();
-      toast(st === 'strict' ? 'Coaching Style: Strict Method' : 'Coaching Style: Adaptive Coach', 'blue');
+      toast(st === 'strict' ? 'Coaching Style: Strict Method (Fixed 4-Wk)' : 'Coaching Style: Adaptive Coach', 'blue');
     }
     function setTrainMode(modeId) {
       if (!['hyp', 'pl', 'sl', 'hybrid'].includes(modeId)) return;
@@ -3820,7 +4209,7 @@
       openM(`<div class="mhead"><h3 class="h2">${idx >= 0 ? 'Edit' : 'Add'} ${compModeLabel() || 'Comp'} Slot</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <form onsubmit="saveSbdSlot(event,'${dayId}',${idx})"><div class="mbody">
           <div><label class="lbl">Training Day</label><select class="sel ism" name="targetDay">${U.days.map(x => `<option value="${x.id}" ${x.id === dayId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
-          <div><label class="lbl">Competition Lift / Variation</label><select class="sel ism" name="liftId">${opts.map(v => `<option value="${v.id}" ${cur.liftId === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>
+          <div><label class="lbl">Competition Lift / Variation</label><select class="sel ism" name="liftId" onchange="const el=document.getElementById('slotVarNote');if(el){const t=fmtVariationRatioNote(this.value);el.textContent=t;el.style.display=t?'':'none';}">${opts.map(v => `<option value="${v.id}" ${cur.liftId === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select><div id="slotVarNote" class="dm mono" style="margin-top:4px;font-size:10.5px;${fmtVariationRatioNote(cur.liftId) ? '' : 'display:none'}">${esc(fmtVariationRatioNote(cur.liftId))}</div></div>
           <div class="g2">
             <div><label class="lbl">Top Single (1×1)</label><select class="sel ism" name="topSingle"><option value="1" ${cur.topSingle ? 'selected' : ''}>Yes (1×1)</option><option value="0" ${!cur.topSingle ? 'selected' : ''}>No Singles</option></select></div>
             <div><label class="lbl">Top Single RPE (0.5)</label><select class="sel ism mono" name="topRpe">${rOpts.map(r => `<option value="${r}" ${Number(cur.topRpe) === r ? 'selected' : ''}>${r.toFixed(1)}</option>`).join('')}</select></div>
@@ -4973,8 +5362,10 @@
       const selPt = ser?.win?.length ? ser.win[(state.pNode != null && state.pNode < ser.win.length) ? state.pNode : ser.win.length - 1] : null;
       const showTonKpi = isCompLift && state.pMetric === 'tonnage';
       const usesBW = !!ser?.usesBW;
+      const varNote = act ? fmtVariationRatioNote(act.id) : '';
       return `
         ${filt.length ? `<select class="sel ism" style="font-weight:800" onchange="state.pLift=this.value;state.pNode=null;refreshProgBody()">${filt.map(l => `<option value="${l.id}" ${l.id === state.pLift ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>` : '<div class="empty">No matching lifts.</div>'}
+        ${varNote ? `<div class="dm mono" style="font-size:10.5px;margin-top:-4px;color:var(--blue-d)">${esc(varNote)}</div>` : ''}
         ${act && ser ? `
           ${isCompLift
             ? `<div class="seg seg3"><button class="sb ${state.pMetric === 'e1rm' ? 'on' : ''}" onclick="state.pMetric='e1rm';refreshProgBody()">e1RM</button><button class="sb ${state.pMetric === 'topWeight' ? 'on' : ''}" onclick="state.pMetric='topWeight';refreshProgBody()">Top Set</button><button class="sb ${state.pMetric === 'tonnage' ? 'on' : ''}" onclick="state.pMetric='tonnage';refreshProgBody()">Tonnage</button></div>`
@@ -5102,7 +5493,7 @@
       st.reps = Math.max(1, Math.round(Number(fd.get('r')) || 1));
       st.effort = snapHalf(fd.get('e'), 0, 10);
       const cm = ex.cenMult || meta?.cenMult || 0.75, ld = calcSetLoad(st.reps, st.effort, ex.effortType || 'RIR', cm);
-      st.e1rm = calcE1RM(st.weight, st.reps, st.effort, ex.effortType || 'RIR', isComp, usesBW, sesBW); st.localLoad = ld.local; st.centralLoad = ld.central;
+      st.e1rm = calcE1RM(st.weight, st.reps, st.effort, ex.effortType || 'RIR', isComp, usesBW, sesBW, ex.liftId); st.localLoad = ld.local; st.centralLoad = ld.central;
       let tl = 0, tc = 0, ts = 0; s.exercises.forEach(x => x.sets.forEach(z => { ts++; tl += Number(z.localLoad) || 0; tc += Number(z.centralLoad) || 0; }));
       s.totalSets = ts; s.totalLocal = +tl.toFixed(2); s.totalCentral = +tc.toFixed(2);
       save(); closeM(); renderKeepScroll(null); toast('Set updated', 'mint');
@@ -5118,10 +5509,11 @@
       refreshRpeWeights();
     }
     function refreshRpeWeights() {
-      const rm = Number(state.rpe1rm) || 0, u = U.profile.unit;
+      const rm = Number(state.rpe1rm) || 0, u = U.profile.unit, isBal = state.rpeCurve === 'ballistic';
       document.querySelectorAll('.rw-w').forEach(el => {
-        const r = Number(el.dataset.r), c = Number(el.dataset.c), p = Number(U.rpeTable?.[r]?.[c] ?? DEF_RPE[r][c]);
-        el.textContent = rm > 0 ? `${roundLoad(rm * (p / 100), u)}` : '—';
+        const r = Number(el.dataset.r), c = Number(el.dataset.c);
+        const p = isBal ? Number(DEF_BALLISTIC_RPE?.[r]?.[c] ?? 75) : Number(U.rpeTable?.[r]?.[c] ?? DEF_RPE[r][c]);
+        el.textContent = rm > 0 ? `${isBal ? roundBeltLoad(rm * (p / 100), u) : roundLoad(rm * (p / 100), u)}` : '—';
       });
     }
     function setRpePct(r, c, val) {
@@ -5179,11 +5571,15 @@
 
         <section class="card col">
           <div class="rb">
-            <div><h2 class="h2">Custom RPE Weight Chart</h2><div class="dm">Top-left 1RM auto-fills rounded ${st}${u} loads (0.5 RPE steps).</div></div>
-            <div class="row s0" style="gap:4px">
+            <div><h2 class="h2">Custom RPE Weight Chart</h2><div class="dm">${state.rpeCurve === 'ballistic' ? `Ballistic MU curve (steeper drop-off · ${stepBeltW(u)}${u} steps).` : `Top-left 1RM auto-fills rounded ${st}${u} loads (0.5 RPE steps).`}</div></div>
+            ${state.rpeCurve === 'ballistic' ? '' : `<div class="row s0" style="gap:4px">
               <button class="bxs ${state.rpeEditPct ? 'b-blue' : 'b-white'}" onclick="state.rpeEditPct=!state.rpeEditPct;renderKeepScroll(null)">${state.rpeEditPct ? 'Weights' : 'Edit %'}</button>
               <button class="bxs b-white" onclick="U.rpeTable=JSON.parse(JSON.stringify(DEF_RPE));save();renderKeepScroll(null);toast('RPE chart reset','blue')">Reset</button>
-            </div>
+            </div>`}
+          </div>
+          <div class="seg">
+            <button class="sb ${state.rpeCurve !== 'ballistic' ? 'on' : ''}" onclick="state.rpeCurve='barbell';renderKeepScroll(null)">Master Barbell</button>
+            <button class="sb ${state.rpeCurve === 'ballistic' ? 'on' : ''}" onclick="state.rpeCurve='ballistic';state.rpeEditPct=false;renderKeepScroll(null)">Ballistic (MU)</button>
           </div>
           <div class="rw">
             ${rpePicks.map(([l, v]) => `<button class="bxs ${v ? 'b-blue-p' : 'b-white'} mono" ${!v ? 'disabled' : ''} onclick="setRpeChart1RM(${v})">${l}: ${v ? v + u : '—'}</button>`).join('')}
@@ -5193,19 +5589,20 @@
               <thead>
                 <tr>
                   <th style="padding:5px 4px;background:var(--blue-bg)">
-                    <div style="font-size:8.5px;color:var(--blue-d);font-weight:900;margin-bottom:2px">1RM (${u})</div>
-                    <input id="rpe1rmIn" class="rm1-inp" type="number" step="${st}" min="0" value="${state.rpe1rm || ''}" placeholder="1RM" oninput="setRpeChart1RM(this.value)" />
+                    <div style="font-size:8.5px;color:var(--blue-d);font-weight:900;margin-bottom:2px">${state.rpeCurve === 'ballistic' ? `Sys 1RM (${u})` : `1RM (${u})`}</div>
+                    <input id="rpe1rmIn" class="rm1-inp" type="number" step="${state.rpeCurve === 'ballistic' ? stepBeltW(u) : st}" min="0" value="${state.rpe1rm || ''}" placeholder="1RM" oninput="setRpeChart1RM(this.value)" />
                   </th>
                   ${RPE_COLS.map(c => `<th class="c-blue">${c.toFixed(1)}</th>`).join('')}
                 </tr>
               </thead>
               <tbody>
-                ${[1,2,3,4,5,6,7,8,9,10].map(r => `<tr>
+                ${(state.rpeCurve === 'ballistic' ? [1,2,3,4,5] : [1,2,3,4,5,6,7,8,9,10]).map(r => `<tr>
                   <td style="font-weight:900;color:var(--slate);background:var(--canvas)">${r}r</td>
                   ${RPE_COLS.map(c => {
-                    const pct = Number(U.rpeTable?.[r]?.[c] ?? DEF_RPE[r][c]);
-                    const wt = state.rpe1rm > 0 ? roundLoad(state.rpe1rm * (pct / 100), u) : '—';
-                    return `<td>${state.rpeEditPct
+                    const isBal = state.rpeCurve === 'ballistic';
+                    const pct = isBal ? Number(DEF_BALLISTIC_RPE[r][c]) : Number(U.rpeTable?.[r]?.[c] ?? DEF_RPE[r][c]);
+                    const wt = state.rpe1rm > 0 ? (isBal ? roundBeltLoad(state.rpe1rm * (pct / 100), u) : roundLoad(state.rpe1rm * (pct / 100), u)) : '—';
+                    return `<td>${(!isBal && state.rpeEditPct)
                       ? `<input class="rw-p" type="number" step="0.1" min="40" max="100" value="${pct}" onchange="setRpePct(${r},${c},this.value)" />`
                       : `<div class="rw-w" data-r="${r}" data-c="${c}">${wt}</div><div class="dm" style="font-size:8.5px">${pct}%</div>`}</td>`;
                   }).join('')}
@@ -5316,12 +5713,13 @@
           const db = defBase(), sbMeta = {};
           ALL_COMP_KEYS.forEach(k => { sbMeta[k] = { ...db.meta[k], ...(imp.sbdBaselines?.meta?.[k] || {}) }; });
           const sb = { ...db, ...(imp.sbdBaselines || {}), meta: sbMeta };
+          const impProf = migrateProfile(imp.profile, b.profile);
           U = {
             ...b, ...imp, id: activeId, username: U.username, onboarded: true,
-            profile: migrateProfile(imp.profile, b.profile),
+            profile: impProf,
             sbdPrefs: { ...b.sbdPrefs, ...(imp.sbdPrefs || {}), freq: { ...b.sbdPrefs.freq, ...(imp.sbdPrefs?.freq || {}) } },
             sbdBaselines: sb,
-            blockState: imp.blockState ? { ...b.blockState, ...imp.blockState, startBaselines: { ...defBlockState(sb).startBaselines, ...(imp.blockState.startBaselines || {}) } } : defBlockState(sb),
+            blockState: migrateBlockState(imp.blockState, sb, impProf.coachStyle),
             schedule: (imp.schedule && typeof imp.schedule === 'object') ? imp.schedule : {},
             exNotes: (imp.exNotes && typeof imp.exNotes === 'object') ? imp.exNotes : {},
             days: imp.days.map(d => ({ sbdSlots: [], items: [], ...d, name: DAY_MIG[d.name] || d.name }))
