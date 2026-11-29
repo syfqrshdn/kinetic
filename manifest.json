@@ -1,0 +1,19 @@
+{
+  "name": "KINETIC \u2014 Strength & Load Index",
+  "short_name": "KINETIC",
+  "description": "Offline-first strength, powerlifting, streetlifting & hypertrophy training tracker.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FEF9EC",
+  "theme_color": "#FEF9EC",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='28' fill='%232563EB'/%3E%3Cpath d='M18 66h14l12-28 20 52 16-36 10 12h14' fill='none' stroke='%23FFFFFF' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

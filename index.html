@@ -8,6 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="KINETIC" />
+  <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='28' fill='%232563EB'/%3E%3Cpath d='M18 66h14l12-28 20 52 16-36 10 12h14' fill='none' stroke='%23FFFFFF' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='28' fill='%232563EB'/%3E%3Cpath d='M18 66h14l12-28 20 52 16-36 10 12h14' fill='none' stroke='%23FFFFFF' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <title>KINETIC — Strength &amp; Load Index</title>
@@ -566,6 +567,8 @@
     .att-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 5px; }
     .att-box { background: var(--canvas); border: 1.5px solid #CBD5E1; border-radius: 10px; padding: 5px 4px; text-align: center; }
     .att-box.hi { background: var(--blue-soft); border-color: var(--ink); }
+    .ton-leg { display: flex; flex-wrap: wrap; gap: 6px 10px; padding: 0 4px 6px; font-size: 10px; font-weight: 800; }
+    .ton-chip { display: inline-flex; align-items: center; gap: 4px; }
   </style>
 </head>
 <body>
@@ -585,9 +588,22 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.6';
+    const APP_VERSION = 'v1.7';
     const WEEKDAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
     const CTX_TAGS = [['raw','Raw'],['sleeves','Sleeves'],['grind','Grind'],['miss','Miss']];
+    const LIFT_CTX_MAP = {
+      squat: ['raw','sleeves','grind','miss'],
+      deadlift: ['raw','grind','miss'],
+      bench: ['grind','miss'],
+      pullup: ['grind','miss'],
+      dip: ['grind','miss'],
+      muscleup: ['miss']
+    };
+    function allowedCtxTagsForLift(compKey) {
+      const allow = LIFT_CTX_MAP[compKey] || [];
+      return CTX_TAGS.filter(([k]) => allow.includes(k));
+    }
+    const LIFT_COLORS = { squat: '#2563EB', bench: '#F97316', deadlift: '#15803D', muscleup: '#7C3AED', pullup: '#0891B2', dip: '#D97706' };
     const K_REG = 'kinetic_accounts_v8', K_ACT = 'kinetic_active_v8', K_PFX = 'kinetic_u_';
     const MUSCLES = ['Quads','Hamstrings','Glutes','Adductors','Chest','Lats','Upper Back','Shoulders','Biceps','Triceps','Calves/Core'];
     const EQUIPS = ['All','Bodyweight','Machine','Cable','Dumbbell','Barbell'];
@@ -800,7 +816,7 @@
       pSearch: '', pMuscle: 'All', pEquip: 'All', pLift: null, pMetric: 'e1rm', pWin: 'all', pNode: null, pWeekMetric: 'sets',
       volOpen: true, openSetPlan: new Set(),
       arrScope: 'both', arrDay: 'all', arrTarget: 'both', undoArrange: null, lastAutoUndo: null,
-      rpe1rm: 0, rpeEditPct: false, rpeCurve: 'barbell', openHist: new Set(),
+      rpe1rm: 0, rpeEditPct: false, rpeLift: null, pWeekSel: null, openHist: new Set(),
       calYear: new Date().getFullYear(), calMonth: new Date().getMonth(), calSel: null, swapQ: ''
     };
     const tm = { open: false, run: false, dn: false, dur: 120, rem: 120, endAt: null, why: 'PCr Resynthesis', iid: null };
@@ -880,21 +896,46 @@
       const st = weekStartTs();
       return (U?.history || []).reduce((a, s) => new Date(s.date).getTime() >= st ? a + (Number(s.totalSets) || 0) : a, 0);
     }
-    function elapsedMins() {
+    const MAIN_LIFT_IDS = new Set(Object.values(SBD_MAIN));
+    const isMainCompLift = liftId => MAIN_LIFT_IDS.has(liftId);
+    function elapsedSecs() {
       if (!U?.activeSession?.started) return 0;
-      return Math.max(0, Math.floor((Date.now() - new Date(U.activeSession.started).getTime()) / 60000));
+      return Math.max(0, Math.floor((Date.now() - new Date(U.activeSession.started).getTime()) / 1000));
+    }
+    function elapsedMins() { return Math.floor(elapsedSecs() / 60); }
+    function fmtDuration(sec) {
+      const s = Math.max(0, Math.round(Number(sec) || 0));
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+      if (h > 0) return `${h}h ${m < 10 ? '0' : ''}${m}m`;
+      if (m > 0) return `${m}m ${r < 10 ? '0' : ''}${r}s`;
+      return `${r}s`;
+    }
+    function fmtDurationShort(sec) {
+      const s = Math.max(0, Math.round(Number(sec) || 0));
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+      if (h > 0) return `${h}h ${m}m`;
+      return `${Math.max(1, Math.round(s / 60))}m`;
     }
     function syncLiveClock() {
       if (!U?.activeSession) return;
-      const m = elapsedMins(), cap = Number(U.profile?.timeCap) || 60;
+      const sec = elapsedSecs(), m = Math.floor(sec / 60), cap = Number(U.profile?.timeCap) || 60;
       const el = document.getElementById('live-elapsed-val');
-      if (el) el.textContent = `${m}m/${cap}m`;
+      if (el) {
+        el.textContent = sec < 3600 ? `${m}:${(sec % 60) < 10 ? '0' : ''}${sec % 60}` : fmtDuration(sec);
+        const kpi = el.closest('.kpi');
+        if (kpi) {
+          kpi.classList.toggle('kpi-red', m > cap);
+          kpi.classList.toggle('kpi-amb', m <= cap);
+          el.classList.toggle('c-red', m > cap);
+          el.classList.toggle('c-amb', m <= cap);
+        }
+      }
       const bn = document.getElementById('live-banner-min');
-      if (bn) bn.textContent = `${m}m`;
+      if (bn) bn.textContent = sec < 3600 ? `${m}m` : fmtDurationShort(sec);
     }
     function ensureLiveClock() {
       if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; }
-      if (U?.activeSession) liveClockIid = setInterval(syncLiveClock, 15000);
+      if (U?.activeSession) liveClockIid = setInterval(syncLiveClock, 1000);
     }
     const initials = n => { const p = String(n || 'KI').trim().split(/\s+/); return (p.length > 1 ? p[0][0] + p[1][0] : p[0].slice(0, 2)).toUpperCase(); };
 
@@ -921,11 +962,28 @@
 
     const defBase = () => ({
       squat: 0, bench: 0, deadlift: 0, muscleup: null, pullup: null, dip: null,
+      updatedAt: {},
       meta: {
         squat: { m:'known', w:0, r:5, rpe:8 }, bench: { m:'known', w:0, r:5, rpe:8 }, deadlift: { m:'known', w:0, r:5, rpe:8 },
         muscleup: { m:'known', w:0, r:2, rpe:8 }, pullup: { m:'known', w:0, r:5, rpe:8 }, dip: { m:'known', w:0, r:5, rpe:8 }
       }
     });
+    function defRpeTables(legacyTable = null) {
+      const base = legacyTable ? JSON.parse(JSON.stringify(legacyTable)) : JSON.parse(JSON.stringify(DEF_RPE));
+      const out = {};
+      ALL_COMP_KEYS.forEach(k => {
+        out[k] = k === 'muscleup' ? JSON.parse(JSON.stringify(DEF_BALLISTIC_RPE)) : JSON.parse(JSON.stringify(base));
+      });
+      return out;
+    }
+    function migrateRpeTables(rawTables, legacyTable) {
+      const def = defRpeTables(legacyTable);
+      if (!rawTables || typeof rawTables !== 'object') return def;
+      ALL_COMP_KEYS.forEach(k => {
+        if (rawTables[k] && typeof rawTables[k] === 'object') def[k] = JSON.parse(JSON.stringify(rawTables[k]));
+      });
+      return def;
+    }
     const defTtpHistory = () => ({ squat: [], bench: [], deadlift: [], muscleup: [], pullup: [], dip: [] });
     const defBlockState = (bs, coachStyle = 'adaptive') => ({
       blockNum: 1, weekNum: 1, blockWeeks: 4, weekSessionsDone: 0,
@@ -971,13 +1029,14 @@
       const days = ['1','2','3'].map(l => ({ id: uid('d'), name: `Day ${l}`, weekday: null, sbdSlots: [], items: [] }));
       return {
         v: 8, id, username: name, onboarded: false,
-        profile: { displayName: name, unit: 'kg', bw: 74, weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], trainMode: 'hyp', isPowerlifter: false, sbdMode: 'auto', coachStyle: 'adaptive', sysSens: 1.0, autoRegLoad: false, compDate: null, compName: '', ttpHistory: defTtpHistory() },
+        profile: { displayName: name, unit: 'kg', bw: 74, weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], trainMode: 'hyp', isPowerlifter: false, sbdMode: 'auto', coachStyle: 'adaptive', sysSens: 1.0, autoRegLoad: false, restMode: 'auto', manualRestSec: 180, compDate: null, compName: '', ttpHistory: defTtpHistory() },
         sbdPrefs: { avoidSingles: false, fastSessions: false, volPref: 'Moderate', method: 'anchor', freq: { squat: 1, bench: 2, deadlift: 1, muscleup: 2, pullup: 2, dip: 2 } },
         sbdBaselines: defBase(),
         blockState: defBlockState(null, 'adaptive'),
         schedule: {},
         exNotes: {},
         rpeTable: JSON.parse(JSON.stringify(DEF_RPE)),
+        rpeTables: defRpeTables(),
         customEx: [], days, activeSession: null, history: []
       };
     }
@@ -990,6 +1049,8 @@
       merged.coachStyle = ['adaptive', 'strict'].includes(rawProf?.coachStyle) ? rawProf.coachStyle : 'adaptive';
       merged.bw = (Number(rawProf?.bw) > 20) ? +Number(rawProf.bw).toFixed(1) : defaultBW(u);
       merged.autoRegLoad = !!rawProf?.autoRegLoad;
+      merged.restMode = rawProf?.restMode === 'manual' ? 'manual' : 'auto';
+      merged.manualRestSec = Math.min(300, Math.max(30, Number(rawProf?.manualRestSec) || 180));
       merged.compDate = (typeof rawProf?.compDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawProf.compDate)) ? rawProf.compDate : null;
       merged.compName = String(rawProf?.compName || '').trim();
       const ttp = defTtpHistory();
@@ -1020,6 +1081,7 @@
           schedule: (p.schedule && typeof p.schedule === 'object' && !Array.isArray(p.schedule)) ? p.schedule : {},
           exNotes: (p.exNotes && typeof p.exNotes === 'object' && !Array.isArray(p.exNotes)) ? p.exNotes : {},
           rpeTable: p.rpeTable || b.rpeTable,
+          rpeTables: migrateRpeTables(p.rpeTables, p.rpeTable),
           customEx: Array.isArray(p.customEx) ? p.customEx : [],
           days: (Array.isArray(p.days) && p.days.length ? p.days : b.days).map(d => ({
             weekday: null, sbdSlots: [], items: [], ...d,
@@ -1079,17 +1141,23 @@
       if (liftOrEx.id) return findEx(liftOrEx.id) || liftOrEx;
       return liftOrEx;
     }
-    function basePct1RM(reps, rpe, isBallistic = false) {
+    function getLiftRpeTable(compKey) {
+      if (compKey && U?.rpeTables?.[compKey]) return U.rpeTables[compKey];
+      if (compKey === 'muscleup') return DEF_BALLISTIC_RPE;
+      return U?.rpeTable || DEF_RPE;
+    }
+    function basePct1RM(reps, rpe, isBallistic = false, compKey = null) {
       const r = Math.min(10, Math.max(1, Math.round(Number(reps) || 1)));
       const e = snapHalf(rpe, 4.5, 10);
-      if (isBallistic) {
+      const tbl = compKey ? getLiftRpeTable(compKey) : (isBallistic ? getLiftRpeTable('muscleup') : (U?.rpeTable || DEF_RPE));
+      if (isBallistic || compKey === 'muscleup') {
         const rb = Math.min(5, r);
-        const row = DEF_BALLISTIC_RPE[rb] || DEF_BALLISTIC_RPE[5];
+        const row = tbl?.[rb] || DEF_BALLISTIC_RPE[rb] || DEF_BALLISTIC_RPE[5];
         let p = e >= 6 ? Number(row[e] ?? row[6]) : Number(row[6]) - (6 - e) * 4.0;
         if (r > 5) p -= (r - 5) * 4.0;
         return Math.max(45, +p.toFixed(2));
       }
-      const row = U?.rpeTable?.[r] || DEF_RPE[r];
+      const row = tbl?.[r] || U?.rpeTable?.[r] || DEF_RPE[r];
       if (e >= 6) return Number(row[e] ?? DEF_RPE[r][e] ?? 85);
       return Math.max(50, +(Number(row[6] ?? DEF_RPE[r][6]) - (6 - e) * 2.6).toFixed(2));
     }
@@ -1113,7 +1181,7 @@
             const rpe = et === 'RIR' ? snapHalf(10 - Number(st.effort), 4.5, 10) : snapHalf(st.effort, 4.5, 10);
             const sysLoad = (usesBW ? bw : 0) + (Number(st.weight) || 0);
             if (sysLoad <= 0 || reps < 1 || rpe < 5.0) return;
-            const bp = basePct1RM(reps, rpe, isBal);
+            const bp = basePct1RM(reps, rpe, isBal, ex.compKey);
             if (bp <= 0) return;
             const e1 = sysLoad / (bp / 100);
             if (isBal) {
@@ -1140,7 +1208,7 @@
       const r = Math.min(10, Math.max(1, Math.round(Number(reps) || 1)));
       const ex = resolveLiftEx(liftOrEx);
       if (!ex) return basePct1RM(r, rpe, false);
-      const base = basePct1RM(r, rpe, !!ex.isBallistic);
+      const base = basePct1RM(r, rpe, !!ex.isBallistic, ex.compKey);
       if (r <= 1) return base;
       const delta = getLiftRpeSlopeDelta(ex, U);
       return +Math.max(45, Math.min(100, base + (r - 1) * delta)).toFixed(2);
@@ -1348,22 +1416,64 @@
       return map;
     }
 
-    function smartRestForSet(ex, set) {
-      const rpe = ex.etype === 'RIR' ? 10 - Number(set.e) : Number(set.e);
-      if (ex.isSbd && rpe <= 6.5) return { sec: 120, why: 'PCr Resynthesis (Submax SBD)' };
-      if ((ex.isSbd && rpe >= 7.5) || (Number(ex.cenMult) >= 1.0 && rpe >= 7.5)) return { sec: 180, why: 'Central Clearance' };
-      if (Number(ex.cenMult) <= 0.75) return { sec: 90, why: 'Local Clearance' };
-      return { sec: 150, why: 'Balanced Recovery' };
+    function smartRestForSet(ex, set, setIdx = 0, nextEx = null) {
+      if (U?.profile?.restMode === 'manual') {
+        const mSec = Math.min(300, Math.max(30, Number(U.profile.manualRestSec) || 180));
+        return { sec: mSec, why: `Manual Rest (${fmtT(mSec)})` };
+      }
+      const rpe = ex.etype === 'RIR' ? Math.max(5, Math.min(10, 10 - Number(set.e))) : Math.max(5, Math.min(10, Number(set.e)));
+      const isComp = !!(ex.isSbd || ex.isComp), isBal = !!(ex.isBallistic || findEx(ex.liftId)?.isBallistic);
+      const cen = Number(ex.cenMult) || 0.75;
+      const totalSets = Array.isArray(ex.sets) ? ex.sets.length : 1;
+      const isLastSet = setIdx >= totalSets - 1;
+      let sec = 120, why = 'Auto · Balanced Recovery';
+      if (isComp && set.top) {
+        sec = rpe >= 9.0 ? 240 : rpe >= 8.0 ? 210 : 180;
+        why = `Auto · Top Single (RPE ${rpe.toFixed(1)})`;
+      } else if (isBal) {
+        sec = rpe >= 8.0 ? 210 : rpe >= 7.0 ? 180 : 150;
+        why = `Auto · Ballistic Velocity (RPE ${rpe.toFixed(1)})`;
+      } else if (isComp) {
+        sec = rpe >= 9.0 ? 240 : rpe >= 8.0 ? 195 : rpe >= 7.0 ? 165 : 120;
+        why = rpe <= 6.5 ? `Auto · Comp Submax (RPE ${rpe.toFixed(1)})` : `Auto · Comp Strength (RPE ${rpe.toFixed(1)})`;
+      } else if (cen >= 1.2) {
+        sec = rpe >= 9.0 ? 195 : rpe >= 8.0 ? 165 : 135;
+        why = `Auto · Heavy Compound (${ex.etype === 'RIR' ? `${Number(set.e).toFixed(1)} RIR` : `RPE ${rpe.toFixed(1)}`})`;
+      } else if (cen >= 1.0) {
+        sec = rpe >= 9.0 ? 150 : rpe >= 8.0 ? 135 : 105;
+        why = `Auto · Compound (${ex.etype === 'RIR' ? `${Number(set.e).toFixed(1)} RIR` : `RPE ${rpe.toFixed(1)}`})`;
+      } else {
+        sec = rpe >= 9.5 ? 105 : rpe >= 8.5 ? 90 : 75;
+        why = `Auto · Isolation (${ex.etype === 'RIR' ? `${Number(set.e).toFixed(1)} RIR` : `RPE ${rpe.toFixed(1)}`})`;
+      }
+      if (!isLastSet && totalSets > 1) {
+        const setBump = setIdx >= 2 ? 30 : setIdx === 1 ? 15 : 0;
+        sec += setBump;
+        if (setBump > 0) why += ` · Set ${setIdx + 1}/${totalSets}`;
+      } else if (isLastSet && nextEx) {
+        const ov = rawMuscleOverlap(getMuscleWeights(ex), getMuscleWeights(nextEx));
+        const bothAxial = cen >= 1.2 && (Number(nextEx.cenMult) || 0.75) >= 1.2;
+        if (ov >= 0.5 || bothAxial) {
+          sec += 15;
+          why = 'Auto · Next Lift (Overlap Clearance)';
+        } else if (ov < 0.25) {
+          sec = Math.max(60, sec - 15);
+          why = 'Auto · Next Lift Transition';
+        }
+      }
+      sec = Math.min(300, Math.max(60, Math.round(sec / 15) * 15));
+      return { sec, why };
     }
 
-    function lastLog(liftId) {
+    function lastLog(liftId, ignoreSample = false) {
       for (const s of (U?.history || [])) {
+        if (ignoreSample && s.isSample) continue;
         const ex = (s.exercises || []).find(x => x.liftId === liftId && (x.sets || []).some(st => st.ctxTag !== 'miss'));
         if (ex) {
           const valid = ex.sets.filter(st => st.ctxTag !== 'miss');
           let best = valid[0];
-          valid.forEach(st => { if ((st.e1rm || 0) > (best.e1rm || 0)) best = st; });
-          return { date: s.date, best, etype: ex.effortType || (ex.isSbd ? 'RPE' : 'RIR') };
+          valid.forEach(st => { if ((st.e1rm ?? -9999) > (best.e1rm ?? -9999)) best = st; });
+          return { date: s.date, bw: s.bw, best, etype: ex.effortType || ((ex.isSbd || ex.isComp) ? 'RPE' : 'RIR') };
         }
       }
       return null;
@@ -1673,15 +1783,50 @@
       return parts.length ? `${parts.join(' + ')} on pin` : 'Bodyweight (no belt)';
     }
 
-    // Returns baseline 1RM (Added Belt Weight for usesBW lifts, Bar Weight for barbell lifts; null if unset)
-    function anchor1RM(compKey) {
+    // Returns most recent real session's best e1RM for compKey (always drives next session's load selection)
+    function lastSessionCompE1RM(compKey, userObj = U) {
+      if (!compKey || !userObj?.history?.length) return null;
+      const meta = COMP_META[compKey], u = userObj?.profile?.unit || 'kg', mainId = SBD_MAIN[compKey];
+      const sorted = [...userObj.history].filter(s => !s.isSample).sort((a, b) => new Date(b.date) - new Date(a.date));
+      const scan = (onlyMain) => {
+        for (const s of sorted) {
+          const sesBW = Number(s.bw) > 20 ? Number(s.bw) : (Number(userObj?.profile?.bw) > 20 ? Number(userObj.profile.bw) : defaultBW(u));
+          let bestVal = null, bestSys = null;
+          (s.exercises || []).forEach(ex => {
+            const exMeta = findEx(ex.liftId);
+            if (onlyMain ? ex.liftId !== mainId : exMeta?.compKey !== compKey) return;
+            const valid = (ex.sets || []).filter(st => st.ctxTag !== 'miss');
+            if (!valid.length) return;
+            const vRatio = onlyMain ? 1.0 : (getVariationRatio(ex.liftId, userObj).ratio || 0.93);
+            valid.forEach(st => {
+              const sysE1 = calcTotalSysE1RM(st.weight, st.reps, st.effort, ex.effortType || 'RPE', !!meta?.usesBW, sesBW, ex.liftId) / vRatio;
+              if (sysE1 > 0 && (bestSys === null || sysE1 > bestSys)) {
+                bestSys = sysE1;
+                bestVal = meta?.usesBW ? roundBeltLoad(sysE1 - sesBW, u) : roundLoad(sysE1, u);
+              }
+            });
+          });
+          if (bestVal !== null) return { val: bestVal, sys: bestSys, ts: new Date(s.date).getTime(), date: s.date };
+        }
+        return null;
+      };
+      return scan(true) || scan(false);
+    }
+    // Returns working 1RM: always prioritizes last session's e1RM unless user manually edited baseline more recently
+    function anchor1RM(compKey, userObj = U) {
       if (!compKey) return null;
-      const meta = COMP_META[compKey];
-      const raw = U?.sbdBaselines?.[compKey];
-      if (isValidBaseline(compKey, raw)) return Number(raw);
+      const meta = COMP_META[compKey], u = userObj?.profile?.unit || 'kg';
+      const lastSes = lastSessionCompE1RM(compKey, userObj);
+      const raw = userObj?.sbdBaselines?.[compKey];
+      const hasManual = isValidBaseline(compKey, raw);
+      const manualTs = Number(userObj?.sbdBaselines?.updatedAt?.[compKey]) || 0;
+      if (lastSes && (!hasManual || lastSes.ts >= manualTs)) {
+        return lastSes.val;
+      }
+      if (hasManual) return Number(raw);
       const ll = lastLog(SBD_MAIN[compKey]);
       if (ll && ll.best && ll.best.e1rm != null) {
-        return meta?.usesBW ? roundBeltLoad(ll.best.e1rm, U?.profile?.unit) : roundLoad(ll.best.e1rm, U?.profile?.unit);
+        return meta?.usesBW ? roundBeltLoad(ll.best.e1rm, u) : roundLoad(ll.best.e1rm, u);
       }
       return meta?.usesBW ? null : 0;
     }
@@ -2416,6 +2561,27 @@
       renderTm();
     };
     const rstTm = () => { clrTm(); tm.run = false; tm.dn = false; tm.endAt = null; tm.rem = tm.dur; renderTm(); };
+    function setRestMode(m) {
+      U.profile.restMode = m === 'manual' ? 'manual' : 'auto';
+      save();
+      if (U.profile.restMode === 'manual') {
+        const s = Math.min(300, Math.max(30, Number(U.profile.manualRestSec) || 180));
+        tm.dur = s; if (!tm.run) tm.rem = s; tm.why = `Manual Rest (${fmtT(s)})`;
+      } else {
+        tm.why = 'Auto · Exercise, RPE & Set Count';
+      }
+      renderTm();
+    }
+    function pickTimerPreset(s) {
+      const sec = Math.min(300, Math.max(30, Number(s) || 120));
+      if (U?.profile?.restMode === 'manual') {
+        U.profile.manualRestSec = sec;
+        save();
+        startTm(sec, `Manual Rest (${fmtT(sec)})`);
+      } else {
+        startTm(sec, `Custom (${fmtT(sec)})`);
+      }
+    }
     function renderTm() {
       const h = document.getElementById('timerHost'); if (!h) return;
       if (!activeId || !U?.activeSession) { h.innerHTML = ''; return; }
@@ -2423,18 +2589,48 @@
         h.innerHTML = `<div class="tdock"><button class="tpill ${tm.dn ? 'fin' : ''}" onclick="tm.open=true;tm.dn=false;renderTm();">⏱ ${tm.dn ? 'DONE' : fmtT(tm.rem)}</button></div>`;
         return;
       }
+      const isMan = U?.profile?.restMode === 'manual';
+      const activeDur = isMan ? (Number(U.profile.manualRestSec) || 180) : tm.dur;
       h.innerHTML = `<div class="tdock"><div class="tcard">
         <div class="rb"><div class="mw0"><span class="lbl c-blue" style="margin:0">Rest Timer</span><div class="dm tr">${esc(tm.why)}</div></div><button class="bxs b-white" onclick="tm.open=false;renderTm()">Hide ✕</button></div>
+        <div class="seg" style="padding:3px"><button class="sb ${!isMan ? 'on' : ''}" style="min-height:27px;font-size:10.5px" onclick="setRestMode('auto')">Auto (Smart)</button><button class="sb ${isMan ? 'on' : ''}" style="min-height:27px;font-size:10.5px" onclick="setRestMode('manual')">Manual (≤5m)</button></div>
         <div class="mono" style="text-align:center;font-size:30px;font-weight:900;color:${tm.dn ? 'var(--mint)' : 'var(--ink)'}">${fmtT(tm.rem)}</div>
-        <div class="g4">${[[90,'90s','Local Clearance'],[120,'2:00','PCr Resynthesis'],[150,'2:30','Balanced Recovery'],[180,'3:00','Central Clearance']].map(([s,l,w]) => `<button class="bxs mono ${tm.dur === s ? 'b-blue' : 'b-white'}" onclick="startTm(${s},'${w}')">${l}</button>`).join('')}</div>
-        <div class="g3"><button class="btn bsm ${tm.run ? 'b-amb-p' : 'b-blue'}" onclick="togTm()">${tm.run ? 'Pause' : 'Start'}</button><button class="btn bsm b-white" onclick="rstTm()">Reset</button><button class="btn bsm b-white mono" onclick="addTm(15)">+15s</button></div>
+        <div class="g5">${[[60,'1:00'],[120,'2:00'],[180,'3:00'],[240,'4:00'],[300,'5:00']].map(([s,l]) => `<button class="bxs mono ${activeDur === s ? 'b-blue' : 'b-white'}" style="padding:0 4px" onclick="pickTimerPreset(${s})">${l}</button>`).join('')}</div>
+        <div class="g4"><button class="btn bsm ${tm.run ? 'b-amb-p' : 'b-blue'}" style="grid-column:span 2" onclick="togTm()">${tm.run ? 'Pause' : 'Start'}</button><button class="btn bsm b-white mono" onclick="addTm(-15)">-15s</button><button class="btn bsm b-white mono" onclick="addTm(15)">+15s</button></div>
       </div></div>`;
     }
 
     /* =====================================================================
        5. AUTHENTICATION, ONBOARDING & SBD 1RM / RECENT-SET ESTIMATOR
        ===================================================================== */
+    let swRegRef = null;
+    function registerSW() {
+      if (!('serviceWorker' in navigator)) return;
+      if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
+      navigator.serviceWorker.register('./sw.js').then(reg => {
+        swRegRef = reg;
+        const notifyReady = () => toast('New KINETIC version ready', 'mint', { lbl: 'Reload', fn: 'applySwUpdate()' });
+        if (reg.waiting && navigator.serviceWorker.controller) notifyReady();
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) notifyReady();
+          });
+        });
+      }).catch(() => {});
+      let swReloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!swReloading) { swReloading = true; window.location.reload(); }
+      });
+    }
+    function applySwUpdate() {
+      if (swRegRef?.waiting) { swRegRef.waiting.postMessage({ type: 'SKIP_WAITING' }); }
+      else { window.location.reload(); }
+    }
     function boot() {
+      bindLiveDelegation();
+      registerSW();
       const saved = localStorage.getItem(K_ACT), reg = getReg();
       if (saved && reg[saved]) signIn(saved, true); else render();
       document.addEventListener('keydown', e => { if (e.key === 'Escape') closeM(); });
@@ -2574,6 +2770,7 @@
     }
     function onBaseIn(sc, k, f, raw, u) {
       const obj = sc === 'draftP.base' ? draftP.base : draftB; if (!obj) return;
+      if (!obj.updatedAt) obj.updatedAt = {};
       const cm = COMP_META[k], bw = sc === 'draftP.base' ? (Number(draftP?.bw) || activeBW()) : activeBW();
       if (f === 'known') {
         if (raw === '' || raw === null) obj[k] = cm.usesBW ? null : 0;
@@ -2585,6 +2782,7 @@
         obj.meta[k][f] = Number(raw) || 0;
         obj[k] = calcE1RM(obj.meta[k].w, obj.meta[k].r, obj.meta[k].rpe, 'RPE', true, cm.usesBW, bw, cm.mainId);
       }
+      obj.updatedAt[k] = Date.now();
       const el = document.getElementById(`${sc}_${k}_b`);
       if (el) {
         const hasV = isValidBaseline(k, obj[k]);
@@ -2668,7 +2866,7 @@
               <div class="col" style="gap:6px">
                 <div class="rb"><span class="h3 c-blue">Competition Date (Optional)</span>${p.compDate ? `<button type="button" class="bxs b-red-p" onclick="draftP.compDate=null;draftP.compName='';renProfM(${first})">Clear</button>` : ''}</div>
                 <div class="g2" style="gap:6px">
-                  <input class="inp ism mono" type="date" value="${esc(p.compDate || '')}" onchange="draftP.compDate=this.value||null;renProfM(${first})" />
+                  <input class="inp ism mono" type="date" value="${esc(p.compDate || '')}" onchange="draftP.compDate=this.value||null" />
                   <input class="inp ism" placeholder="Meet name (opt.)" value="${esc(p.compName || '')}" oninput="draftP.compName=this.value" />
                 </div>
                 <div class="dm" style="font-size:10px">Activates automatic 3-week taper &amp; attempt selector only when set.</div>
@@ -3078,8 +3276,20 @@
       (day.items || []).forEach(it => {
         const ex = findEx(it.liftId); if (!ex) return;
         if (taper.taperHighEimd && !state.includeTaperAcc && ex.eimdTier === 'High' && !ex.isComp) return;
-        const last = lastLog(ex.id), sw = last?.best?.weight != null ? last.best.weight : (ex.usesBW ? 0 : (u === 'lb' ? 50 : 25));
+        const last = lastLog(ex.id, true) || lastLog(ex.id);
         const rn = parseInt(String(it.repRange), 10) || 6, et = it.effortType || 'RIR';
+        const targetRpe = et === 'RIR' ? snapHalf(10 - Number(it.effort ?? 1), 4.5, 10) : snapHalf(Number(it.effort ?? 8), 4.5, 10);
+        let sw = ex.usesBW ? 0 : (u === 'lb' ? 50 : 25);
+        if (last?.best) {
+          const lastBW = Number(last.bw) > 20 ? Number(last.bw) : sesBW;
+          const lastSysE1 = calcTotalSysE1RM(last.best.weight, last.best.reps, last.best.effort, last.etype, !!ex.usesBW, lastBW, ex.id);
+          if (lastSysE1 > 0) {
+            const rawTarget = lastSysE1 * (pct1RM(rn, targetRpe, ex.id) / 100);
+            sw = ex.usesBW ? roundBeltLoad(rawTarget - sesBW, u) : roundEquipLoad(rawTarget, ex, u);
+          } else if (last.best.weight != null) {
+            sw = last.best.weight;
+          }
+        }
         let sets;
         if (Array.isArray(it.setPlan) && it.setPlan.length) {
           sets = it.setPlan.map(sp => {
@@ -3165,7 +3375,7 @@
           dn++;
           const l = calcSetLoad(st.r, st.e, ex.etype, ex.cenMult);
           loc += l.local; cen += l.central;
-          if (ex.isSbd || ex.isComp) {
+          if (isMainCompLift(ex.liftId) && st.ctxTag !== 'miss') {
             const sysW = (ex.usesBW ? bw : 0) + (Number(st.w) || 0);
             compTon += Math.max(0, sysW) * (Number(st.r) || 0);
           }
@@ -3176,122 +3386,183 @@
       return { dn, tot, loc: +loc.toFixed(2), cen: +cen.toFixed(2), hasComp, compTon: Math.round(compTon), avgRir: dn > 0 ? +(rirSum / dn).toFixed(1) : null };
     }
 
+    function renderLiveExerciseCard(ex, ei) {
+      const s = U.activeSession, u = U.profile.unit, sesBW = activeBW(s);
+      const isComp = !!(ex.isSbd || ex.isComp), meta = findEx(ex.liftId);
+      const usesBW = !!(ex.usesBW || meta?.usesBW);
+      const compKey = ex.compKey || meta?.compKey || null;
+      const ctxList = isComp ? allowedCtxTagsForLift(compKey) : [];
+      const last = lastLog(ex.liftId), ramp = isComp && ex.warmOpen ? warmupRamp(ex.warmW, u, { usesBW, isBallistic: !!(ex.isBallistic || meta?.isBallistic) }, sesBW) : [];
+      const noteTxt = (U.exNotes?.[ex.liftId] || '').trim();
+      const eqStep = equipStepW({ ...ex, usesBW }, u);
+      return `<section id="live-ex-${ei}" class="card ${ex.ss ? 'ss-bar' : ''} col" style="gap:9px">
+        <div class="rb" style="align-items:flex-start">
+          <div class="mw0">
+            <div class="row" style="gap:5px;flex-wrap:wrap">
+              ${isComp ? `<span class="tag t-blue">${compSlotBadge(meta || ex)}</span>` : ''}
+              ${isComp && ex.waveTag ? `<span class="wave-pill ${ex.waveTone || 't-blue'}">${esc(ex.waveTag)}</span>` : ''}
+              ${ex.ss ? `<span class="tag t-amb">SS-${esc(ex.ss)}</span>` : ''}
+              ${ex.swapped ? '<span class="tag t-mint">Swapped</span>' : ''}
+              <h3 class="h2 tr">${esc(ex.name)}</h3>
+            </div>
+            <div class="dm" style="margin-top:2px">${esc(ex.region || ex.muscle)}</div>
+            <div class="mono dm" style="font-size:10.5px;color:var(--blue-d);font-weight:800;margin-top:2px">${esc(ex.spec.split('(')[0].trim())}</div>
+          </div>
+          <button class="bxs b-white s0" data-live-act="swap" data-ei="${ei}" title="Swap exercise for today only">⇄ Swap</button>
+        </div>
+
+        ${ex.coachNote ? `<div class="coach-note">✦ ${esc(ex.coachNote)}</div>` : ''}
+
+        <button class="ex-note-btn ${noteTxt ? '' : 'empty-n'}" data-live-act="note" data-ei="${ei}">
+          <span class="tr">${noteTxt ? `📝 ${esc(noteTxt)}` : '+ Setup note (seat, pin, cue...)'}</span>
+          <span class="dm s0" style="font-size:10px">${noteTxt ? 'Edit' : '+'}</span>
+        </button>
+
+        <div class="sub-flat rb" style="padding:6px 10px;font-size:11.5px">
+          <span class="dm">Last Time:</span>
+          ${last ? `<span class="mono" style="font-weight:800">${fmtBeltWeight(last.best.weight, usesBW, u, true)}×${last.best.reps} @ ${last.best.effort} ${last.etype} <span class="c-blue">(e1RM ${fmtBeltWeight(last.best.e1rm, usesBW, u, true)})</span></span>` : '<span class="dm">First session</span>'}
+        </div>
+
+        ${isComp ? `<div class="sub-blue col" style="gap:7px;padding:9px 11px">
+          <div class="rb">
+            <button class="c-blue" style="font-size:11.5px;font-weight:800" data-live-act="warm-tog" data-ei="${ei}">${ex.warmOpen ? '▾ Hide Warm-Up Ramp' : '▸ Auto Warm-Up Ramp'}</button>
+            <div class="row" style="gap:5px"><span class="dm">${usesBW ? `Belt (${u}):` : `Target (${u}):`}</span><input type="number" step="${eqStep}" value="${ex.warmW}" data-live-change="warm-w" data-ei="${ei}" style="width:68px;height:30px;background:var(--white);border:var(--bdr);border-radius:7px;text-align:center;font-family:var(--mono);font-size:16px;font-weight:900" /></div>
+          </div>
+          ${ex.warmOpen ? `<div class="col" style="gap:5px">${ramp.map(st => `<div class="warm-row mono">
+            <div><strong class="c-blue">${st.l}</strong> · <strong>${fmtBeltWeight(st.w, usesBW, u, true)}×${st.r}</strong></div>
+            <div class="dm" style="font-size:10px;font-weight:800">${esc(st.note || (usesBW ? beltPlateBreakdown(st.w, u) : plateBreakdown(st.w, u)))}</div>
+          </div>`).join('')}</div>` : ''}
+        </div>` : ''}
+
+        <div class="col" style="gap:7px">${ex.sets.map((st, si) => {
+          const isMiss = st.ctxTag === 'miss';
+          const e1 = isMiss ? 0 : calcE1RM(st.w, st.r, st.e, ex.etype, isComp, usesBW, sesBW, ex.liftId);
+          const sysE1 = (usesBW && !isMiss) ? Math.round(sesBW + e1) : 0;
+          const sug = ex.autoSug && ex.autoSug.targetSi === si && !st.dn ? ex.autoSug : null;
+          return `${sug ? `<div class="autoreg-ban ${sug.type === 'stop' ? 'autoreg-stop' : sug.type === 'bump' ? 'autoreg-bump' : 'autoreg-drop'}">
+            <div class="rb" style="gap:6px">
+              <span style="font-weight:900;font-size:11.5px">${esc(sug.msg)}</span>
+            </div>
+            <div class="rw" style="gap:6px">
+              ${sug.type === 'stop'
+                ? `<button class="bxs b-amb-p" data-live-act="auto-apply" data-ei="${ei}" data-arg="drop5">Drop −5% (${fmtBeltWeight(sug.drop5W, usesBW, u, true)})</button><button class="bxs b-red-p" data-live-act="auto-apply" data-ei="${ei}" data-arg="end">End Lift</button><button class="bxs b-white" data-live-act="auto-dismiss" data-ei="${ei}">Keep</button>`
+                : `<button class="bxs ${sug.type === 'bump' ? 'b-mint-p' : 'b-blue'}" data-live-act="auto-apply" data-ei="${ei}" data-arg="apply">Apply (${fmtBeltWeight(sug.newW, usesBW, u, true)})</button><button class="bxs b-white" data-live-act="auto-dismiss" data-ei="${ei}">Keep</button>`}
+            </div>
+          </div>` : ''}
+          <div class="setrow ${st.dn ? 'dn' : ''}">
+            <div class="rb">
+              <div class="row mw0" style="gap:5px;flex-wrap:wrap">
+                <span class="tag ${st.top ? 't-blue' : ''}" style="border:1.5px solid var(--ink)">${st.top ? 'TOP 1×1' : `SET ${si + 1}`}</span>
+                <span class="mono dm">${isMiss ? '<strong class="c-red">MISSED</strong>' : `e1RM <strong style="color:var(--ink)">${usesBW ? fmtBeltWeight(e1, true, u, true) : (e1 ? `${e1}${u}` : '—')}</strong>${usesBW ? ` <span style="font-size:9.5px">(Sys ${sysE1}${u})</span>` : ''}`}</span>
+                ${st.dn && st.pr && !isMiss && st.ctxTag !== 'grind' ? '<span class="pr-tag">🏆 NEW PR</span>' : ''}
+              </div>
+              <div class="row s0" style="gap:4px">
+                ${ex.sets.length > 1 ? `<button class="bxs b-white" style="min-height:28px;padding:0 7px" data-live-act="del-set" data-ei="${ei}" data-si="${si}" title="Remove set">×</button>` : ''}
+                <button class="lbtn ${st.dn ? 'dn' : ''}" data-live-act="tog" data-ei="${ei}" data-si="${si}">${st.dn ? '✓ Logged' : 'Log Set'}</button>
+              </div>
+            </div>
+            <div class="set-grid">
+              <div class="scell"><span class="slbl">${usesBW ? `Belt (${u})` : `Weight (${u})`}${usesBW ? '<span class="belt-tag">+belt</span>' : ''}</span><div class="sctl"><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="w" data-d="${-eqStep}">-</button><input class="stpv" type="number" step="${eqStep}" value="${st.w}" data-live-change="ed" data-ei="${ei}" data-si="${si}" data-f="w" /><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="w" data-d="${eqStep}">+</button></div></div>
+              <div class="scell"><span class="slbl">Reps</span><div class="sctl"><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="r" data-d="-1">-</button><input class="stpv" type="number" min="1" max="50" value="${st.r}" data-live-change="ed" data-ei="${ei}" data-si="${si}" data-f="r" /><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="r" data-d="1">+</button></div></div>
+              <div class="scell scell-rpe"><span class="slbl">${ex.etype}</span><div class="sctl"><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="e" data-d="-0.5">-</button><input class="stpv stpv-rpe" type="number" step="0.5" value="${Number(st.e).toFixed(1)}" data-live-change="ed" data-ei="${ei}" data-si="${si}" data-f="e" /><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="e" data-d="0.5">+</button></div></div>
+            </div>
+            ${ctxList.length ? `<div class="ctx-row">${ctxList.map(([k, l]) => `<button type="button" class="ctx-pill ${st.ctxTag === k ? 'on-' + k : ''}" data-live-act="ctx" data-ei="${ei}" data-si="${si}" data-arg="${k}">${l}</button>`).join('')}</div>` : ''}
+          </div>`;
+        }).join('')}</div>
+
+        <div class="rb"><button class="bxs b-blue-p" data-live-act="add-set" data-ei="${ei}">+ Add Set</button>${ex.sets.length > 1 ? `<button class="bxs b-white" data-live-act="del-last" data-ei="${ei}">− Remove Last</button>` : ''}</div>
+      </section>`;
+    }
+
+    function patchLiveKPIs() {
+      const s = U?.activeSession; if (!s) return;
+      const tot = liveTotals(), u = U.profile.unit;
+      const midVal = tot.hasComp ? (tot.compTon > 0 ? `${fmtNum(tot.compTon)}${u}` : `0${u}`) : (tot.avgRir != null ? tot.avgRir.toFixed(1) : '—');
+      const dEl = document.getElementById('live-kpi-sets');
+      if (dEl) dEl.textContent = `${tot.dn}/${tot.tot}`;
+      const mEl = document.getElementById('live-kpi-mid');
+      if (mEl) { mEl.textContent = midVal; mEl.style.fontSize = midVal.length > 6 ? '15.5px' : '18px'; }
+      const fEl = document.getElementById('live-fin-btn');
+      if (fEl) fEl.textContent = `Finish & Save Session (${tot.dn} Sets)`;
+      syncLiveClock();
+    }
+    function patchLiveExercise(ei) {
+      const s = U?.activeSession, ex = s?.exercises?.[ei];
+      if (!ex) { renderKeepScroll(null); return; }
+      const card = document.getElementById(`live-ex-${ei}`);
+      if (!card) { renderKeepScroll(null); return; }
+      card.outerHTML = renderLiveExerciseCard(ex, ei);
+      patchLiveKPIs();
+    }
+
     function renderLive() {
       const s = U.activeSession, u = U.profile.unit, tot = liveTotals(), sesBW = activeBW(s);
-      const cap = Number(U.profile.timeCap) || 60, elap = elapsedMins();
+      const cap = Number(U.profile.timeCap) || 60, sec = elapsedSecs(), elap = Math.floor(sec / 60);
+      const elapTxt = sec < 3600 ? `${elap}:${(sec % 60) < 10 ? '0' : ''}${sec % 60}` : fmtDuration(sec);
       const showBW = needsBodyweightUI(s);
       const rc = !s.readiness ? '' : s.readiness.status === 'green' ? 't-mint' : s.readiness.status === 'amber' ? 't-amb' : 't-red';
       const midVal = tot.hasComp ? (tot.compTon > 0 ? `${fmtNum(tot.compTon)}${u}` : `0${u}`) : (tot.avgRir != null ? tot.avgRir.toFixed(1) : '—');
       const midLbl = tot.hasComp ? `${compModeLabel() === 'SBD' ? 'SBD' : 'Comp'} Tonnage` : 'Avg RIR';
       return `
         <section class="kpi-grid">
-          <div class="kpi kpi-blue"><div class="kpi-num c-blue mono">${tot.dn}/${tot.tot}</div><div class="kpi-lbl">Sets Done</div></div>
-          <div class="kpi kpi-mint"><div class="kpi-num c-mint mono" style="font-size:${midVal.length > 6 ? '15.5px' : '18px'}">${midVal}</div><div class="kpi-lbl">${midLbl}</div></div>
-          <div class="kpi ${elap > cap ? 'kpi-red' : 'kpi-amb'}"><div id="live-elapsed-val" class="kpi-num ${elap > cap ? 'c-red' : 'c-amb'} mono" style="font-size:17px">${elap}m/${cap}m</div><div class="kpi-lbl">Elapsed Time</div></div>
+          <div class="kpi kpi-blue"><div id="live-kpi-sets" class="kpi-num c-blue mono">${tot.dn}/${tot.tot}</div><div class="kpi-lbl">Sets Done</div></div>
+          <div class="kpi kpi-mint"><div id="live-kpi-mid" class="kpi-num c-mint mono" style="font-size:${midVal.length > 6 ? '15.5px' : '18px'}">${midVal}</div><div class="kpi-lbl">${midLbl}</div></div>
+          <div class="kpi ${elap > cap ? 'kpi-red' : 'kpi-amb'}"><div id="live-elapsed-val" class="kpi-num ${elap > cap ? 'c-red' : 'c-amb'} mono" style="font-size:17px">${elapTxt}</div><div class="kpi-lbl">Session Timer</div></div>
         </section>
 
         <section class="card rb" style="padding:11px 14px;flex-wrap:wrap">
-          <div class="row mw0" style="gap:5px;flex-wrap:wrap"><span class="h2 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.block)}</span>${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()}</span>` : ''}${showBW ? `<button class="bw-pill" onclick="openLiveBwM()" title="Edit today's bodyweight">BW ${sesBW}${u} ✎</button>` : ''}</div>
+          <div class="row mw0" style="gap:5px;flex-wrap:wrap"><span class="h2 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.block)}</span>${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()}</span>` : ''}${showBW ? `<button class="bw-pill" data-live-act="bw" title="Edit today's bodyweight">BW ${sesBW}${u} ✎</button>` : ''}</div>
           <div class="row s0" style="gap:5px">
-            <button class="bxs ${U.profile.autoRegLoad ? 'b-mint-p' : 'b-white'}" onclick="togAutoRegLoad()" title="Automatically apply standard autoregulation load adjustments">Auto-Adjust: ${U.profile.autoRegLoad ? 'ON' : 'OFF'}</button>
-            <button class="bxs b-blue-p mono" onclick="tm.open=!tm.open;renderTm()">⏱ ${fmtT(tm.rem)}</button>
+            <button class="bxs ${U.profile.autoRegLoad ? 'b-mint-p' : 'b-white'}" data-live-act="autoreg-tog" title="Automatically apply standard autoregulation load adjustments">Auto-Adjust: ${U.profile.autoRegLoad ? 'ON' : 'OFF'}</button>
+            <button class="bxs b-blue-p mono" data-live-act="timer-open">⏱ ${fmtT(tm.rem)}</button>
           </div>
         </section>
 
-        ${s.exercises.map((ex, ei) => {
-          const isComp = !!(ex.isSbd || ex.isComp), meta = findEx(ex.liftId);
-          const usesBW = !!(ex.usesBW || meta?.usesBW);
-          const last = lastLog(ex.liftId), ramp = isComp && ex.warmOpen ? warmupRamp(ex.warmW, u, { usesBW, isBallistic: !!(ex.isBallistic || meta?.isBallistic) }, sesBW) : [];
-          const noteTxt = (U.exNotes?.[ex.liftId] || '').trim();
-          const eqStep = equipStepW({ ...ex, usesBW }, u);
-          return `<section class="card ${ex.ss ? 'ss-bar' : ''} col" style="gap:9px">
-            <div class="rb" style="align-items:flex-start">
-              <div class="mw0">
-                <div class="row" style="gap:5px;flex-wrap:wrap">
-                  ${isComp ? `<span class="tag t-blue">${compSlotBadge(meta || ex)}</span>` : ''}
-                  ${isComp && ex.waveTag ? `<span class="wave-pill ${ex.waveTone || 't-blue'}">${esc(ex.waveTag)}</span>` : ''}
-                  ${ex.ss ? `<span class="tag t-amb">SS-${esc(ex.ss)}</span>` : ''}
-                  ${ex.swapped ? '<span class="tag t-mint">Swapped</span>' : ''}
-                  <h3 class="h2 tr">${esc(ex.name)}</h3>
-                </div>
-                <div class="dm" style="margin-top:2px">${esc(ex.region || ex.muscle)}</div>
-                <div class="mono dm" style="font-size:10.5px;color:var(--blue-d);font-weight:800;margin-top:2px">${esc(ex.spec.split('(')[0].trim())}</div>
-              </div>
-              <button class="bxs b-white s0" onclick="openSwapM(${ei})" title="Swap exercise for today only">⇄ Swap</button>
-            </div>
-
-            ${ex.coachNote ? `<div class="coach-note">✦ ${esc(ex.coachNote)}</div>` : ''}
-
-            <button class="ex-note-btn ${noteTxt ? '' : 'empty-n'}" onclick="openExNoteM('${escJs(ex.liftId)}','${escJs(ex.name)}')">
-              <span class="tr">${noteTxt ? `📝 ${esc(noteTxt)}` : '+ Setup note (seat, pin, cue...)'}</span>
-              <span class="dm s0" style="font-size:10px">${noteTxt ? 'Edit' : '+'}</span>
-            </button>
-
-            <div class="sub-flat rb" style="padding:6px 10px;font-size:11.5px">
-              <span class="dm">Last Time:</span>
-              ${last ? `<span class="mono" style="font-weight:800">${fmtBeltWeight(last.best.weight, usesBW, u, true)}×${last.best.reps} @ ${last.best.effort} ${last.etype} <span class="c-blue">(e1RM ${fmtBeltWeight(last.best.e1rm, usesBW, u, true)})</span></span>` : '<span class="dm">First session</span>'}
-            </div>
-
-            ${isComp ? `<div class="sub-blue col" style="gap:7px;padding:9px 11px">
-              <div class="rb">
-                <button class="c-blue" style="font-size:11.5px;font-weight:800" onclick="togWarm(${ei})">${ex.warmOpen ? '▾ Hide Warm-Up Ramp' : '▸ Auto Warm-Up Ramp'}</button>
-                <div class="row" style="gap:5px"><span class="dm">${usesBW ? `Belt (${u}):` : `Target (${u}):`}</span><input type="number" step="${eqStep}" value="${ex.warmW}" onchange="setWarm(${ei},this.value)" style="width:68px;height:30px;background:var(--white);border:var(--bdr);border-radius:7px;text-align:center;font-family:var(--mono);font-size:16px;font-weight:900" /></div>
-              </div>
-              ${ex.warmOpen ? `<div class="col" style="gap:5px">${ramp.map(st => `<div class="warm-row mono">
-                <div><strong class="c-blue">${st.l}</strong> · <strong>${fmtBeltWeight(st.w, usesBW, u, true)}×${st.r}</strong></div>
-                <div class="dm" style="font-size:10px;font-weight:800">${esc(st.note || (usesBW ? beltPlateBreakdown(st.w, u) : plateBreakdown(st.w, u)))}</div>
-              </div>`).join('')}</div>` : ''}
-            </div>` : ''}
-
-            <div class="col" style="gap:7px">${ex.sets.map((st, si) => {
-              const isMiss = st.ctxTag === 'miss';
-              const e1 = isMiss ? 0 : calcE1RM(st.w, st.r, st.e, ex.etype, isComp, usesBW, sesBW, ex.liftId);
-              const sysE1 = (usesBW && !isMiss) ? Math.round(sesBW + e1) : 0;
-              const sug = ex.autoSug && ex.autoSug.targetSi === si && !st.dn ? ex.autoSug : null;
-              const showCtx = isComp && (st.top || st.dn || st.ctxTag);
-              return `${sug ? `<div class="autoreg-ban ${sug.type === 'stop' ? 'autoreg-stop' : sug.type === 'bump' ? 'autoreg-bump' : 'autoreg-drop'}">
-                <div class="rb" style="gap:6px">
-                  <span style="font-weight:900;font-size:11.5px">${esc(sug.msg)}</span>
-                </div>
-                <div class="rw" style="gap:6px">
-                  ${sug.type === 'stop'
-                    ? `<button class="bxs b-amb-p" onclick="applyAutoSug(${ei},'drop5')">Drop −5% (${fmtBeltWeight(sug.drop5W, usesBW, u, true)})</button><button class="bxs b-red-p" onclick="applyAutoSug(${ei},'end')">End Lift</button><button class="bxs b-white" onclick="dismissAutoSug(${ei})">Keep</button>`
-                    : `<button class="bxs ${sug.type === 'bump' ? 'b-mint-p' : 'b-blue'}" onclick="applyAutoSug(${ei},'apply')">Apply (${fmtBeltWeight(sug.newW, usesBW, u, true)})</button><button class="bxs b-white" onclick="dismissAutoSug(${ei})">Keep</button>`}
-                </div>
-              </div>` : ''}
-              <div class="setrow ${st.dn ? 'dn' : ''}">
-                <div class="rb">
-                  <div class="row mw0" style="gap:5px;flex-wrap:wrap">
-                    <span class="tag ${st.top ? 't-blue' : ''}" style="border:1.5px solid var(--ink)">${st.top ? 'TOP 1×1' : `SET ${si + 1}`}</span>
-                    <span class="mono dm">${isMiss ? '<strong class="c-red">MISSED</strong>' : `e1RM <strong style="color:var(--ink)">${usesBW ? fmtBeltWeight(e1, true, u, true) : (e1 ? `${e1}${u}` : '—')}</strong>${usesBW ? ` <span style="font-size:9.5px">(Sys ${sysE1}${u})</span>` : ''}`}</span>
-                    ${st.dn && st.pr && !isMiss && st.ctxTag !== 'grind' ? '<span class="pr-tag">🏆 NEW PR</span>' : ''}
-                  </div>
-                  <div class="row s0" style="gap:4px">
-                    ${ex.sets.length > 1 ? `<button class="bxs b-white" style="min-height:28px;padding:0 7px" onclick="delSetAt(${ei},${si})" title="Remove set">×</button>` : ''}
-                    <button class="lbtn ${st.dn ? 'dn' : ''}" onclick="togSet(${ei},${si})">${st.dn ? '✓ Logged' : 'Log Set'}</button>
-                  </div>
-                </div>
-                <div class="set-grid">
-                  <div class="scell"><span class="slbl">${usesBW ? `Belt (${u})` : `Weight (${u})`}${usesBW ? '<span class="belt-tag">+belt</span>' : ''}</span><div class="sctl"><button class="stpb" onclick="stpS(${ei},${si},'w',${-eqStep})">-</button><input class="stpv" type="number" step="${eqStep}" value="${st.w}" onchange="edS(${ei},${si},'w',this.value)" /><button class="stpb" onclick="stpS(${ei},${si},'w',${eqStep})">+</button></div></div>
-                  <div class="scell"><span class="slbl">Reps</span><div class="sctl"><button class="stpb" onclick="stpS(${ei},${si},'r',-1)">-</button><input class="stpv" type="number" min="1" max="50" value="${st.r}" onchange="edS(${ei},${si},'r',this.value)" /><button class="stpb" onclick="stpS(${ei},${si},'r',1)">+</button></div></div>
-                  <div class="scell scell-rpe"><span class="slbl">${ex.etype}</span><div class="sctl"><button class="stpb" onclick="stpS(${ei},${si},'e',-0.5)">-</button><input class="stpv stpv-rpe" type="number" step="0.5" value="${Number(st.e).toFixed(1)}" onchange="edS(${ei},${si},'e',this.value)" /><button class="stpb" onclick="stpS(${ei},${si},'e',0.5)">+</button></div></div>
-                </div>
-                ${showCtx ? `<div class="ctx-row">${CTX_TAGS.map(([k, l]) => `<button type="button" class="ctx-pill ${st.ctxTag === k ? 'on-' + k : ''}" onclick="togSetCtx(${ei},${si},'${k}')">${l}</button>`).join('')}</div>` : ''}
-              </div>`;
-            }).join('')}</div>
-
-            <div class="rb"><button class="bxs b-blue-p" onclick="addLS(${ei})">+ Add Set</button>${ex.sets.length > 1 ? `<button class="bxs b-white" onclick="delLS(${ei})">− Remove Last</button>` : ''}</div>
-          </section>`;
-        }).join('')}
+        ${s.exercises.map((ex, ei) => renderLiveExerciseCard(ex, ei)).join('')}
 
         <section class="card col">
-          <button class="btn b-blue bf" onclick="finSes()">Finish &amp; Save Session (${tot.dn} Sets)</button>
-          <button class="btn bsm b-red-p bf" onclick="discSes()">Discard Active Session</button>
+          <button id="live-fin-btn" class="btn b-blue bf" data-live-act="fin">Finish &amp; Save Session (${tot.dn} Sets)</button>
+          <button class="btn bsm b-red-p bf" data-live-act="disc">Discard Active Session</button>
         </section>`;
     }
 
-    const togWarm = ei => { const e = U.activeSession?.exercises?.[ei]; if (e) { e.warmOpen = !e.warmOpen; save(); renderKeepScroll(null); } };
-    const setWarm = (ei, v) => { const e = U.activeSession?.exercises?.[ei]; if (e) { e.warmW = e.usesBW ? roundBeltLoad(v, U.profile.unit) : roundLoad(v, U.profile.unit); save(); renderKeepScroll(null); } };
+    function bindLiveDelegation() {
+      const root = document.getElementById('app');
+      if (!root || root._liveBound) return;
+      root._liveBound = true;
+      root.addEventListener('click', ev => {
+        const btn = ev.target.closest('[data-live-act]');
+        if (!btn || !U?.activeSession) return;
+        const act = btn.dataset.liveAct;
+        const ei = Number(btn.dataset.ei), si = Number(btn.dataset.si);
+        if (act === 'stp') stpS(ei, si, btn.dataset.f, Number(btn.dataset.d));
+        else if (act === 'tog') togSet(ei, si);
+        else if (act === 'ctx') togSetCtx(ei, si, btn.dataset.arg);
+        else if (act === 'warm-tog') togWarm(ei);
+        else if (act === 'add-set') addLS(ei);
+        else if (act === 'del-last') delLS(ei);
+        else if (act === 'del-set') delSetAt(ei, si);
+        else if (act === 'auto-apply') applyAutoSug(ei, btn.dataset.arg);
+        else if (act === 'auto-dismiss') dismissAutoSug(ei);
+        else if (act === 'swap') openSwapM(ei);
+        else if (act === 'note') { const ex = U.activeSession?.exercises?.[ei]; if (ex) openExNoteM(ex.liftId, ex.name); }
+        else if (act === 'bw') openLiveBwM();
+        else if (act === 'autoreg-tog') togAutoRegLoad();
+        else if (act === 'timer-open') { tm.open = !tm.open; renderTm(); }
+        else if (act === 'fin') finSes();
+        else if (act === 'disc') discSes();
+      });
+      root.addEventListener('change', ev => {
+        const inp = ev.target.closest('[data-live-change]');
+        if (!inp || !U?.activeSession) return;
+        const act = inp.dataset.liveChange, ei = Number(inp.dataset.ei);
+        if (act === 'ed') edS(ei, Number(inp.dataset.si), inp.dataset.f, inp.value);
+        else if (act === 'warm-w') setWarm(ei, inp.value);
+      });
+    }
+
+    const togWarm = ei => { const e = U.activeSession?.exercises?.[ei]; if (e) { e.warmOpen = !e.warmOpen; save(); patchLiveExercise(ei); } };
+    const setWarm = (ei, v) => { const e = U.activeSession?.exercises?.[ei]; if (e) { e.warmW = e.usesBW ? roundBeltLoad(v, U.profile.unit) : roundLoad(v, U.profile.unit); save(); patchLiveExercise(ei); } };
     function applySetEdit(ei, si, f, v) {
       const e = U.activeSession?.exercises?.[ei], s = e?.sets?.[si]; if (!s) return;
       const prevVal = s[f];
@@ -3323,7 +3594,7 @@
           s.pr = pb !== null && curE1 > pb;
         }
       }
-      save(); renderKeepScroll(null);
+      save(); patchLiveExercise(ei);
     }
     function togSetCtx(ei, si, tag) {
       const ses = U.activeSession, e = ses?.exercises?.[ei], s = e?.sets?.[si]; if (!s) return;
@@ -3337,7 +3608,7 @@
         s.pr = pb !== null && curE1 > pb;
       }
       if (s.dn) evalAutoreg(ei, si);
-      save(); renderKeepScroll(null);
+      save(); patchLiveExercise(ei);
     }
     function stpS(ei, si, f, d) {
       const e = U.activeSession?.exercises?.[ei], s = e?.sets?.[si]; if (!s) return;
@@ -3565,14 +3836,14 @@
       const u = state.lastAutoUndo; if (!u || !U.activeSession?.exercises?.[u.ei]) return;
       const e = U.activeSession.exercises[u.ei];
       u.prev.forEach(({ idx, w }) => { if (e.sets[idx] && !e.sets[idx].dn) e.sets[idx].w = w; });
-      state.lastAutoUndo = null; save(); renderKeepScroll(null); toast('Load adjustment undone', 'blue');
+      state.lastAutoUndo = null; save(); patchLiveExercise(u.ei); toast('Load adjustment undone', 'blue');
     }
     function applyAutoSug(ei, action) {
       const e = U.activeSession?.exercises?.[ei], sug = e?.autoSug; if (!e || !sug) return;
       if (action === 'end') {
         const kept = e.sets.filter((st, idx) => idx < sug.targetSi || st.dn);
         if (kept.length) e.sets = kept;
-        e.autoSug = null; save(); renderKeepScroll(null); toast(`Ended ${e.name} cleanly`, 'blue');
+        e.autoSug = null; save(); patchLiveExercise(ei); toast(`Ended ${e.name} cleanly`, 'blue');
         return;
       }
       const targetW = action === 'drop5' ? sug.drop5W : sug.newW;
@@ -3585,12 +3856,12 @@
       });
       e.autoSug = null;
       if (prev.length) state.lastAutoUndo = { ei, prev };
-      save(); renderKeepScroll(null);
+      save(); patchLiveExercise(ei);
       toast(`Updated Set ${sug.targetSi + 1}+ → ${fmtBeltWeight(targetW, !!e.usesBW, U.profile.unit, true)}`, sug.type === 'bump' ? 'mint' : 'amb', { lbl: 'Undo', fn: 'undoAutoReg()' });
     }
     function dismissAutoSug(ei) {
       const e = U.activeSession?.exercises?.[ei];
-      if (e) { e.autoSug = null; save(); renderKeepScroll(null); }
+      if (e) { e.autoSug = null; save(); patchLiveExercise(ei); }
     }
 
     function togSet(ei, si) {
@@ -3627,17 +3898,17 @@
       } else if (s.dn) {
         evalAutoreg(ei, si);
       }
-      if (s.dn) { const sr = smartRestForSet(e, s); startTm(sr.sec, sr.why); }
-      save(); renderKeepScroll(null);
+      if (s.dn) { const nextEx = ses.exercises?.[ei + 1] || null; const sr = smartRestForSet(e, s, si, nextEx); startTm(sr.sec, sr.why); }
+      save(); patchLiveExercise(ei);
     }
     const addLS = ei => {
       const e = U.activeSession?.exercises?.[ei]; if (!e) return;
       const p = e.sets[e.sets.length - 1] || { w: 0, r: 6, e: 1 };
       e.sets.push({ w: p.w, r: p.r, e: p.e, planW: p.w, planR: p.r, planE: p.planE ?? p.e, dn: false, top: false, pr: false, custom: false, ctxTag: null });
-      save(); renderKeepScroll(null);
+      save(); patchLiveExercise(ei);
     };
-    const delLS = ei => { const e = U.activeSession?.exercises?.[ei]; if (e && e.sets.length > 1) { e.sets.pop(); e.autoSug = null; save(); renderKeepScroll(null); } };
-    const delSetAt = (ei, si) => { const e = U.activeSession?.exercises?.[ei]; if (e && e.sets.length > 1) { e.sets.splice(si, 1); e.autoSug = null; save(); renderKeepScroll(null); } };
+    const delLS = ei => { const e = U.activeSession?.exercises?.[ei]; if (e && e.sets.length > 1) { e.sets.pop(); e.autoSug = null; save(); patchLiveExercise(ei); } };
+    const delSetAt = (ei, si) => { const e = U.activeSession?.exercises?.[ei]; if (e && e.sets.length > 1) { e.sets.splice(si, 1); e.autoSug = null; save(); patchLiveExercise(ei); } };
     function finSes() {
       const s = U.activeSession, tot = liveTotals(); if (!s) return;
       if (!tot.dn) return toast('Log at least 1 set first', 'amb');
@@ -3676,9 +3947,11 @@
           cenMult: ex.cenMult, eimdTier: ex.eimdTier || 'Mod', effortType: ex.etype, sets
         });
       });
+      const durSec = s.started ? Math.max(1, Math.round((Date.now() - new Date(s.started).getTime()) / 1000)) : 0;
       const rec = {
         id: s.id, date: new Date().toISOString(), dayId: s.dayId, dayName: s.dayName,
         blockTag: s.block, blockNum: s.blockNum || null, unit: U.profile.unit, bw: sesBW,
+        durationSec: durSec, durationMin: Math.max(1, Math.round(durSec / 60)),
         readiness: s.readiness, totalSets: tot.dn, totalLocal: tot.loc, totalCentral: tot.cen, exercises: logged
       };
       U.history.unshift(rec); U.activeSession = null; clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; tm.open = false; state.ovr = false;
@@ -3739,7 +4012,7 @@
           }
         }
       }
-      save(); state.tab = 'progress'; render(); window.scrollTo({ top: 0, behavior: 'instant' }); toast(`Saved ${rec.dayName}`, 'mint');
+      save(); state.tab = 'progress'; render(); window.scrollTo({ top: 0, behavior: 'instant' }); toast(`Saved ${rec.dayName}${rec.durationSec ? ` · Finished in ${fmtDuration(rec.durationSec)}` : ''}`, 'mint');
       if (rolledBlockNum != null) setTimeout(() => openBlockSummaryM(rolledBlockNum, false), 220);
     }
     const discSes = () => ask({ title: 'Discard Session?', body: 'Unsaved sets will be lost.', ok: 'Discard', danger: true, onOk: () => { U.activeSession = null; clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; tm.open = false; save(); render(); } });
@@ -3941,7 +4214,7 @@
             ${selLogs.length ? `<div class="col" style="gap:7px">${selLogs.map(s => {
               const rc = !s.readiness ? 't-blue' : s.readiness.status === 'green' ? 't-mint' : s.readiness.status === 'amber' ? 't-amb' : 't-red';
               return `<div class="sub-white col" style="gap:5px;padding:9px 10px">
-                <div class="rb"><div class="row mw0" style="gap:5px"><span class="h3 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.blockTag || 'Block 1')}</span></div>${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()} ${s.readiness.score}</span>` : `<span class="tag t-blue mono">${s.totalSets} sets</span>`}</div>
+                <div class="rb"><div class="row mw0" style="gap:5px;flex-wrap:wrap"><span class="h3 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.blockTag || 'Block 1')}</span>${s.durationSec ? `<span class="tag mono">⏱ ${fmtDurationShort(s.durationSec)}</span>` : ''}</div>${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()} ${s.readiness.score}</span>` : `<span class="tag t-blue mono">${s.totalSets} sets</span>`}</div>
                 ${(s.exercises || []).map(ex => {
                   const meta = findEx(ex.liftId), usesBW = !!(ex.usesBW || meta?.usesBW), su = s.unit || u;
                   return `<div class="sub-flat" style="padding:5px 8px">
@@ -4323,8 +4596,8 @@
                 <div class="rb" style="gap:6px;padding-top:6px;border-top:1px dashed #CBD5E1">
                   <span class="dm" style="font-size:10.5px;font-weight:800">Meet Date (Opt.)</span>
                   <div class="row s0" style="gap:5px">
-                    <input class="inp ism mono" type="date" style="width:144px;min-height:30px;padding:2px 6px" value="${esc(p.compDate || '')}" onchange="setCompDate(this.value)" />
-                    ${p.compDate ? `<button class="bxs b-red-p" style="min-height:30px" onclick="setCompDate('')">Clear</button>` : ''}
+                    <button type="button" class="bxs ${p.compDate ? 'b-blue-p' : 'b-white'} mono" style="min-height:30px" onclick="openCompDateM()">${p.compDate ? `📅 ${esc(p.compDate)}` : '📅 Set Meet Date'}</button>
+                    ${p.compDate ? `<button type="button" class="bxs b-red-p" style="min-height:30px" onclick="setCompDate('')">Clear</button>` : ''}
                   </div>
                 </div>
               </div>
@@ -4382,6 +4655,22 @@
         ${renderLibrary()}`;
     }
 
+    function openCompDateM() {
+      const curD = U.profile.compDate || '', curN = U.profile.compName || '';
+      openM(`<div class="mhead"><div><h3 class="h2">Competition Date</h3><div class="dm">Optional · activates 3-week taper &amp; attempt selector</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <form onsubmit="saveCompDateM(event)"><div class="mbody">
+          <div><label class="lbl">Meet Date</label><input id="compDateInp" class="inp mono" type="date" name="cd" value="${esc(curD)}" /></div>
+          <div><label class="lbl">Meet Name (Optional)</label><input class="inp" name="cn" maxlength="48" placeholder="e.g. Nationals, Local Meet" value="${esc(curN)}" /></div>
+        </div><div class="mfoot">${curD ? `<button type="button" class="btn bsm b-red-p" onclick="closeM();setCompDate('')">Clear</button>` : ''}<button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Save Date</button></div></form>`);
+    }
+    function saveCompDateM(ev) {
+      ev.preventDefault();
+      const fd = new FormData(ev.target);
+      const cd = String(fd.get('cd') || '').trim(), cn = String(fd.get('cn') || '').trim();
+      U.profile.compName = cd ? cn : '';
+      closeM();
+      setCompDate(cd);
+    }
     function setCompDate(raw) {
       const v = String(raw || '').trim();
       U.profile.compDate = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
@@ -5575,23 +5864,43 @@
     }
     const pickNd = i => { if (state.pNode !== i) { state.pNode = i; refreshProgBody(); } };
 
+    function sessionMainLiftTonnages(s) {
+      const sesBW = Number(s?.bw) > 20 ? Number(s.bw) : activeBW();
+      const out = {};
+      (s?.exercises || []).forEach(ex => {
+        if (!isMainCompLift(ex.liftId)) return;
+        const meta = findEx(ex.liftId), k = meta?.compKey || ex.compKey;
+        if (!k) return;
+        const usesBW = !!(ex.usesBW || meta?.usesBW);
+        let ton = 0;
+        (ex.sets || []).forEach(st => {
+          if (st.ctxTag === 'miss') return;
+          const sysW = (usesBW ? sesBW : 0) + (Number(st.weight) || 0);
+          ton += Math.max(0, sysW) * (Number(st.reps) || 0);
+        });
+        if (ton > 0) out[k] = Math.round((out[k] || 0) + ton);
+      });
+      return out;
+    }
+    function pickWeekBar(idx) {
+      state.pWeekSel = idx;
+      const box = document.getElementById('prog-weekly-card');
+      if (box) box.innerHTML = renderWeeklyCardInner();
+    }
     function svgWeeklyChart() {
       const u = U.profile.unit, showComp = hasCompMode();
       const mode = (showComp && state.pWeekMetric === 'tonnage') ? 'tonnage' : 'sets';
+      const activeKeys = activeCompKeys();
       const mp = new Map();
       (U.history || []).forEach(s => {
         const d = new Date(s.date), dy = d.getDay(), mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() + ((dy === 0 ? -6 : 1) - dy));
-        const k = dateKey(mon), sesBW = Number(s.bw) > 20 ? Number(s.bw) : activeBW();
-        const cur = mp.get(k) || { k, l: mon.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), sets: 0, compTon: 0, rs: 0, rc: 0 };
+        const k = dateKey(mon);
+        const cur = mp.get(k) || { k, l: mon.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), sets: 0, compTon: 0, byLift: {}, rs: 0, rc: 0 };
         cur.sets += Number(s.totalSets) || 0;
-        (s.exercises || []).forEach(ex => {
-          const meta = findEx(ex.liftId);
-          if (!(ex.isSbd || ex.isComp || meta?.isComp)) return;
-          const usesBW = !!(ex.usesBW || meta?.usesBW);
-          (ex.sets || []).forEach(st => {
-            const sysW = (usesBW ? sesBW : 0) + (Number(st.weight) || 0);
-            cur.compTon += Math.max(0, sysW) * (Number(st.reps) || 0);
-          });
+        const mTons = sessionMainLiftTonnages(s);
+        Object.entries(mTons).forEach(([lk, val]) => {
+          cur.byLift[lk] = (cur.byLift[lk] || 0) + val;
+          cur.compTon += val;
         });
         if (s.readiness?.score) { cur.rs += Number(s.readiness.score); cur.rc++; }
         mp.set(k, cur);
@@ -5601,37 +5910,65 @@
       }));
       if (!wks.length) return '<div class="empty">Complete workouts (or load Sample History in Account) to plot Weekly Sets vs. Readiness.</div>';
       const isTon = mode === 'tonnage';
+      const liftKeysPresent = activeKeys.filter(k => wks.some(w => (w.byLift[k] || 0) > 0));
+      const chartKeys = liftKeysPresent.length ? liftKeysPresent : activeKeys;
       const W = 360, H = 166, pL = isTon ? 42 : 34, pR = 14, pT = 24, pB = 26, pw = W - pL - pR, ph = H - pT - pB;
-      const vals = wks.map(w => isTon ? w.compTon : w.sets);
-      const mx = Math.max(isTon ? 500 : 10, ...vals) * 1.18, cw = pw / wks.length, bw = Math.min(24, cw * 0.40);
+      const maxPerLift = isTon ? Math.max(500, ...wks.flatMap(w => chartKeys.map(k => w.byLift[k] || 0))) : 0;
+      const vals = wks.map(w => w.sets);
+      const mx = (isTon ? maxPerLift : Math.max(10, ...vals)) * 1.18, cw = pw / wks.length, bw = Math.min(24, cw * 0.40);
       const yBar = v => +(pT + ph - (v / mx) * ph).toFixed(1);
       const yReady = sc => +(pT + ph - (Math.max(0, Math.min(100, sc)) / 100) * ph).toFixed(1);
       const rPts = wks.map((w, i) => w.avg != null ? { x: +(pL + i * cw + cw / 2).toFixed(1), y: yReady(w.avg), avg: w.avg } : null).filter(Boolean);
       const rLine = rPts.length > 1 ? rPts.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ') : '';
-      const barFill = isTon ? '#86EFAC' : '#93C5FD';
-      const barDot = isTon ? 'var(--mint)' : 'var(--blue)';
+      const selWi = (state.pWeekSel != null && state.pWeekSel < wks.length) ? state.pWeekSel : wks.length - 1;
+      const selW = wks[selWi];
       return `<div class="cwrap">
-        <div class="rb" style="padding:0 4px 6px;font-size:10.5px;font-weight:700">
+        ${isTon ? `<div class="ton-leg">${chartKeys.map(k => `<span class="ton-chip"><span class="dot" style="background:${LIFT_COLORS[k] || '#2563EB'}"></span><span>${COMP_META[k]?.short || k}</span></span>`).join('')}<span class="ton-chip"><span class="dot" style="background:var(--amb)"></span><span>Readiness</span></span></div>` : `<div class="rb" style="padding:0 4px 6px;font-size:10.5px;font-weight:700">
           <div class="row" style="gap:10px">
-            <span class="row" style="gap:4px"><span class="dot" style="background:${barDot}"></span><span>${isTon ? `Comp Tonnage (${u})` : 'Weekly Sets'}</span></span>
+            <span class="row" style="gap:4px"><span class="dot" style="background:var(--blue)"></span><span>Weekly Sets</span></span>
             <span class="row" style="gap:4px"><span class="dot" style="background:var(--amb)"></span><span>Avg Readiness</span></span>
           </div>
           <span class="dm">Top Badge</span>
-        </div>
+        </div>`}
         <svg class="csvg" viewBox="0 0 ${W} ${H}">
           ${[0, 0.5, 1].map(t => { const y = +(pT + ph * t).toFixed(1); return `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="#CBD5E1" stroke-dasharray="3,3"/><text x="${pL - 5}" y="${y + 3}" fill="#64748B" font-size="9.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="end">${fmtAxisVal(mx * (1 - t), isTon)}</text>`; }).join('')}
           ${wks.map((w, i) => {
-            const v = isTon ? w.compTon : w.sets;
-            const cx = pL + i * cw + cw / 2, yl = yBar(v), hl = Math.max(v > 0 ? 3 : 0, pT + ph - yl);
+            const cx = pL + i * cw + cw / 2;
             const rbg = w.avg == null ? '#E2E8F0' : w.avg >= 74 ? '#DCFCE7' : w.avg >= 48 ? '#FEF3C7' : '#FEE2E2';
             const rtx = w.avg == null ? '#64748B' : w.avg >= 74 ? '#15803D' : w.avg >= 48 ? '#B45309' : '#DC2626';
-            return `${hl > 0 ? `<rect x="${(cx - bw / 2).toFixed(1)}" y="${yl}" width="${bw.toFixed(1)}" height="${hl.toFixed(1)}" rx="5" fill="${barFill}" stroke="#111827" stroke-width="1.4"/>` : ''}
+            let barsSvg = '';
+            if (isTon) {
+              const cnt = Math.max(1, chartKeys.length);
+              const groupW = Math.min(cw * 0.78, cnt * 13);
+              const subW = Math.max(4, (groupW - (cnt - 1) * 2) / cnt);
+              const startX = cx - groupW / 2;
+              barsSvg = chartKeys.map((lk, ki) => {
+                const v = w.byLift[lk] || 0;
+                if (v <= 0) return '';
+                const yl = yBar(v), hl = Math.max(3, pT + ph - yl);
+                const x = startX + ki * (subW + 2);
+                return `<rect x="${x.toFixed(1)}" y="${yl}" width="${subW.toFixed(1)}" height="${hl.toFixed(1)}" rx="3" fill="${LIFT_COLORS[lk] || '#2563EB'}" stroke="#111827" stroke-width="1.1"/>`;
+              }).join('');
+            } else {
+              const yl = yBar(w.sets), hl = Math.max(w.sets > 0 ? 3 : 0, pT + ph - yl);
+              barsSvg = hl > 0 ? `<rect x="${(cx - bw / 2).toFixed(1)}" y="${yl}" width="${bw.toFixed(1)}" height="${hl.toFixed(1)}" rx="5" fill="#93C5FD" stroke="#111827" stroke-width="1.4"/>` : '';
+            }
+            return `<g class="hit" onclick="pickWeekBar(${i})">
+              ${isTon && i === selWi ? `<rect x="${(pL + i * cw + 2).toFixed(1)}" y="${pT}" width="${(cw - 4).toFixed(1)}" height="${ph}" rx="6" fill="#2563EB" fill-opacity="0.07"/>` : ''}
+              ${barsSvg}
               ${w.avg != null ? `<rect x="${(cx - 14).toFixed(1)}" y="2" width="28" height="14" rx="5" fill="${rbg}" stroke="#111827" stroke-width="1.2"/><text x="${cx.toFixed(1)}" y="12" fill="${rtx}" font-size="8.5" font-weight="900" font-family="ui-monospace,monospace" text-anchor="middle">${w.avg}</text>` : ''}
-              <text x="${cx.toFixed(1)}" y="${H - 6}" fill="#64748B" font-size="9" font-weight="700" font-family="ui-monospace,monospace" text-anchor="middle">${w.l}</text>`;
+              <text x="${cx.toFixed(1)}" y="${H - 6}" fill="${isTon && i === selWi ? '#111827' : '#64748B'}" font-size="9" font-weight="${isTon && i === selWi ? '900' : '700'}" font-family="ui-monospace,monospace" text-anchor="middle">${w.l}</text>
+            </g>`;
           }).join('')}
           ${rLine ? `<path d="${rLine}" fill="none" stroke="#B45309" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4,3"/>` : ''}
           ${rPts.map(p => `<circle cx="${p.x}" cy="${p.y}" r="4" fill="${p.avg >= 74 ? '#15803D' : p.avg >= 48 ? '#B45309' : '#DC2626'}" stroke="#111827" stroke-width="1.5"/>`).join('')}
         </svg>
+        ${isTon && selW ? `<div class="sub-white col" style="margin-top:8px;padding:7px 10px;gap:4px">
+          <div class="rb"><span class="dm" style="font-weight:800">Week of ${esc(selW.l)} (Main Lifts)</span><span class="dm" style="font-size:10px">Tap any week</span></div>
+          <div class="rw mono" style="font-size:11px;font-weight:900">${chartKeys.some(k => selW.byLift[k] > 0)
+            ? chartKeys.filter(k => selW.byLift[k] > 0).map(k => `<span class="ton-chip"><span class="dot" style="background:${LIFT_COLORS[k] || '#2563EB'}"></span><span>${COMP_META[k]?.short}: ${fmtNum(selW.byLift[k])}${u}</span></span>`).join('')
+            : '<span class="dm">No main-lift sets logged this week</span>'}</div>
+        </div>` : ''}
       </div>`;
     }
     function setProgWeekMetric(m) {
@@ -5652,20 +5989,22 @@
     function fmtHistSummary(s, u) {
       const dt = new Date(s.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
       const su = s.unit || u, sesBW = Number(s.bw) > 20 ? Number(s.bw) : activeBW();
-      let compTon = 0, topEx = null, topScore = -1;
+      const durPart = s.durationSec ? ` · ⏱ ${fmtDurationShort(s.durationSec)}` : '';
+      const mTons = sessionMainLiftTonnages(s);
+      const tonParts = ALL_COMP_KEYS.filter(k => mTons[k] > 0).map(k => `${COMP_META[k].short} ${fmtNum(mTons[k])}${su}`);
+      if (tonParts.length) return `${dt}${durPart} · ${s.totalSets} sets · ${tonParts.join(' · ')}`;
+      let topEx = null, topScore = -1;
       (s.exercises || []).forEach(ex => {
         const meta = findEx(ex.liftId), usesBW = !!(ex.usesBW || meta?.usesBW);
         (ex.sets || []).forEach(st => {
+          if (st.ctxTag === 'miss') return;
           const w = Number(st.weight) || 0, r = Number(st.reps) || 0;
-          const sysW = (usesBW ? sesBW : 0) + w;
-          if (ex.isSbd || ex.isComp || meta?.isComp) compTon += Math.max(0, sysW) * r;
           const sc = (Number(st.e1rm) || 0) + (usesBW ? sesBW : 0);
           if (sc > topScore) { topScore = sc; topEx = { name: ex.name, w, r, usesBW }; }
         });
       });
-      if (compTon > 0) return `${dt} · ${s.totalSets} sets · Comp ${fmtNum(Math.round(compTon))}${su}`;
-      if (topEx) return `${dt} · ${s.totalSets} sets · ${topEx.name} ${fmtBeltWeight(topEx.w, topEx.usesBW, su, true)}×${topEx.r}`;
-      return `${dt} · ${s.totalSets} sets`;
+      if (topEx) return `${dt}${durPart} · ${s.totalSets} sets · ${topEx.name} ${fmtBeltWeight(topEx.w, topEx.usesBW, su, true)}×${topEx.r}`;
+      return `${dt}${durPart} · ${s.totalSets} sets`;
     }
 
     function renderProgressLiftBody() {
@@ -5682,7 +6021,7 @@
         state.pLift = filt.find(l => logged.has(l.id))?.id || filt[0]?.id || null; state.pNode = null;
       }
       const act = filt.find(l => l.id === state.pLift) || null;
-      const isCompLift = !!(act && (act.isSbd || act.isComp));
+      const isCompLift = !!(act && isMainCompLift(act.id));
       if ((!isCompLift && state.pMetric === 'tonnage') || state.pMetric === 'localLoad') state.pMetric = 'e1rm';
       const ser = act ? liftSeries(act.id) : null;
       const mTag = document.getElementById('prog-muscle-tag');
@@ -5865,7 +6204,7 @@
             return `<div class="sub-white col" style="gap:7px">
               <div class="rb" style="cursor:pointer" onclick="togH('${s.id}')">
                 <div class="mw0">
-                  <div class="row" style="gap:5px;flex-wrap:wrap"><span class="h3 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.blockTag || 'Block 1')}</span>${s.bw ? `<span class="tag mono">BW ${s.bw}${s.unit || u}</span>` : ''}${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()} ${s.readiness.score}</span>` : ''}${s.isSample ? '<span class="tag t-blue">Sample</span>' : ''}</div>
+                  <div class="row" style="gap:5px;flex-wrap:wrap"><span class="h3 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.blockTag || 'Block 1')}</span>${s.durationSec ? `<span class="tag mono">⏱ ${fmtDurationShort(s.durationSec)}</span>` : ''}${s.bw ? `<span class="tag mono">BW ${s.bw}${s.unit || u}</span>` : ''}${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()} ${s.readiness.score}</span>` : ''}${s.isSample ? '<span class="tag t-blue">Sample</span>' : ''}</div>
                   <div class="dm mono tr" style="margin-top:3px">${esc(fmtHistSummary(s, u))}</div>
                 </div>
                 <span class="mono dm s0">${op ? '▾' : '▸'}</span>
@@ -5895,7 +6234,7 @@
           <div><label class="lbl">Reps</label><input class="inp ism mono" type="number" min="1" name="r" value="${st.reps}" required /></div>
           <div><label class="lbl">${ex.effortType || 'RIR'} (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="10" name="e" value="${st.effort}" required /></div>
         </div>
-        ${isComp ? `<div><label class="lbl">Context Tag (Optional)</label><select class="sel ism" name="ctx"><option value="" ${!st.ctxTag ? 'selected' : ''}>None</option>${CTX_TAGS.map(([k, l]) => `<option value="${k}" ${st.ctxTag === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}
+        ${isComp && allowedCtxTagsForLift(ex.compKey || meta?.compKey).length ? `<div><label class="lbl">Context Tag (Optional)</label><select class="sel ism" name="ctx"><option value="" ${!st.ctxTag ? 'selected' : ''}>None</option>${allowedCtxTagsForLift(ex.compKey || meta?.compKey).map(([k, l]) => `<option value="${k}" ${st.ctxTag === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}
         </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Save</button></div></form>`);
     }
     function svHist(ev, sid, ei, si) {
@@ -5920,23 +6259,55 @@
     /* =====================================================================
        10. TAB 4: ACCOUNT (PROFILE, BW BASELINE, 4-WAY MODE, RPE MATRIX, JSON)
        ===================================================================== */
+    function rpeChartMainKeys() {
+      const keys = activeCompKeys(getTrainMode());
+      return keys.length ? keys : ['squat', 'bench', 'deadlift'];
+    }
+    function ensureRpeLiftSelected() {
+      const keys = rpeChartMainKeys();
+      if (!state.rpeLift || !keys.includes(state.rpeLift)) {
+        state.rpeLift = keys[0];
+        const cm = COMP_META[state.rpeLift], val = anchor1RM(state.rpeLift), curBW = activeBW();
+        state.rpe1rm = val !== null ? (cm?.usesBW ? +(curBW + val).toFixed(1) : val) : 0;
+      }
+      return state.rpeLift;
+    }
+    function selectRpeLift(k) {
+      state.rpeLift = k;
+      const cm = COMP_META[k], val = anchor1RM(k), curBW = activeBW();
+      state.rpe1rm = val !== null ? (cm?.usesBW ? +(curBW + val).toFixed(1) : val) : 0;
+      renderKeepScroll(null);
+    }
     function setRpeChart1RM(v) {
       state.rpe1rm = Number(v) || 0;
       const inp = document.getElementById('rpe1rmIn'); if (inp && document.activeElement !== inp) inp.value = state.rpe1rm || '';
       refreshRpeWeights();
     }
     function refreshRpeWeights() {
-      const rm = Number(state.rpe1rm) || 0, u = U.profile.unit, isBal = state.rpeCurve === 'ballistic';
+      const rm = Number(state.rpe1rm) || 0, u = U.profile.unit;
+      const lk = ensureRpeLiftSelected(), cm = COMP_META[lk], isBal = lk === 'muscleup', usesBW = !!cm?.usesBW;
+      const tbl = getLiftRpeTable(lk);
       document.querySelectorAll('.rw-w').forEach(el => {
         const r = Number(el.dataset.r), c = Number(el.dataset.c);
-        const p = isBal ? Number(DEF_BALLISTIC_RPE?.[r]?.[c] ?? 75) : Number(U.rpeTable?.[r]?.[c] ?? DEF_RPE[r][c]);
-        el.textContent = rm > 0 ? `${isBal ? roundBeltLoad(rm * (p / 100), u) : roundLoad(rm * (p / 100), u)}` : '—';
+        const p = Number(tbl?.[r]?.[c] ?? (isBal ? DEF_BALLISTIC_RPE[r]?.[c] : DEF_RPE[r]?.[c]) ?? 75);
+        el.textContent = rm > 0 ? `${usesBW ? roundBeltLoad(rm * (p / 100), u) : roundLoad(rm * (p / 100), u)}` : '—';
       });
     }
     function setRpePct(r, c, val) {
       const n = Math.min(100, Math.max(40, Number(val))); if (Number.isNaN(n)) return;
-      if (!U.rpeTable[r]) U.rpeTable[r] = { ...DEF_RPE[r] };
-      U.rpeTable[r][c] = +n.toFixed(1); save(); refreshRpeWeights();
+      const lk = ensureRpeLiftSelected(), isBal = lk === 'muscleup';
+      if (!U.rpeTables) U.rpeTables = defRpeTables(U.rpeTable);
+      if (!U.rpeTables[lk]) U.rpeTables[lk] = JSON.parse(JSON.stringify(isBal ? DEF_BALLISTIC_RPE : DEF_RPE));
+      if (!U.rpeTables[lk][r]) U.rpeTables[lk][r] = { ...(isBal ? DEF_BALLISTIC_RPE[r] : DEF_RPE[r]) };
+      U.rpeTables[lk][r][c] = +n.toFixed(1);
+      save(); refreshRpeWeights();
+    }
+    function resetCurrentRpeTable() {
+      const lk = ensureRpeLiftSelected(), isBal = lk === 'muscleup';
+      if (!U.rpeTables) U.rpeTables = defRpeTables(U.rpeTable);
+      U.rpeTables[lk] = JSON.parse(JSON.stringify(isBal ? DEF_BALLISTIC_RPE : DEF_RPE));
+      save(); renderKeepScroll(null);
+      toast(`${COMP_META[lk]?.short || lk} RPE chart reset`, 'blue');
     }
 
     function pickAcctSens(presetId) {
@@ -5961,11 +6332,13 @@
         const cm = COMP_META[k], val = anchor1RM(k);
         return `<span class="rm-pair">${cm.short} <span class="c-blue">${val !== null && (cm.usesBW || val > 0) ? fmtBeltWeight(val, cm.usesBW, u, true) : '—'}</span></span>`;
       }).join('');
-      const rpePicks = (keys.length ? keys : ['squat', 'bench', 'deadlift']).map(k => {
-        const cm = COMP_META[k], val = anchor1RM(k);
-        const sysVal = val !== null ? (cm.usesBW ? +(curBW + val).toFixed(1) : val) : 0;
-        return [cm.short + (cm.usesBW ? ' Sys' : ''), sysVal];
-      });
+      const rpeKeys = rpeChartMainKeys();
+      const selRpeLift = ensureRpeLiftSelected();
+      const selCm = COMP_META[selRpeLift];
+      const isBalRpe = selRpeLift === 'muscleup';
+      const usesBwRpe = !!selCm?.usesBW;
+      const activeRpeTbl = getLiftRpeTable(selRpeLift);
+      const rpeRows = isBalRpe ? [1,2,3,4,5] : [1,2,3,4,5,6,7,8,9,10];
       return `
         <section class="card col">
           <div class="rb"><div><h2 class="h2">Profile &amp; Settings</h2><div class="dm">${p.weeklyDays}d/wk · ${p.timeCap}m cap · ${esc(sp.name)} (${sp.recovery})</div></div><button class="bxs b-blue-p" onclick="openProfM(false)">Edit Profile</button></div>
@@ -5988,38 +6361,37 @@
 
         <section class="card col">
           <div class="rb">
-            <div><h2 class="h2">Custom RPE Weight Chart</h2><div class="dm">${state.rpeCurve === 'ballistic' ? `Ballistic MU curve (steeper drop-off · ${stepBeltW(u)}${u} steps).` : `Top-left 1RM auto-fills rounded ${st}${u} loads (0.5 RPE steps).`}</div></div>
-            ${state.rpeCurve === 'ballistic' ? '' : `<div class="row s0" style="gap:4px">
+            <div><h2 class="h2">Custom RPE Weight Chart</h2><div class="dm">${isBalRpe ? `Weighted Muscle-Up (Ballistic curve · ${stepBeltW(u)}${u} steps).` : `${esc(selCm?.name || 'Lift')} (${usesBwRpe ? `Sys 1RM · ${stepBeltW(u)}${u}` : `${st}${u}`} steps).`}</div></div>
+            <div class="row s0" style="gap:4px">
               <button class="bxs ${state.rpeEditPct ? 'b-blue' : 'b-white'}" onclick="state.rpeEditPct=!state.rpeEditPct;renderKeepScroll(null)">${state.rpeEditPct ? 'Weights' : 'Edit %'}</button>
-              <button class="bxs b-white" onclick="U.rpeTable=JSON.parse(JSON.stringify(DEF_RPE));save();renderKeepScroll(null);toast('RPE chart reset','blue')">Reset</button>
-            </div>`}
+              <button class="bxs b-white" onclick="resetCurrentRpeTable()">Reset</button>
+            </div>
           </div>
-          <div class="seg">
-            <button class="sb ${state.rpeCurve !== 'ballistic' ? 'on' : ''}" onclick="state.rpeCurve='barbell';renderKeepScroll(null)">Master Barbell</button>
-            <button class="sb ${state.rpeCurve === 'ballistic' ? 'on' : ''}" onclick="state.rpeCurve='ballistic';state.rpeEditPct=false;renderKeepScroll(null)">Ballistic (MU)</button>
-          </div>
-          <div class="rw">
-            ${rpePicks.map(([l, v]) => `<button class="bxs ${v ? 'b-blue-p' : 'b-white'} mono" ${!v ? 'disabled' : ''} onclick="setRpeChart1RM(${v})">${l}: ${v ? v + u : '—'}</button>`).join('')}
+          <div class="pills nosb">
+            ${rpeKeys.map(k => {
+              const cm = COMP_META[k], val = anchor1RM(k);
+              const sysVal = val !== null ? (cm.usesBW ? +(curBW + val).toFixed(1) : val) : 0;
+              return `<button class="pill ${selRpeLift === k ? 'on' : ''}" onclick="selectRpeLift('${k}')">${cm.short}${sysVal ? ` · ${sysVal}${u}` : ''}</button>`;
+            }).join('')}
           </div>
           <div class="twrap">
             <table class="mtx">
               <thead>
                 <tr>
                   <th style="padding:5px 4px;background:var(--blue-bg)">
-                    <div style="font-size:8.5px;color:var(--blue-d);font-weight:900;margin-bottom:2px">${state.rpeCurve === 'ballistic' ? `Sys 1RM (${u})` : `1RM (${u})`}</div>
-                    <input id="rpe1rmIn" class="rm1-inp" type="number" step="${state.rpeCurve === 'ballistic' ? stepBeltW(u) : st}" min="0" value="${state.rpe1rm || ''}" placeholder="1RM" oninput="setRpeChart1RM(this.value)" />
+                    <div style="font-size:8.5px;color:var(--blue-d);font-weight:900;margin-bottom:2px">${usesBwRpe ? `Sys 1RM (${u})` : `1RM (${u})`}</div>
+                    <input id="rpe1rmIn" class="rm1-inp" type="number" step="${usesBwRpe ? stepBeltW(u) : st}" min="0" value="${state.rpe1rm || ''}" placeholder="1RM" oninput="setRpeChart1RM(this.value)" />
                   </th>
                   ${RPE_COLS.map(c => `<th class="c-blue">${c.toFixed(1)}</th>`).join('')}
                 </tr>
               </thead>
               <tbody>
-                ${(state.rpeCurve === 'ballistic' ? [1,2,3,4,5] : [1,2,3,4,5,6,7,8,9,10]).map(r => `<tr>
+                ${rpeRows.map(r => `<tr>
                   <td style="font-weight:900;color:var(--slate);background:var(--canvas)">${r}r</td>
                   ${RPE_COLS.map(c => {
-                    const isBal = state.rpeCurve === 'ballistic';
-                    const pct = isBal ? Number(DEF_BALLISTIC_RPE[r][c]) : Number(U.rpeTable?.[r]?.[c] ?? DEF_RPE[r][c]);
-                    const wt = state.rpe1rm > 0 ? (isBal ? roundBeltLoad(state.rpe1rm * (pct / 100), u) : roundLoad(state.rpe1rm * (pct / 100), u)) : '—';
-                    return `<td>${(!isBal && state.rpeEditPct)
+                    const pct = Number(activeRpeTbl?.[r]?.[c] ?? (isBalRpe ? DEF_BALLISTIC_RPE[r][c] : DEF_RPE[r][c]));
+                    const wt = state.rpe1rm > 0 ? (usesBwRpe ? roundBeltLoad(state.rpe1rm * (pct / 100), u) : roundLoad(state.rpe1rm * (pct / 100), u)) : '—';
+                    return `<td>${state.rpeEditPct
                       ? `<input class="rw-p" type="number" step="0.1" min="40" max="100" value="${pct}" onchange="setRpePct(${r},${c},this.value)" />`
                       : `<div class="rw-w" data-r="${r}" data-c="${c}">${wt}</div><div class="dm" style="font-size:8.5px">${pct}%</div>`}</td>`;
                   }).join('')}
@@ -6052,6 +6424,7 @@
       const btn = document.getElementById('chkUpdBtn');
       if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
       try {
+        if (swRegRef) { await swRegRef.update().catch(() => {}); }
         const ts = Date.now();
         const res = await fetch(`index.html?t=${ts}`, { cache: 'no-store' });
         if (res.ok) {
@@ -6139,6 +6512,7 @@
             blockState: migrateBlockState(imp.blockState, sb, impProf.coachStyle),
             schedule: (imp.schedule && typeof imp.schedule === 'object') ? imp.schedule : {},
             exNotes: (imp.exNotes && typeof imp.exNotes === 'object') ? imp.exNotes : {},
+            rpeTables: migrateRpeTables(imp.rpeTables, imp.rpeTable),
             days: imp.days.map(d => ({ weekday: null, sbdSlots: [], items: [], ...d, weekday: normWeekday(d.weekday), name: DAY_MIG[d.name] || d.name }))
           };
           syncCI(); state.dayManual = false; state.dayId = pickAutoDay().id; save(); render(); toast('JSON backup restored', 'mint');
