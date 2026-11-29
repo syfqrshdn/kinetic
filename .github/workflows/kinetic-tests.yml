@@ -1,0 +1,28 @@
+name: KINETIC Math & Syntax Verification
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Syntax check inline JS & Service Worker
+        run: |
+          node -e "const fs=require('fs');const m=fs.readFileSync('index.html','utf8').match(/<script>([\s\S]*?)<\/script>/);if(!m)process.exit(1);fs.writeFileSync('/tmp/kinetic_inline.js',m[1]);"
+          node --check /tmp/kinetic_inline.js
+          node --check sw.js
+
+      - name: Run KINETIC math & coaching test suite
+        run: node tests/math.test.js
