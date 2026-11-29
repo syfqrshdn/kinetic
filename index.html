@@ -526,7 +526,7 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.3.1';
+    const APP_VERSION = 'v1.3.2';
     const K_REG = 'kinetic_accounts_v8', K_ACT = 'kinetic_active_v8', K_PFX = 'kinetic_u_';
     const MUSCLES = ['Quads','Hamstrings','Glutes','Adductors','Chest','Lats','Upper Back','Shoulders','Biceps','Triceps','Calves/Core'];
     const EQUIPS = ['All','Machine','Cable','Dumbbell','Barbell'];
@@ -1002,11 +1002,7 @@
           lastTrainedHrs = Math.max(0, (now - ses.ts) / 36e5);
 
           if (bestExInfo) {
-            const shortNm = bestExInfo.name.replace(/\s*\([^)]*\)/g, '');
-            const tierLbl = String(bestExInfo.tier).toLowerCase() === 'high' ? 'High EIMD' : String(bestExInfo.tier).toLowerCase() === 'low' ? 'Low EIMD' : 'Mod EIMD';
-            const parts = [shortNm, tierLbl, `${fmtSetNum(sessionStim)} eff sets`];
-            if (bestExInfo.novel) parts.push('Novel lift +20%');
-            topDriver = parts.join(' · ');
+            topDriver = bestExInfo.name.replace(/\s*\([^)]*\)/g, '');
           }
         });
 
@@ -1302,26 +1298,18 @@
       const estMin = Math.round(mins);
       if (estMin > Number(p.timeCap || 60) + 3) flags.push({ tone: 'a', txt: `~${estMin}m exceeds ${p.timeCap}m cap` });
 
-      const seenSbd = new Set(), pats = {};
+      const seenSbd = new Set();
       sbd.forEach(sl => {
         const ex = findEx(sl.liftId);
         if (ex?.sbdKey) {
           if (seenSbd.has(ex.sbdKey)) flags.push({ tone: 'r', txt: `Duplicate ${ex.sbdKey} slot` });
           seenSbd.add(ex.sbdKey);
         }
-        if (ex?.overlap) pats[ex.overlap] = ex.name;
-      });
-      (day.items || []).forEach((it, idx) => {
-        const ex = findEx(it.liftId); if (!ex) return;
-        if (ex.overlap && pats[ex.overlap]) flags.push({ tone: 'a', txt: `Overlap: ${pats[ex.overlap]} + ${ex.name}`, moveIdx: idx });
-        else if (pats.press && ['ex_c1','ex_c2','ex_c6'].includes(ex.id)) flags.push({ tone: 'a', txt: `Overlap: ${pats.press} + ${ex.name}`, moveIdx: idx });
       });
 
       let estCen = 0, hiRpe = false;
-      const hiEimdMuscles = new Set();
       sbd.forEach(sl => {
         const ex = findEx(sl.liftId), cm = ex?.cenMult || 1.0;
-        if (ex?.eimdTier === 'High') hiEimdMuscles.add(ex.muscle);
         if (sl.topSingle) { estCen += calcSetLoad(1, sl.topRpe, 'RPE', cm).central; if (sl.topRpe >= 8.5) hiRpe = true; }
         const bRpe = sl.mode === 'RPE' ? sl.val : 6.5;
         if (sl.mode === 'RPE' && sl.val >= 8.5) hiRpe = true;
@@ -1329,19 +1317,10 @@
       });
       (day.items || []).forEach(it => {
         const ex = findEx(it.liftId);
-        if (ex?.eimdTier === 'High') hiEimdMuscles.add(ex.muscle);
         estCen += calcSetLoad(parseInt(it.repRange, 10) || 6, it.effort, it.effortType || 'RIR', ex?.cenMult || 0.75).central * (Number(it.sets) || 1);
       });
       if (hiRpe && (p.recovery === 'Low' || p.recovery === 'Moderate')) flags.push({ tone: 'r', txt: `High RPE (≥8.5) vs ${p.recovery} Recovery` });
       if (p.recovery === 'Low' && estCen >= 8.5) flags.push({ tone: 'a', txt: `High Central Load (~${estCen.toFixed(1)}) for Low Recovery` });
-
-      if (dayIdx > 0 && hiEimdMuscles.size) {
-        const prev = U.days[dayIdx - 1], prevHi = new Set();
-        (p.isPowerlifter ? (prev.sbdSlots || []) : []).forEach(sl => { const e = findEx(sl.liftId); if (e?.eimdTier === 'High') prevHi.add(e.muscle); });
-        (prev.items || []).forEach(it => { const e = findEx(it.liftId); if (e?.eimdTier === 'High') prevHi.add(e.muscle); });
-        const clash = [...hiEimdMuscles].filter(m => prevHi.has(m));
-        if (clash.length) flags.push({ tone: 'a', txt: `Back-to-back high-EIMD ${clash.join(', ')} (${prev.name} → ${day.name})` });
-      }
 
       const jStr = (p.jointFlags || []).join(' ').toLowerCase();
       if (jStr && sbd.length) {
@@ -1473,9 +1452,9 @@
 
     function openRecoveryModal() {
       const list = Object.values(computeMuscleRecovery()).sort((a, b) => a.pct - b.pct);
-      openM(`<div class="mhead"><div><h3 class="h2">Muscle Recovery Status</h3><div class="dm">Muscle base window × EIMD × RIR/reps × RBE</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+      openM(`<div class="mhead"><div><h3 class="h2">Muscle Recovery Status</h3><div class="dm">Estimated recovery by muscle group</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <div class="mbody">
-          <div class="sub-blue dm" style="line-height:1.45;color:var(--ink)">Models muscle-specific base windows (28–48h), exercise EIMD tier (0.8–1.25×), RIR/rep stimulus, 21-day Repeated Bout Effect, chronological residual stacking, and your Stress Sensitivity (${Number(U.profile.sysSens || 1).toFixed(2)}×).</div>
+          <div class="sub-blue dm" style="line-height:1.45;color:var(--ink)">Estimated from your recent logged sets, effort, exercise demand, and recovery sensitivity (${Number(U.profile.sysSens || 1).toFixed(2)}×).</div>
           <div class="col" style="gap:8px">${list.map(m => {
             const bg = m.status === 'Ready' ? 'var(--mint-soft)' : m.status === 'Recovering' ? 'var(--amb-soft)' : 'var(--red-soft)';
             const fg = m.status === 'Ready' ? 'var(--mint)' : m.status === 'Recovering' ? 'var(--amb)' : 'var(--red)';
@@ -1483,10 +1462,10 @@
             const sinceTxt = m.hrsSince === null ? 'Not trained in 7d' : (m.hrsSince < 1 ? 'Trained <1h ago' : `Trained ${m.hrsSince}h ago`);
             const leftTxt = m.hrsLeft > 0 ? `~${m.hrsLeft}h left` : 'Ready';
             return `<div class="sub-white col" style="gap:6px;background:${bg};padding:10px 12px">
-              <div class="rb"><div class="row mw0" style="gap:6px;flex-wrap:wrap"><span class="h3">${esc(m.muscle)}</span><span class="tag ${tc}" style="border:1.5px solid var(--ink);padding:2px 7px;font-size:10px">${m.status}</span>${m.stacked ? '<span class="tag t-red" style="padding:1.5px 6px;font-size:9px">Stacked</span>' : ''}</div><span class="mono" style="font-size:13px;font-weight:900;color:${fg}">${m.pct}%</span></div>
+              <div class="rb"><div class="row mw0" style="gap:6px;flex-wrap:wrap"><span class="h3">${esc(m.muscle)}</span><span class="tag ${tc}" style="border:1.5px solid var(--ink);padding:2px 7px;font-size:10px">${m.status}</span></div><span class="mono" style="font-size:13px;font-weight:900;color:${fg}">${m.pct}%</span></div>
               <div class="bar-bg"><div class="bar-fg" style="width:${m.pct}%;background:${fg}"></div></div>
               <div class="rb dm" style="font-size:10.5px"><span>${sinceTxt}</span><span class="mono" style="font-weight:800;color:${fg}">${leftTxt}</span></div>
-              ${m.driver ? `<div class="rec-drv tr">${esc(m.driver)}</div>` : ''}
+              ${m.driver ? `<div class="rec-drv tr">Last: ${esc(m.driver)}</div>` : ''}
             </div>`;
           }).join('')}</div>
         </div>
@@ -3005,7 +2984,7 @@
               ${U.days.length > 1 ? `<button class="bxs b-red-p" onclick="delDay('${day.id}')">✕</button>` : ''}
             </div>
           </div>
-          ${flags.length ? `<div class="rw">${flags.map(f => `<span class="tag ${f.tone === 'r' ? 't-red' : 't-amb'}" style="border:1.5px solid var(--ink);border-radius:9px">${esc(f.txt)}${f.moveIdx != null && U.days.length > 1 ? ` <button style="text-decoration:underline;color:var(--ink);font-weight:900;margin-left:4px" onclick="openMoveM('${day.id}',${f.moveIdx})">Move →</button>` : ''}</span>`).join('')}</div>` : ''}
+          ${flags.length ? `<div class="rw">${flags.map(f => `<span class="tag ${f.tone === 'r' ? 't-red' : 't-amb'}" style="border:1.5px solid var(--ink);border-radius:9px">${esc(f.txt)}</span>`).join('')}</div>` : ''}
 
           ${sbd.map((sl, si) => {
             const ex = findEx(sl.liftId), wsl = applyWaveToSlot(sl, 'green'), hasP = Array.isArray(sl.setPlan) && sl.setPlan.length > 0;
@@ -3231,12 +3210,6 @@
     function openRenDay(id) { const d = U.days.find(x => x.id === id); if (!d) return; openM(`<div class="mhead"><h3 class="h2">Rename Day</h3><button class="bxs b-white" onclick="closeM()">✕</button></div><form onsubmit="renDay(event,'${id}')"><div class="mbody"><input class="inp" name="n" required value="${esc(d.name)}" /></div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Save</button></div></form>`); }
     function renDay(e, id) { e.preventDefault(); const d = U.days.find(x => x.id === id), v = String(new FormData(e.target).get('n') || '').trim(); if (d && v) d.name = v; save(); closeM(); renderKeepScroll(); }
     function delDay(id) { const d = U.days.find(x => x.id === id); if (!d) return; ask({ title: `Delete "${d.name}"?`, body: 'Clears scheduled lifts on this day.', ok: 'Delete', danger: true, onOk: () => { U.days = U.days.filter(x => x.id !== id); if (state.dayId === id) state.dayId = U.days[0]?.id || null; syncFreqFromSlots(); save(); renderKeepScroll(); } }); }
-    function openMoveM(fId, idx) {
-      const d = U.days.find(x => x.id === fId), ex = d?.items?.[idx] ? findEx(d.items[idx].liftId) : null; if (!ex) return;
-      openM(`<div class="mhead"><h3 class="h2">Move "${esc(ex.name)}"</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
-        <div class="mbody">${U.days.filter(x => x.id !== fId).map(x => `<button class="btn bsm b-white bf" style="justify-content:space-between" onclick="doMove('${fId}',${idx},'${x.id}')"><span>${esc(x.name)}</span><span class="dm mono">${esc(formatDaySummary(x))}</span></button>`).join('')}</div>`);
-    }
-    const doMove = (a, i, b) => { const da = U.days.find(x => x.id === a), db = U.days.find(x => x.id === b); if (da && db && da.items[i]) { db.items.push(da.items.splice(i, 1)[0]); save(); closeM(); renderKeepScroll(); toast(`Moved to ${db.name}`, 'mint'); } };
     const cycSS = (dId, i) => { const d = U.days.find(x => x.id === dId); if (!d?.items[i]) return; const q = [null, 'A', 'B', 'C']; d.items[i].superset = q[(q.indexOf(d.items[i].superset || null) + 1) % 4]; save(); renderKeepScroll(); };
     const movIt = (dId, i, dir) => { const d = U.days.find(x => x.id === dId), n = i + dir; if (!d || n < 0 || n >= d.items.length) return; [d.items[i], d.items[n]] = [d.items[n], d.items[i]]; save(); renderKeepScroll(); };
     const rmIt = (dId, i) => { const d = U.days.find(x => x.id === dId); if (d) { d.items.splice(i, 1); save(); renderKeepScroll(); } };
@@ -4100,7 +4073,7 @@
           <div class="g3">
             <div><label class="lbl">Equipment</label><select class="sel ism" name="eq">${EQUIPS.slice(1).map(e => `<option>${e}</option>`).join('')}</select></div>
             <div><label class="lbl">Central Demand</label><select class="sel ism" name="cen"><option value="0.75">Low (Braced)</option><option value="1">Standard</option><option value="1.35">High (Free)</option></select></div>
-            <div><label class="lbl">EIMD Tier</label><select class="sel ism" name="str"><option value="Low">Low</option><option value="Mod" selected>Moderate</option><option value="High">High</option></select></div>
+            <div><label class="lbl">Recovery Demand</label><select class="sel ism" name="str"><option value="Low">Low</option><option value="Mod" selected>Moderate</option><option value="High">High</option></select></div>
           </div>
         </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Create Exercise</button></div></form>`);
     }
