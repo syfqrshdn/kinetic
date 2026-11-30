@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.7 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.7');
+test('APP_VERSION is v1.7.1 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.7.1');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -159,4 +159,18 @@ test('Weekday-aware Auto-Arrange computes real recovery hour gaps', () => {
   assert.strictEqual(gap72, 72);
 });
 
-console.log(`\nAll ${passed} KINETIC v1.7 math & coaching tests passed!`);
+
+test('Optional Unilateral (Separate L & R) applies to Machine, Cable, Dumbbell with side-switch rest & 0.5x per-side weighting', () => {
+  assert.strictEqual(vm.runInContext("supportsUnilateral(findEx('ex_l3'))", sandbox), true);
+  assert.strictEqual(vm.runInContext("supportsUnilateral(findEx('ex_b1'))", sandbox), true);
+  assert.strictEqual(vm.runInContext("supportsUnilateral(findEx('ex_q4'))", sandbox), true);
+  assert.strictEqual(vm.runInContext("supportsUnilateral(findEx('sbd_sq'))", sandbox), false);
+  assert.strictEqual(vm.runInContext("supportsUnilateral(findEx('ex_l5'))", sandbox), false);
+  const swRest = vm.runInContext("smartRestForSet({ isSbd: false, cenMult: 0.75, etype: 'RIR', sets: [{ e: 1, side: 'L', dn: true }, { e: 1, side: 'R', dn: false }] }, { e: 1, side: 'L' }, 0, null)", sandbox);
+  assert.strictEqual(swRest.sec, 30);
+  const fullRest = vm.runInContext("smartRestForSet({ isSbd: false, cenMult: 0.75, etype: 'RIR', sets: [{ e: 1, side: 'L', dn: true }, { e: 1, side: 'R', dn: true }, { e: 1, side: 'L', dn: false }] }, { e: 1, side: 'R' }, 1, null)", sandbox);
+  assert(fullRest.sec >= 75, `Expected full rest after R, got ${fullRest.sec}s`);
+  assert.strictEqual(vm.runInContext("setWeightFactor({ side: 'L' }) + setWeightFactor({ side: 'R' })", sandbox), 1.0);
+});
+
+console.log(`\nAll ${passed} KINETIC v1.7.1 math & coaching tests passed!`);
