@@ -588,7 +588,43 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.7';
+    const APP_VERSION = 'v1.7.1';
+    const UNI_EQUIPS = new Set(['Machine', 'Cable', 'Dumbbell']);
+    const INHERENT_UNI_IDS = new Set(['ex_l3', 'tri_sa_cab', 'ex_g3', 'ex_a2']);
+    function supportsUnilateral(ex) {
+      const m = ex?.liftId ? (findEx(ex.liftId) || ex) : ex;
+      return !!(m && !m.isSbd && !m.isComp && UNI_EQUIPS.has(m.equip));
+    }
+    function isDefaultUnilateral(ex) {
+      if (!supportsUnilateral(ex)) return false;
+      if (ex.defaultUnilateral != null) return !!ex.defaultUnilateral;
+      if (INHERENT_UNI_IDS.has(ex.id)) return true;
+      return /(single-arm|single-leg|one-arm|one-leg|bulgarian|split squat|unilateral)/i.test(ex.name || '');
+    }
+    const isUniSide = st => st?.side === 'L' || st?.side === 'R';
+    const setWeightFactor = st => isUniSide(st) ? 0.5 : 1.0;
+    function setBadgeLabel(sets, idx) {
+      const st = sets?.[idx];
+      if (!st) return `SET ${idx + 1}`;
+      if (st.top) return 'TOP 1×1';
+      if (isUniSide(st)) {
+        let n = 0;
+        for (let i = 0; i <= idx; i++) if (sets[i]?.side === st.side) n++;
+        return `SET ${n} · ${st.side}`;
+      }
+      return `SET ${idx + 1}`;
+    }
+    function histSetLabel(sets, idx) {
+      const st = sets?.[idx];
+      if (!st) return `Set ${idx + 1}`;
+      if (st.top) return 'Top 1';
+      if (isUniSide(st)) {
+        let n = 0;
+        for (let i = 0; i <= idx; i++) if (sets[i]?.side === st.side) n++;
+        return `Set ${n} ${st.side}`;
+      }
+      return `Set ${idx + 1}`;
+    }
     const WEEKDAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
     const CTX_TAGS = [['raw','Raw'],['sleeves','Sleeves'],['grind','Grind'],['miss','Miss']];
     const LIFT_CTX_MAP = {
@@ -1319,7 +1355,7 @@
       const replay = allHist.filter(s => s.ts >= winStart);
       if (U?.activeSession) {
         const liveEx = U.activeSession.exercises
-          .map(e => ({ ...e, sets: e.sets.filter(x => x.dn).map(x => ({ effort: x.e, reps: x.r })) }))
+          .map(e => ({ ...e, sets: e.sets.filter(x => x.dn).map(x => ({ effort: x.e, reps: x.r, side: x.side || null })) }))
           .filter(e => e.sets.length);
         if (liveEx.length) replay.push({ ts: now, exercises: liveEx, isLive: true });
       }
@@ -1359,7 +1395,7 @@
               const fRir = rir <= 0.25 ? 1.30 : rir <= 1.25 ? 1.10 : rir <= 2.25 ? 0.90 : rir <= 3.25 ? 0.65 : 0.20;
               const reps = Math.max(1, Number(st.reps ?? st.r ?? 6));
               const fRep = reps <= 3 ? 0.90 : reps <= 6 ? 0.95 : reps <= 12 ? 1.05 : 1.20;
-              exStim += w * fRir * fRep * fEx * fRbe;
+              exStim += w * fRir * fRep * fEx * fRbe * setWeightFactor(st);
             });
             if (exStim > 0) {
               sessionStim += exStim;
@@ -1425,6 +1461,11 @@
       const isComp = !!(ex.isSbd || ex.isComp), isBal = !!(ex.isBallistic || findEx(ex.liftId)?.isBallistic);
       const cen = Number(ex.cenMult) || 0.75;
       const totalSets = Array.isArray(ex.sets) ? ex.sets.length : 1;
+      const nextSt = Array.isArray(ex.sets) ? ex.sets[setIdx + 1] : null;
+      if (set.side === 'L' && nextSt && nextSt.side === 'R' && !nextSt.dn) {
+        const swSec = cen >= 1.0 ? 45 : 30;
+        return { sec: swSec, why: 'Auto · Side Switch (L → R)' };
+      }
       const isLastSet = setIdx >= totalSets - 1;
       let sec = 120, why = 'Auto · Balanced Recovery';
       if (isComp && set.top) {
@@ -3290,21 +3331,29 @@
             sw = last.best.weight;
           }
         }
-        let sets;
+        const isUni = !!(it.unilateral && supportsUnilateral(ex));
+        let baseRows;
         if (Array.isArray(it.setPlan) && it.setPlan.length) {
-          sets = it.setPlan.map(sp => {
+          baseRows = it.setPlan.map(sp => {
             const w = (sp.w !== '' && sp.w != null) ? Number(sp.w) : sw;
             const r = Math.max(1, Math.round(Number(sp.r) || rn));
             const e = et === 'RIR' ? snapHalf(sp.eff ?? 1, 0, 6) : snapHalf(sp.eff ?? 8, 4.5, 10);
-            return { w, r, e, planW: w, planR: r, planE: e, dn: false, top: false, pr: false, custom: false, ctxTag: null };
+            return { w, r, e, planW: w, planR: r, planE: e };
           });
         } else {
           const eff = Number(it.effort ?? 1);
-          sets = Array.from({ length: Math.max(1, Number(it.sets) || 1) }, () => ({ w: sw, r: rn, e: eff, planW: sw, planR: rn, planE: eff, dn: false, top: false, pr: false, custom: false, ctxTag: null }));
+          baseRows = Array.from({ length: Math.max(1, Number(it.sets) || 1) }, () => ({ w: sw, r: rn, e: eff, planW: sw, planR: rn, planE: eff }));
         }
-        const specTxt = (Array.isArray(it.setPlan) && it.setPlan.length) ? `Custom ${sets.length} sets (${et})` : `${sets.length}×${it.repRange} @ ${it.effort} ${et}`;
+        const sets = isUni
+          ? baseRows.flatMap(b => [
+              { ...b, dn: false, top: false, pr: false, custom: false, ctxTag: null, side: 'L' },
+              { ...b, dn: false, top: false, pr: false, custom: false, ctxTag: null, side: 'R' }
+            ])
+          : baseRows.map(b => ({ ...b, dn: false, top: false, pr: false, custom: false, ctxTag: null, side: null }));
+        const setCntLbl = baseRows.length;
+        const specTxt = (Array.isArray(it.setPlan) && it.setPlan.length) ? `Custom ${setCntLbl} sets (${et})${isUni ? ' · L/R' : ''}` : `${setCntLbl}×${it.repRange} @ ${it.effort} ${et}${isUni ? ' · L/R' : ''}`;
         exs.push({
-          liftId: ex.id, name: ex.name, isSbd: false, isComp: false, compKey: null, usesBW: !!ex.usesBW, isBallistic: !!ex.isBallistic,
+          liftId: ex.id, name: ex.name, isSbd: false, isComp: false, compKey: null, usesBW: !!ex.usesBW, isBallistic: !!ex.isBallistic, unilateral: isUni,
           muscle: ex.muscle, secMuscle: ex.secMuscle, region: ex.region, equip: ex.equip, cenMult: ex.cenMult || 0.75, eimdTier: ex.eimdTier || 'Mod',
           ss: it.superset || null, etype: et, spec: specTxt, autoSug: null, sets
         });
@@ -3373,8 +3422,8 @@
         tot++;
         if (st.dn) {
           dn++;
-          const l = calcSetLoad(st.r, st.e, ex.etype, ex.cenMult);
-          loc += l.local; cen += l.central;
+          const l = calcSetLoad(st.r, st.e, ex.etype, ex.cenMult), wf = setWeightFactor(st);
+          loc += l.local * wf; cen += l.central * wf;
           if (isMainCompLift(ex.liftId) && st.ctxTag !== 'miss') {
             const sysW = (ex.usesBW ? bw : 0) + (Number(st.w) || 0);
             compTon += Math.max(0, sysW) * (Number(st.r) || 0);
@@ -3392,6 +3441,7 @@
       const usesBW = !!(ex.usesBW || meta?.usesBW);
       const compKey = ex.compKey || meta?.compKey || null;
       const ctxList = isComp ? allowedCtxTagsForLift(compKey) : [];
+      const canUni = !isComp && supportsUnilateral(meta || ex);
       const last = lastLog(ex.liftId), ramp = isComp && ex.warmOpen ? warmupRamp(ex.warmW, u, { usesBW, isBallistic: !!(ex.isBallistic || meta?.isBallistic) }, sesBW) : [];
       const noteTxt = (U.exNotes?.[ex.liftId] || '').trim();
       const eqStep = equipStepW({ ...ex, usesBW }, u);
@@ -3408,7 +3458,10 @@
             <div class="dm" style="margin-top:2px">${esc(ex.region || ex.muscle)}</div>
             <div class="mono dm" style="font-size:10.5px;color:var(--blue-d);font-weight:800;margin-top:2px">${esc(ex.spec.split('(')[0].trim())}</div>
           </div>
-          <button class="bxs b-white s0" data-live-act="swap" data-ei="${ei}" title="Swap exercise for today only">⇄ Swap</button>
+          <div class="row s0" style="gap:4px">
+            ${canUni ? `<button class="bxs ${ex.unilateral ? 'b-blue' : 'b-white'}" data-live-act="uni-tog" data-ei="${ei}" title="Toggle separate Left & Right sets">${ex.unilateral ? 'L/R ✓' : 'L/R'}</button>` : ''}
+            <button class="bxs b-white" data-live-act="swap" data-ei="${ei}" title="Swap exercise for today only">⇄ Swap</button>
+          </div>
         </div>
 
         ${ex.coachNote ? `<div class="coach-note">✦ ${esc(ex.coachNote)}</div>` : ''}
@@ -3452,7 +3505,7 @@
           <div class="setrow ${st.dn ? 'dn' : ''}">
             <div class="rb">
               <div class="row mw0" style="gap:5px;flex-wrap:wrap">
-                <span class="tag ${st.top ? 't-blue' : ''}" style="border:1.5px solid var(--ink)">${st.top ? 'TOP 1×1' : `SET ${si + 1}`}</span>
+                <span class="tag ${st.top ? 't-blue' : st.side === 'L' ? 't-blue' : st.side === 'R' ? 't-amb' : ''}" style="border:1.5px solid var(--ink)">${setBadgeLabel(ex.sets, si)}</span>
                 <span class="mono dm">${isMiss ? '<strong class="c-red">MISSED</strong>' : `e1RM <strong style="color:var(--ink)">${usesBW ? fmtBeltWeight(e1, true, u, true) : (e1 ? `${e1}${u}` : '—')}</strong>${usesBW ? ` <span style="font-size:9.5px">(Sys ${sysE1}${u})</span>` : ''}`}</span>
                 ${st.dn && st.pr && !isMiss && st.ctxTag !== 'grind' ? '<span class="pr-tag">🏆 NEW PR</span>' : ''}
               </div>
@@ -3470,7 +3523,7 @@
           </div>`;
         }).join('')}</div>
 
-        <div class="rb"><button class="bxs b-blue-p" data-live-act="add-set" data-ei="${ei}">+ Add Set</button>${ex.sets.length > 1 ? `<button class="bxs b-white" data-live-act="del-last" data-ei="${ei}">− Remove Last</button>` : ''}</div>
+        <div class="rb"><button class="bxs b-blue-p" data-live-act="add-set" data-ei="${ei}">${ex.unilateral ? '+ Add L/R Set' : '+ Add Set'}</button>${ex.sets.length > 1 ? `<button class="bxs b-white" data-live-act="del-last" data-ei="${ei}">${ex.unilateral ? '− Remove Last L/R' : '− Remove Last'}</button>` : ''}</div>
       </section>`;
     }
 
@@ -3544,6 +3597,7 @@
         else if (act === 'del-set') delSetAt(ei, si);
         else if (act === 'auto-apply') applyAutoSug(ei, btn.dataset.arg);
         else if (act === 'auto-dismiss') dismissAutoSug(ei);
+        else if (act === 'uni-tog') togLiveUnilateral(ei);
         else if (act === 'swap') openSwapM(ei);
         else if (act === 'note') { const ex = U.activeSession?.exercises?.[ei]; if (ex) openExNoteM(ex.liftId, ex.name); }
         else if (act === 'bw') openLiveBwM();
@@ -3561,6 +3615,34 @@
       });
     }
 
+    function togLiveUnilateral(ei) {
+      const ex = U.activeSession?.exercises?.[ei]; if (!ex || !supportsUnilateral(ex)) return;
+      if (!ex.unilateral) {
+        ex.unilateral = true;
+        ex.sets = ex.sets.flatMap(st => [
+          { ...st, side: 'L' },
+          { ...st, dn: false, pr: false, side: 'R' }
+        ]);
+        if (!ex.spec.includes('L/R')) ex.spec += ' · L/R';
+      } else {
+        ex.unilateral = false;
+        const collapsed = [];
+        for (let i = 0; i < ex.sets.length; i++) {
+          const cur = ex.sets[i], nx = ex.sets[i + 1];
+          if (cur.side === 'L' && nx?.side === 'R') {
+            collapsed.push({ ...cur, side: null });
+            i++;
+          } else {
+            collapsed.push({ ...cur, side: null });
+          }
+        }
+        ex.sets = collapsed.length ? collapsed : [{ w: 0, r: 6, e: 1, dn: false, top: false, pr: false, custom: false, ctxTag: null, side: null }];
+        ex.spec = ex.spec.replace(/\s*·\s*L\/R/g, '');
+      }
+      ex.autoSug = null;
+      save(); patchLiveExercise(ei);
+      toast(ex.unilateral ? `${ex.name}: Separate L & R enabled` : `${ex.name}: Bilateral mode`, 'blue');
+    }
     const togWarm = ei => { const e = U.activeSession?.exercises?.[ei]; if (e) { e.warmOpen = !e.warmOpen; save(); patchLiveExercise(ei); } };
     const setWarm = (ei, v) => { const e = U.activeSession?.exercises?.[ei]; if (e) { e.warmW = e.usesBW ? roundBeltLoad(v, U.profile.unit) : roundLoad(v, U.profile.unit); save(); patchLiveExercise(ei); } };
     function applySetEdit(ei, si, f, v) {
@@ -3717,7 +3799,7 @@
       if (loggedSys <= 0) return;
       e.autoSug = null;
       const u = U.profile.unit, step = equipStepW(e, u);
-      const nextIdx = e.sets.findIndex((x, idx) => idx > si && !x.dn && !x.custom);
+      const nextIdx = e.sets.findIndex((x, idx) => idx > si && !x.dn && !x.custom && !(s.side === 'L' && idx === si + 1 && x.side === 'R'));
       if (nextIdx < 0) return;
 
       const toRpe = v => e.etype === 'RIR' ? snapHalf(10 - Number(v), 4.5, 10) : snapHalf(Number(v), 4.5, 10);
@@ -3904,10 +3986,25 @@
     const addLS = ei => {
       const e = U.activeSession?.exercises?.[ei]; if (!e) return;
       const p = e.sets[e.sets.length - 1] || { w: 0, r: 6, e: 1 };
-      e.sets.push({ w: p.w, r: p.r, e: p.e, planW: p.w, planR: p.r, planE: p.planE ?? p.e, dn: false, top: false, pr: false, custom: false, ctxTag: null });
+      if (e.unilateral) {
+        e.sets.push(
+          { w: p.w, r: p.r, e: p.e, planW: p.w, planR: p.r, planE: p.planE ?? p.e, dn: false, top: false, pr: false, custom: false, ctxTag: null, side: 'L' },
+          { w: p.w, r: p.r, e: p.e, planW: p.w, planR: p.r, planE: p.planE ?? p.e, dn: false, top: false, pr: false, custom: false, ctxTag: null, side: 'R' }
+        );
+      } else {
+        e.sets.push({ w: p.w, r: p.r, e: p.e, planW: p.w, planR: p.r, planE: p.planE ?? p.e, dn: false, top: false, pr: false, custom: false, ctxTag: null, side: null });
+      }
       save(); patchLiveExercise(ei);
     };
-    const delLS = ei => { const e = U.activeSession?.exercises?.[ei]; if (e && e.sets.length > 1) { e.sets.pop(); e.autoSug = null; save(); patchLiveExercise(ei); } };
+    const delLS = ei => {
+      const e = U.activeSession?.exercises?.[ei]; if (!e || e.sets.length <= 1) return;
+      if (e.unilateral && e.sets.length > 2 && e.sets[e.sets.length - 1]?.side === 'R' && e.sets[e.sets.length - 2]?.side === 'L') {
+        e.sets.splice(e.sets.length - 2, 2);
+      } else {
+        e.sets.pop();
+      }
+      e.autoSug = null; save(); patchLiveExercise(ei);
+    };
     const delSetAt = (ei, si) => { const e = U.activeSession?.exercises?.[ei]; if (e && e.sets.length > 1) { e.sets.splice(si, 1); e.autoSug = null; save(); patchLiveExercise(ei); } };
     function finSes() {
       const s = U.activeSession, tot = liveTotals(); if (!s) return;
@@ -3930,29 +4027,31 @@
       s.exercises.forEach(ex => {
         const isComp = !!(ex.isSbd || ex.isComp), usesBW = !!ex.usesBW;
         const sets = ex.sets.filter(x => x.dn).map(x => {
-          const ld = calcSetLoad(x.r, x.e, ex.etype, ex.cenMult);
+          const ld = calcSetLoad(x.r, x.e, ex.etype, ex.cenMult), wf = setWeightFactor(x);
           const planRpe = x.planE != null ? (ex.etype === 'RIR' ? snapHalf(10 - Number(x.planE), 4.5, 10) : snapHalf(x.planE, 4.5, 10)) : null;
           const cTag = normCtxTag(x.ctxTag);
           const isMiss = cTag === 'miss';
           return {
             weight: Number(x.w) || 0, reps: Number(x.r) || 1, effort: Number(x.e), targetRpe: planRpe,
-            top: !!x.top, pr: (isMiss || cTag === 'grind') ? false : !!x.pr, ctxTag: cTag,
+            top: !!x.top, side: isUniSide(x) ? x.side : null, pr: (isMiss || cTag === 'grind') ? false : !!x.pr, ctxTag: cTag,
             e1rm: isMiss ? 0 : calcE1RM(x.w, x.r, x.e, ex.etype, isComp, usesBW, sesBW, ex.liftId),
-            localLoad: ld.local, centralLoad: ld.central
+            localLoad: +(ld.local * wf).toFixed(2), centralLoad: +(ld.central * wf).toFixed(2)
           };
         });
         if (sets.length) logged.push({
           liftId: ex.liftId, name: ex.name, isSbd: isComp, isComp, compKey: ex.compKey || findEx(ex.liftId)?.compKey || null,
-          usesBW, muscle: ex.muscle, secMuscle: ex.secMuscle || null, equip: ex.equip,
+          usesBW, unilateral: !!ex.unilateral, muscle: ex.muscle, secMuscle: ex.secMuscle || null, equip: ex.equip,
           cenMult: ex.cenMult, eimdTier: ex.eimdTier || 'Mod', effortType: ex.etype, sets
         });
       });
+      let effSets = 0; logged.forEach(ex => ex.sets.forEach(z => { effSets += setWeightFactor(z); }));
+      const savedSets = Math.round(effSets * 10) / 10;
       const durSec = s.started ? Math.max(1, Math.round((Date.now() - new Date(s.started).getTime()) / 1000)) : 0;
       const rec = {
         id: s.id, date: new Date().toISOString(), dayId: s.dayId, dayName: s.dayName,
         blockTag: s.block, blockNum: s.blockNum || null, unit: U.profile.unit, bw: sesBW,
         durationSec: durSec, durationMin: Math.max(1, Math.round(durSec / 60)),
-        readiness: s.readiness, totalSets: tot.dn, totalLocal: tot.loc, totalCentral: tot.cen, exercises: logged
+        readiness: s.readiness, totalSets: savedSets, totalLocal: tot.loc, totalCentral: tot.cen, exercises: logged
       };
       U.history.unshift(rec); U.activeSession = null; clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; tm.open = false; state.ovr = false;
       state.dayManual = false; state.dayId = pickAutoDay().id;
@@ -4219,7 +4318,7 @@
                   const meta = findEx(ex.liftId), usesBW = !!(ex.usesBW || meta?.usesBW), su = s.unit || u;
                   return `<div class="sub-flat" style="padding:5px 8px">
                   <div style="font-size:11.5px;font-weight:800">${esc(ex.name)}</div>
-                  ${(ex.sets || []).map((st, si) => `<div class="rb mono" style="font-size:10.5px;padding-top:2px"><span>${st.top ? 'Top 1' : `Set ${si + 1}`}: <strong>${fmtBeltWeight(st.weight, usesBW, su, true)}×${st.reps}</strong> @ ${st.effort} ${ex.effortType || 'RIR'}${ctxBadgeHTML(st.ctxTag)}</span>${st.ctxTag === 'miss' ? '<span class="c-red" style="font-weight:900">MISSED</span>' : `<span class="c-blue">e1RM ${fmtBeltWeight(st.e1rm, usesBW, su, true)}</span>`}</div>`).join('')}
+                  ${(ex.sets || []).map((st, si) => `<div class="rb mono" style="font-size:10.5px;padding-top:2px"><span>${histSetLabel(ex.sets, si)}: <strong>${fmtBeltWeight(st.weight, usesBW, su, true)}×${st.reps}</strong> @ ${st.effort} ${ex.effortType || 'RIR'}${ctxBadgeHTML(st.ctxTag)}</span>${st.ctxTag === 'miss' ? '<span class="c-red" style="font-weight:900">MISSED</span>' : `<span class="c-blue">e1RM ${fmtBeltWeight(st.e1rm, usesBW, su, true)}</span>`}</div>`).join('')}
                 </div>`;
                 }).join('')}
               </div>`;
@@ -4498,7 +4597,7 @@
                       <div class="row" style="gap:5px;flex-wrap:wrap">${it.pinned ? '<span class="pin-tag">PIN #1</span>' : ''}${it.superset ? `<span class="tag t-amb">SS-${esc(it.superset)}</span>` : `<span class="mono dm">${idx + 1}.</span>`}<span class="h3 tr">${esc(ex.name)}</span></div>
                       <div class="dm" style="margin-top:2px">${esc(ex.region)}</div>
                       <div class="row" style="gap:6px;margin-top:3px;flex-wrap:wrap">
-                        <button class="mono c-blue" style="font-size:11px;font-weight:800;text-decoration:underline" onclick="openEditIt('${day.id}',${idx})">${hasP ? `Custom ${it.setPlan.length} sets (${it.effortType})` : `${it.sets}×${esc(it.repRange)} @ ${it.effort} ${it.effortType}`}</button>
+                        <button class="mono c-blue" style="font-size:11px;font-weight:800;text-decoration:underline" onclick="openEditIt('${day.id}',${idx})">${hasP ? `Custom ${it.setPlan.length} sets (${it.effortType})` : `${it.sets}×${esc(it.repRange)} @ ${it.effort} ${it.effortType}`}</button>${it.unilateral && supportsUnilateral(ex) ? '<span class="tag t-blue" style="padding:1.5px 6px;font-size:9px;border:1px solid var(--ink)">L/R</span>' : ''}
                         <button class="bxs ${hasP || state.openSetPlan.has('acc_' + day.id + '_' + idx) ? 'b-blue-p' : 'b-white'}" style="min-height:22px;padding:0 7px;font-size:9.5px" onclick="togSetPlan('${day.id}','acc',${idx})">Per-Set</button>
                       </div>
                     </div>
@@ -4841,13 +4940,15 @@
     const rmIt = (dId, i) => { const d = U.days.find(x => x.id === dId); if (d) { d.items.splice(i, 1); save(); renderKeepScroll(); } };
     function openEditIt(dId, i) {
       const it = U.days.find(x => x.id === dId)?.items?.[i], ex = it ? findEx(it.liftId) : null; if (!it || !ex) return;
+      const canUni = supportsUnilateral(ex);
       openM(`<div class="mhead"><h3 class="h2 tr">${esc(ex.name)}</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <form onsubmit="saveEdIt(event,'${dId}',${i})"><div class="mbody">
-          <div class="g2"><div><label class="lbl">Sets</label><input class="inp ism mono" type="number" name="s" min="1" max="12" value="${it.sets}" /></div><div><label class="lbl">Rep Range</label><input class="inp ism mono" name="r" value="${esc(it.repRange)}" /></div></div>
+          <div class="g2"><div><label class="lbl">Sets${canUni ? ' (per side if L/R)' : ''}</label><input class="inp ism mono" type="number" name="s" min="1" max="12" value="${it.sets}" /></div><div><label class="lbl">Rep Range</label><input class="inp ism mono" name="r" value="${esc(it.repRange)}" /></div></div>
           <div class="g2"><div><label class="lbl">Metric</label><select class="sel ism" name="t"><option value="RIR" ${it.effortType === 'RIR' ? 'selected' : ''}>RIR</option><option value="RPE" ${it.effortType === 'RPE' ? 'selected' : ''}>RPE</option></select></div><div><label class="lbl">Target (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="10" name="e" value="${it.effort}" /></div></div>
+          ${canUni ? `<label class="sub-flat row" style="gap:8px;cursor:pointer;padding:8px 10px"><input type="checkbox" name="uni" value="1" ${it.unilateral ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--blue);flex-shrink:0" /><div class="mw0"><div class="h3" style="font-size:12px">Unilateral (Separate L &amp; R)</div><div class="dm" style="font-size:10.5px">Logs separate Left &amp; Right rows per set with quick side-switch rest</div></div></label>` : ''}
         </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Save</button></div></form>`);
     }
-    function saveEdIt(e, dId, i) { e.preventDefault(); const fd = new FormData(e.target), it = U.days.find(x => x.id === dId)?.items?.[i]; if (!it) return; it.sets = Math.max(1, Number(fd.get('s')) || 1); it.repRange = String(fd.get('r') || '4-6').trim(); it.effortType = String(fd.get('t')); it.effort = snapHalf(fd.get('e'), 0, 10); delete it.setPlan; save(); closeM(); renderKeepScroll(); }
+    function saveEdIt(e, dId, i) { e.preventDefault(); const fd = new FormData(e.target), it = U.days.find(x => x.id === dId)?.items?.[i]; if (!it) return; it.sets = Math.max(1, Number(fd.get('s')) || 1); it.repRange = String(fd.get('r') || '4-6').trim(); it.effortType = String(fd.get('t')); it.effort = snapHalf(fd.get('e'), 0, 10); const ex = findEx(it.liftId); it.unilateral = !!(supportsUnilateral(ex) && fd.get('uni') === '1'); delete it.setPlan; save(); closeM(); renderKeepScroll(); }
 
     /* =====================================================================
        8B. EVIDENCE-BASED AUTO-ARRANGE ENGINE (v1.3.1 DIRECTIONAL SOLVER)
@@ -5695,10 +5796,12 @@
       const ex = findEx(id); if (!ex) return;
       savedModalScroll = { winY: window.scrollY, boxY: document.getElementById('lib-list')?.scrollTop || 0 };
       const preDay = (state.lastAddDayId && U.days.some(d => d.id === state.lastAddDayId)) ? state.lastAddDayId : U.days[0]?.id;
+      const canUni = supportsUnilateral(ex), defUni = isDefaultUnilateral(ex);
       openM(`<div class="mhead"><div class="mw0"><h3 class="h2 tr">Add "${esc(ex.name)}"</h3><div class="dm">${esc(ex.region)}</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <form onsubmit="doAsg(event,'${id}')"><div class="mbody">
           <div><label class="lbl">Training Day</label><select class="sel" name="d">${U.days.map(d => `<option value="${d.id}" ${d.id === preDay ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
           <div class="g3"><div><label class="lbl">Sets</label><input class="inp ism mono" type="number" name="s" min="1" max="12" value="1" /></div><div><label class="lbl">Reps</label><input class="inp ism mono" name="r" value="4-6" /></div><div><label class="lbl">RIR (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="5" name="e" value="1" /></div></div>
+          ${canUni ? `<label class="sub-flat row" style="gap:8px;cursor:pointer;padding:8px 10px"><input type="checkbox" name="uni" value="1" ${defUni ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--blue);flex-shrink:0" /><div class="mw0"><div class="h3" style="font-size:12px">Unilateral (Separate L &amp; R)</div><div class="dm" style="font-size:10.5px">Optional · logs separate Left &amp; Right rows per set</div></div></label>` : ''}
         </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Add to Day</button></div></form>`);
     }
 
@@ -5707,7 +5810,8 @@
       const fd = new FormData(e.target), dId = String(fd.get('d')), d = U.days.find(x => x.id === dId);
       if (!d) return;
       state.lastAddDayId = d.id;
-      d.items.push({ liftId: id, sets: Math.max(1, Number(fd.get('s')) || 1), repRange: String(fd.get('r') || '4-6').trim(), effortType: 'RIR', effort: snapHalf(fd.get('e'), 0, 6), superset: null });
+      const ex = findEx(id);
+      d.items.push({ liftId: id, sets: Math.max(1, Number(fd.get('s')) || 1), repRange: String(fd.get('r') || '4-6').trim(), effortType: 'RIR', effort: snapHalf(fd.get('e'), 0, 6), superset: null, unilateral: !!(supportsUnilateral(ex) && fd.get('uni') === '1') });
       save();
       closeM();
 
@@ -5748,13 +5852,17 @@
           <div class="g2"><div><label class="lbl">Primary Muscle</label><select class="sel ism" name="m1">${MUSCLES.map(m => `<option>${m}</option>`).join('')}</select></div><div><label class="lbl">Secondary (Opt.)</label><select class="sel ism" name="m2"><option value="">None</option>${MUSCLES.map(m => `<option>${m}</option>`).join('')}</select></div></div>
           <div><label class="lbl">Muscle / Region Label</label><input class="inp ism" name="reg" placeholder="e.g. Lower Chest · Triceps Long Head" /></div>
           <div class="g3">
-            <div><label class="lbl">Equipment</label><select class="sel ism" name="eq" onchange="const cb=document.getElementById('custUsesBw');if(cb)cb.checked=this.value==='Bodyweight'">${EQUIPS.slice(1).map(e => `<option>${e}</option>`).join('')}</select></div>
+            <div><label class="lbl">Equipment</label><select class="sel ism" name="eq" onchange="const cb=document.getElementById('custUsesBw');if(cb)cb.checked=this.value==='Bodyweight';const uRow=document.getElementById('custUniRow');if(uRow)uRow.style.display=['Machine','Cable','Dumbbell'].includes(this.value)?'':'none'">${EQUIPS.slice(1).map(e => `<option>${e}</option>`).join('')}</select></div>
             <div><label class="lbl">Central Demand</label><select class="sel ism" name="cen"><option value="0.75">Low (Braced)</option><option value="1">Standard</option><option value="1.35">High (Free)</option></select></div>
             <div><label class="lbl">Recovery Demand</label><select class="sel ism" name="str"><option value="Low">Low</option><option value="Mod" selected>Moderate</option><option value="High">High</option></select></div>
           </div>
           <label class="sub-flat row" style="gap:8px;cursor:pointer;padding:8px 10px">
             <input id="custUsesBw" type="checkbox" name="usesBW" value="1" checked style="width:18px;height:18px;accent-color:var(--blue);flex-shrink:0" />
             <div class="mw0"><div class="h3" style="font-size:12px">Bodyweight + Belt Load</div><div class="dm" style="font-size:10.5px">Auto-enabled for Bodyweight lifts · uses BW + Added math &amp; 1.25 kg / 2.5 lb belt steps</div></div>
+          </label>
+          <label id="custUniRow" class="sub-flat row" style="gap:8px;cursor:pointer;padding:8px 10px;display:none">
+            <input id="custDefUni" type="checkbox" name="defaultUnilateral" value="1" style="width:18px;height:18px;accent-color:var(--blue);flex-shrink:0" />
+            <div class="mw0"><div class="h3" style="font-size:12px">Default Unilateral (Separate L &amp; R)</div><div class="dm" style="font-size:10.5px">Optional · pre-selects Separate L &amp; R when adding to a training day</div></div>
           </label>
         </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Create Exercise</button></div></form>`);
     }
@@ -5767,7 +5875,8 @@
       const usesBW = hasCb ? fd.get('usesBW') === '1' : (eq === 'Bodyweight');
       const reg = String(fd.get('reg') || '').trim() || (m2 ? `${m1} · ${m2}` : m1);
       const cMuscles = { [m1]: 1.0, ...(m2 && m2 !== m1 ? { [m2]: 0.5 } : {}) };
-      U.customEx.push({ id: uid('cx'), name: n, muscle: m1, secMuscle: m2, muscles: cMuscles, region: reg, equip: eq, cenMult: Number(fd.get('cen')) || 0.75, eimdTier: String(fd.get('str')) || 'Mod', overlap: null, compKey: null, sbdKey: null, isComp: false, isSbd: false, usesBW, isBallistic: false, custom: true });
+      const defaultUnilateral = UNI_EQUIPS.has(eq) && fd.get('defaultUnilateral') === '1';
+      U.customEx.push({ id: uid('cx'), name: n, muscle: m1, secMuscle: m2, muscles: cMuscles, region: reg, equip: eq, cenMult: Number(fd.get('cen')) || 0.75, eimdTier: String(fd.get('str')) || 'Mod', overlap: null, compKey: null, sbdKey: null, isComp: false, isSbd: false, usesBW, isBallistic: false, defaultUnilateral, custom: true });
       save(); closeM(); renderKeepScroll('#lib-list', savedModalScroll); toast(`Created "${n}"`, 'mint');
     }
     const delCust = id => ask({ title: 'Delete Custom Exercise?', body: 'Removes it from your library and days.', ok: 'Delete', danger: true, onOk: () => { U.customEx = U.customEx.filter(x => x.id !== id); U.days.forEach(d => d.items = d.items.filter(i => i.liftId !== id)); save(); renderKeepScroll(); } });
@@ -6214,7 +6323,7 @@
                   const meta = findEx(ex.liftId), usesBW = !!(ex.usesBW || meta?.usesBW);
                   return `<div class="sub-flat">
                     <div class="h3" style="margin-bottom:4px">${esc(ex.name)}</div>
-                    ${ex.sets.map((st, si) => `<div class="rb mono" style="font-size:11px;padding:2px 0"><span>${st.top ? 'Top 1' : `Set ${si + 1}`}: <strong>${fmtBeltWeight(st.weight, usesBW, s.unit || u, true)}×${st.reps}</strong> @ ${st.effort} ${ex.effortType || 'RIR'}${ctxBadgeHTML(st.ctxTag)}</span><div class="row" style="gap:5px">${st.ctxTag === 'miss' ? '<span class="c-red" style="font-weight:900">MISSED</span>' : `<span class="c-blue">e1RM ${fmtBeltWeight(st.e1rm, usesBW, s.unit || u, true)}</span>`}<button class="bxs b-white" style="min-height:22px;font-size:9.5px" onclick="edHist('${s.id}',${ei},${si})">Edit</button></div></div>`).join('')}
+                    ${ex.sets.map((st, si) => `<div class="rb mono" style="font-size:11px;padding:2px 0"><span>${histSetLabel(ex.sets, si)}: <strong>${fmtBeltWeight(st.weight, usesBW, s.unit || u, true)}×${st.reps}</strong> @ ${st.effort} ${ex.effortType || 'RIR'}${ctxBadgeHTML(st.ctxTag)}</span><div class="row" style="gap:5px">${st.ctxTag === 'miss' ? '<span class="c-red" style="font-weight:900">MISSED</span>' : `<span class="c-blue">e1RM ${fmtBeltWeight(st.e1rm, usesBW, s.unit || u, true)}</span>`}<button class="bxs b-white" style="min-height:22px;font-size:9.5px" onclick="edHist('${s.id}',${ei},${si})">Edit</button></div></div>`).join('')}
                   </div>`;
                 }).join('')}
                 <div class="rb"><span class="dm">${s.readiness ? `Readiness ${s.readiness.score}${s.readiness.ovr ? ' (Override)' : ''}` : 'Standard session'}</span><button class="bxs b-red-p" onclick="delHist('${s.id}')">Delete</button></div>
@@ -6249,9 +6358,10 @@
       const cm = ex.cenMult || meta?.cenMult || 0.75, ld = calcSetLoad(st.reps, st.effort, ex.effortType || 'RIR', cm);
       st.e1rm = isMiss ? 0 : calcE1RM(st.weight, st.reps, st.effort, ex.effortType || 'RIR', isComp, usesBW, sesBW, ex.liftId);
       if (isMiss || st.ctxTag === 'grind') st.pr = false;
-      st.localLoad = ld.local; st.centralLoad = ld.central;
-      let tl = 0, tc = 0, ts = 0; s.exercises.forEach(x => x.sets.forEach(z => { ts++; tl += Number(z.localLoad) || 0; tc += Number(z.centralLoad) || 0; }));
-      s.totalSets = ts; s.totalLocal = +tl.toFixed(2); s.totalCentral = +tc.toFixed(2);
+      const wf = setWeightFactor(st);
+      st.localLoad = +(ld.local * wf).toFixed(2); st.centralLoad = +(ld.central * wf).toFixed(2);
+      let tl = 0, tc = 0, ts = 0; s.exercises.forEach(x => x.sets.forEach(z => { ts += setWeightFactor(z); tl += Number(z.localLoad) || 0; tc += Number(z.centralLoad) || 0; }));
+      s.totalSets = Math.round(ts * 10) / 10; s.totalLocal = +tl.toFixed(2); s.totalCentral = +tc.toFixed(2);
       save(); closeM(); renderKeepScroll(null); toast('Set updated', 'mint');
     }
     const delHist = id => ask({ title: 'Delete Workout?', body: 'Updates all charts, weekly totals & Recovery estimates.', ok: 'Delete', danger: true, onOk: () => { U.history = U.history.filter(x => x.id !== id); state.openHist.delete(id); save(); renderKeepScroll(null); } });
