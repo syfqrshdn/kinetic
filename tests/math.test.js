@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.8 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.8');
+test('APP_VERSION is v1.8.1 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.8.1');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -244,4 +244,149 @@ test('v1.8 5 Passive Telemetry Signals & 3-Tier Coach Control (Strict / Guided /
   assert.strictEqual(dipSlot.coachRule, 'joint_asc');
 });
 
-console.log(`\nAll ${passed} KINETIC v1.8 math & coaching tests passed!`);
+
+test('v1.8.1 Audit Fixes: Miss counter, Ascending non-false-positive creep & Autoreg staircase preservation', () => {
+  // 1) Repeated Miss sets are counted before filtering e1RM and trigger rebuild
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.timeCap = 60;
+    U.history = [
+      { id: 'm2', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 90 },
+        exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 175, planW: 175, reps: 1, effort: 10, targetRpe: 8.0, top: true, ctxTag: 'miss' }] }] },
+      { id: 'm1', date: new Date(now - 5*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 90 },
+        exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 175, planW: 175, reps: 1, effort: 10, targetRpe: 8.0, top: true, ctxTag: 'miss' }] }] }
+    ];
+  })();`, sandbox);
+  const sqTel = vm.runInContext("analyzeLiftHistory('squat', U)", sandbox);
+  assert.strictEqual(sqTel.recentMissCount, 2);
+  const sqSlot = vm.runInContext("evaluateAdaptiveSlot('squat', { liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 90, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(sqSlot.coachRule, 'miss');
+  assert.strictEqual(sqSlot.topReps, 0);
+  assert.strictEqual(sqSlot.progStyle, 'ascending');
+
+  // 2) Intentional Ascending Sets (5.0 -> 6.0 -> 7.0 on target) must NOT trigger false RPE creep / Cluster swap
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history = [
+      { id: 'a1', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 90 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [
+          { weight: 77.5, planW: 77.5, reps: 4, effort: 5.0, targetRpe: 5.0, top: false, asc: true },
+          { weight: 80.0, planW: 80.0, reps: 4, effort: 6.0, targetRpe: 6.0, top: false, asc: true },
+          { weight: 82.5, planW: 82.5, reps: 4, effort: 7.0, targetRpe: 7.0, top: false, asc: true }
+        ] }] }
+    ];
+  })();`, sandbox);
+  const bpTel = vm.runInContext("analyzeLiftHistory('bench', U)", sandbox);
+  assert.strictEqual(bpTel.avgIntraRpeCreep, 0);
+
+  // 3) Autoregulation preserves Ascending staircase + Fatigued Single differential instead of flattening
+  vm.runInContext(`(() => {
+    U.activeSession = {
+      bw: 74, readiness: { status: 'green', score: 90 },
+      exercises: [{
+        liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, usesBW: false, etype: 'RPE',
+        sets: [
+          { w: 140, planW: 140, r: 3, planR: 3, e: 7.0, planE: 5.5, dn: true, top: false, asc: true, custom: false },
+          { w: 145, planW: 145, r: 3, planR: 3, e: 6.0, planE: 6.0, dn: false, top: false, asc: true, custom: false },
+          { w: 150, planW: 150, r: 3, planR: 3, e: 6.5, planE: 6.5, dn: false, top: false, asc: true, custom: false },
+          { w: 162.5, planW: 162.5, r: 1, planR: 1, e: 7.5, planE: 7.5, dn: false, top: true, topPos: 'fatigued', custom: false }
+        ]
+      }]
+    };
+    const e = U.activeSession.exercises[0];
+    const liveSysE1 = 140 / (pct1RM(3, 7.0, 'sbd_sq') / 100);
+    recalcRemainingAutoSets(e, { targetSi: 1, type: 'drop', liveSysE1 }, false);
+  })();`, sandbox);
+  const ws = vm.runInContext("U.activeSession.exercises[0].sets.map(s => s.w)", sandbox);
+  assert(ws[1] < ws[2] && ws[2] < ws[3], `Expected ascending staircase + fatigued single preserved, got ${JSON.stringify(ws)}`);
+  vm.runInContext("U.activeSession = null;", sandbox);
+});
+
+test('v1.8.1 Composable Multi-Lever Blending: Polarized Ascending + Fatigued 1x1 & Tech -> Pause Variation', () => {
+  // 1) Set-1 overshoot + tight clock blends Polarized Ascending WITH Fatigued 1x1
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.timeCap = 45;
+    U.history = [
+      { id: 'b2', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 44, readiness: { status: 'green', score: 90 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [
+          { weight: 92.5, planW: 92.5, reps: 1, effort: 9.0, targetRpe: 7.5, top: true },
+          { weight: 80, planW: 80, reps: 3, effort: 6.0, targetRpe: 6.0, top: false }
+        ] }] },
+      { id: 'b1', date: new Date(now - 5*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 44, readiness: { status: 'green', score: 90 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [
+          { weight: 92.5, planW: 92.5, reps: 1, effort: 8.5, targetRpe: 7.5, top: true },
+          { weight: 80, planW: 80, reps: 3, effort: 6.0, targetRpe: 6.0, top: false }
+        ] }] }
+    ];
+  })();`, sandbox);
+  const blendBp = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 7.5, sets: 3, reps: '3', mode: 'RPE', val: 6.0, progStyle: 'straight' }, { status: 'green', score: 90, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(blendBp.topPos, 'fatigued');
+  assert.strictEqual(blendBp.progStyle, 'ascending');
+
+  // 2) Repeated Tech slips on Squat rotates to Pause Squat + Polarized Ascending
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.timeCap = 60;
+    U.history = [
+      { id: 'tk2', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 55, readiness: { status: 'green', score: 90 },
+        exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 155, planW: 155, reps: 3, effort: 7.0, targetRpe: 7.0, ctxTag: 'tech' }] }] },
+      { id: 'tk1', date: new Date(now - 5*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 55, readiness: { status: 'green', score: 90 },
+        exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 155, planW: 155, reps: 3, effort: 7.0, targetRpe: 7.0, ctxTag: 'tech' }] }] }
+    ];
+  })();`, sandbox);
+  const techSq = vm.runInContext("evaluateAdaptiveSlot('squat', { liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 90, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(techSq.liftId, 'sbd_psq');
+  assert.strictEqual(techSq.progStyle, 'ascending');
+  assert.strictEqual(techSq.topReps, 0);
+});
+
+test('v1.8.1 Per-Lift Context Factors: Local Recovery, Trailing Deadlift Cluster, Secondary DUP & Rolling BW Cap', () => {
+  // 1) Local Muscle Recovery: Fatigued Quads (trained 3h ago) downgrades Squat even on Green Readiness, while Bench stays untouched
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.timeCap = 60;
+    U.history = [
+      { id: 'loc1', date: new Date(now - 3*36e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 90 },
+        exercises: [{ liftId: 'ex_q1', name: 'Hack Squat', muscle: 'Quads', eimdTier: 'High', effortType: 'RIR', sets: [
+          { weight: 120, reps: 8, effort: 0 }, { weight: 120, reps: 8, effort: 0 }, { weight: 120, reps: 8, effort: 0 }, { weight: 120, reps: 8, effort: 0 }
+        ] }] }
+    ];
+  })();`, sandbox);
+  const fatSq = vm.runInContext("evaluateAdaptiveSlot('squat', { liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  const freshBp = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(fatSq.coachRule, 'local_rec');
+  assert.strictEqual(fatSq.topReps, 0);
+  assert.strictEqual(freshBp.coachRule, null);
+
+  // 2) Trailing Deadlift (after Squat) blends Cluster Sets + -0.5 top RPE; Secondary Touch drops top single & ascends
+  vm.runInContext("U.history = [];", sandbox);
+  const trailDl = vm.runInContext("evaluateAdaptiveSlot('deadlift', { liftId: 'sbd_dl', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, { slotIdx: 1, occIdx: 0, totalFreq: 1, hasPriorHeavy: true })", sandbox);
+  assert.strictEqual(trailDl.progStyle, 'cluster');
+  assert.strictEqual(trailDl.topRpe, 7.5);
+  const secBp = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, { slotIdx: 0, occIdx: 1, totalFreq: 2, hasPriorHeavy: false })", sandbox);
+  assert.strictEqual(secBp.topReps, 0);
+  assert.strictEqual(secBp.progStyle, 'ascending');
+
+  // 3) Rolling BW Shift (+2.2kg over 10d) on Weighted Dip caps top RPE <= 7.5 & blends Ascending
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    state.ci.bw = 76.2;
+    U.history = [
+      { id: 'bw2', date: new Date(now - 2*864e5).toISOString(), bw: 76.2, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 90 }, exercises: [] },
+      { id: 'bw1', date: new Date(now - 10*864e5).toISOString(), bw: 74.0, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 90 }, exercises: [] }
+    ];
+  })();`, sandbox);
+  const bwDip = vm.runInContext("evaluateAdaptiveSlot('dip', { liftId: 'sl_dip', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.5, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(bwDip.topRpe, 7.5);
+  assert.strictEqual(bwDip.progStyle, 'ascending');
+  vm.runInContext("state.ci.bw = 74;", sandbox);
+});
+
+console.log(`\nAll ${passed} KINETIC v1.8.1 math & coaching tests passed!`);
