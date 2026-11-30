@@ -590,7 +590,7 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.8';
+    const APP_VERSION = 'v1.8.1';
     const FATIGUED_SINGLE_DISCOUNT = 0.96;
     const UNI_EQUIPS = new Set(['Machine', 'Cable', 'Dumbbell']);
     const INHERENT_UNI_IDS = new Set(['ex_l3', 'tri_sa_cab', 'ex_g3', 'ex_a2']);
@@ -1143,7 +1143,7 @@
         return {
           ...b, ...p,
           profile: prof,
-          sbdPrefs: { ...b.sbdPrefs, ...(p.sbdPrefs || {}), freq: { ...b.sbdPrefs.freq, ...(p.sbdPrefs?.freq || {}) } },
+          sbdPrefs: { ...b.sbdPrefs, ...(p.sbdPrefs || {}), levers: { ...b.sbdPrefs.levers, ...(p.sbdPrefs?.levers || {}) }, freq: { ...b.sbdPrefs.freq, ...(p.sbdPrefs?.freq || {}) } },
           sbdBaselines: sb,
           blockState: bs,
           schedule: (p.schedule && typeof p.schedule === 'object' && !Array.isArray(p.schedule)) ? p.schedule : {},
@@ -1523,6 +1523,9 @@
       } else if (isBal) {
         sec = rpe >= 8.0 ? 210 : rpe >= 7.0 ? 180 : 150;
         why = `Auto · Ballistic Velocity (RPE ${rpe.toFixed(1)})`;
+      } else if (isComp && set.cluster) {
+        sec = Math.max(90, (rpe >= 8.0 ? 165 : rpe >= 7.0 ? 135 : 105));
+        why = `Auto · Cluster Inter-Set (RPE ${rpe.toFixed(1)})`;
       } else if (isComp) {
         sec = rpe >= 9.0 ? 240 : rpe >= 8.0 ? 195 : rpe >= 7.0 ? 165 : 120;
         why = rpe <= 6.5 ? `Auto · Comp Submax (RPE ${rpe.toFixed(1)})` : `Auto · Comp Strength (RPE ${rpe.toFixed(1)})`;
@@ -2355,7 +2358,50 @@
       return false;
     }
 
-    // v1.8 Closed-Loop Telemetry Engine (5 passive signals + Tech/Grind/Miss + Raw vs Sleeves)
+    // Rolling 7-21d Bodyweight Delta (normalized to kg) for usesBW lifts (MU, Pull-Up, Dip)
+    function rollingBwDeltaKg(userObj = U) {
+      const hist = (userObj?.history || []).filter(s => !s.isSample && Number(s.bw) > 20 && Number.isFinite(new Date(s.date).getTime()))
+        .slice().sort((a, b) => new Date(a.date) - new Date(b.date));
+      if (!hist.length) return 0;
+      const toKg = (v, unit) => unit === 'lb' ? Number(v) / 2.20462 : Number(v);
+      const profU = userObj?.profile?.unit || 'kg';
+      const latest = hist[hist.length - 1];
+      const latestTs = new Date(latest.date).getTime();
+      const curBwRaw = (userObj === U && Number(state.ci?.bw) > 20) ? Number(state.ci.bw) : Number(latest.bw);
+      const curKg = toKg(curBwRaw, profU);
+      const refCutHi = latestTs - 5 * 864e5, refCutLo = latestTs - 21 * 864e5;
+      const refPoints = hist.filter(s => { const t = new Date(s.date).getTime(); return t >= refCutLo && t <= refCutHi; });
+      if (!refPoints.length) return 0;
+      const refKg = refPoints.reduce((a, s) => a + toKg(s.bw, s.unit || profU), 0) / refPoints.length;
+      return +(curKg - refKg).toFixed(2);
+    }
+
+    // Per-Lift Session Context: slot position, trailing axial/synergist fatigue & weekly touch role (occIdx / totalFreq)
+    function getSlotSessionContext(day, slotIdx, liftKey, userObj = U) {
+      const def = { slotIdx: Number(slotIdx) || 0, occIdx: 0, totalFreq: 1, hasPriorHeavy: false };
+      if (!day || !liftKey) return def;
+      const curSl = (day.sbdSlots || [])[slotIdx];
+      const curEx = findEx(curSl?.liftId || SBD_MAIN[liftKey]);
+      const curMw = getMuscleWeights(curEx);
+      const priorSlots = (day.sbdSlots || []).slice(0, Math.max(0, Number(slotIdx) || 0));
+      const hasPriorHeavy = priorSlots.some(ps => {
+        const pe = findEx(ps.liftId);
+        if (!pe) return false;
+        return (Number(pe.cenMult) || 0) >= 1.2 || rawMuscleOverlap(curMw, getMuscleWeights(pe)) >= 0.35;
+      });
+      let totalFreq = 0, occIdx = 0, found = false;
+      (userObj?.days || []).forEach(d => {
+        (d.sbdSlots || []).forEach((s, si) => {
+          const sk = findEx(s.liftId)?.compKey;
+          if (sk !== liftKey) return;
+          if (d.id === day.id && si === slotIdx) { occIdx = totalFreq; found = true; }
+          totalFreq++;
+        });
+      });
+      return { slotIdx: Number(slotIdx) || 0, occIdx: found ? occIdx : 0, totalFreq: Math.max(1, totalFreq), hasPriorHeavy };
+    }
+
+    // v1.8.1 Closed-Loop Telemetry Engine (5 passive signals + Miss/Tech/Grind + Raw vs Sleeves + Rolling BW)
     function analyzeLiftHistory(compKey, userObj = U) {
       const hist = (userObj?.history || []).filter(s => !s.isSample).slice().sort((a, b) => new Date(a.date) - new Date(b.date));
       const exposures = [];
@@ -2368,12 +2414,13 @@
           const meta = findEx(ex.liftId);
           if (meta?.compKey !== compKey || !(ex.sets || []).length) return;
           trainedThisLift = true;
+          // Audit Fix 1: count Miss tags BEFORE filtering miss sets out of e1RM math
+          const hasMiss = ex.sets.some(st => st.ctxTag === 'miss');
           const validSets = ex.sets.filter(st => st.ctxTag !== 'miss');
-          if (!validSets.length) return;
           let bestRaw = 0, bestSlv = 0, driftSum = 0, driftN = 0, effErrSum = 0, effErrN = 0;
           let set1Drift = null, backDriftSum = 0, backDriftN = 0, loadRealSum = 0, loadRealN = 0;
           let hasGrind = false, hasTech = false;
-          const workSysE1s = [], workRpes = [], restGaps = [];
+          const workSysE1s = [], workDriftSeq = [], rawFlatRpes = [], restGaps = [];
           validSets.forEach((st, idx) => {
             const fatAdj = st.topPos === 'fatigued' ? (1 / FATIGUED_SINGLE_DISCOUNT) : 1.0;
             const sysE1 = calcTotalSysE1RM(st.weight, st.reps, st.effort, ex.effortType || 'RPE', !!meta.usesBW, bw, ex.liftId) * fatAdj;
@@ -2394,18 +2441,23 @@
                 loadPen = (1 - ratio) * 40; // -5% bar strip => +2.0 effective effort penalty
               }
             }
-            if (st.targetRpe != null && Number.isFinite(Number(st.targetRpe))) {
+            const hasTarget = st.targetRpe != null && Number.isFinite(Number(st.targetRpe));
+            if (hasTarget) {
               const d = (logRpe - Number(st.targetRpe)) + grindPen;
               driftSum += d; driftN++;
               effErrSum += d + loadPen; effErrN++;
               if (idx === 0 && (st.top || validSets.length > 1) && st.topPos !== 'fatigued') set1Drift = d;
               else if (!st.top) { backDriftSum += d; backDriftN++; }
+              if (!st.top) workDriftSeq.push(logRpe - Number(st.targetRpe));
             } else if (grindPen > 0 || Math.abs(loadPen) > 0.25) {
               driftSum += grindPen; driftN++;
               effErrSum += grindPen + loadPen; effErrN++;
             }
-            // Signal 4: Intra-session e1RM drop-off & RPE creep across non-top working sets
-            if (!st.top && sysE1 > 0) { workSysE1s.push(sysE1); workRpes.push(logRpe); }
+            // Signal 4: Intra-session e1RM drop-off & unintended RPE creep (Audit Fix 2: ignores intentional st.asc ramps)
+            if (!st.top && sysE1 > 0) {
+              workSysE1s.push(sysE1);
+              if (!st.asc) rawFlatRpes.push(logRpe);
+            }
             // Signal 3: Actual inter-set rest from loggedAt timestamps
             if (idx > 0 && st.loggedAt && validSets[idx - 1]?.loggedAt) {
               const dtSec = (Number(st.loggedAt) - Number(validSets[idx - 1].loggedAt)) / 1000;
@@ -2414,11 +2466,13 @@
           });
           const intraDropPct = (workSysE1s.length >= 2 && workSysE1s[0] > 0)
             ? +(((workSysE1s[0] - workSysE1s[workSysE1s.length - 1]) / workSysE1s[0]) * 100).toFixed(2) : null;
-          const intraRpeCreep = workRpes.length >= 2 ? +(workRpes[workRpes.length - 1] - workRpes[0]).toFixed(2) : null;
+          const intraRpeCreep = workDriftSeq.length >= 2
+            ? +(workDriftSeq[workDriftSeq.length - 1] - workDriftSeq[0]).toFixed(2)
+            : (rawFlatRpes.length >= 2 ? +(rawFlatRpes[rawFlatRpes.length - 1] - rawFlatRpes[0]).toFixed(2) : null);
           const equipCtx = bestSlv > 0 ? 'sleeves' : 'raw';
           const bestSys = equipCtx === 'sleeves' ? bestSlv : bestRaw;
           exposures.push({
-            ts, bestSys, equipCtx, hasGrind, hasTech,
+            ts, bestSys, equipCtx, hasGrind, hasTech, hasMiss,
             avgDrift: driftN ? +(driftSum / driftN).toFixed(2) : null,
             avgEffErr: effErrN ? +(effErrSum / effErrN).toFixed(2) : null,
             loadReal: loadRealN ? +(loadRealSum / loadRealN).toFixed(3) : null,
@@ -2464,22 +2518,26 @@
       const rests = recent.map(e => e.medRest).filter(v => v !== null);
       const medianRestSec = rests.length ? Math.round(medianNum(rests)) : null;
       const rushedRest = medianRestSec !== null && medianRestSec < 95;
-      const recentGrindCount = exposures.slice(-3).filter(e => e.hasGrind).length;
-      const recentTechCount = exposures.slice(-3).filter(e => e.hasTech).length;
+      const recentGrindCount = recent.filter(e => e.hasGrind).length;
+      const recentTechCount = recent.filter(e => e.hasTech).length;
+      const recentMissCount = recent.filter(e => e.hasMiss).length;
       const hasRecentGrind = exposures.slice(-2).some(e => e.hasGrind);
+      const hasRecentMiss = exposures.slice(-2).some(e => e.hasMiss);
+      const validExps = exposures.filter(e => e.bestSys > 0);
       const latestExp = exposures[exposures.length - 1] || null;
       const prevExp = exposures.length >= 2 ? exposures[exposures.length - 2] : null;
       // Signal 2: Actual inter-exposure gap (layoff return guard)
       const daysSincePrev = (latestExp && prevExp) ? +((latestExp.ts - prevExp.ts) / 864e5).toFixed(1) : null;
       const daysSinceLatest = latestExp ? +((Date.now() - latestExp.ts) / 864e5).toFixed(1) : null;
       const layoffReturn = (daysSincePrev !== null && daysSincePrev >= 10) || (daysSinceLatest !== null && daysSinceLatest >= 12);
-      const sameCtxExps = latestExp ? exposures.filter(e => e.equipCtx === latestExp.equipCtx) : [];
+      const latestValid = validExps[validExps.length - 1] || null;
+      const sameCtxExps = latestValid ? validExps.filter(e => e.equipCtx === latestValid.equipCtx) : [];
       const spanDays = sameCtxExps.length >= 2 ? (sameCtxExps[sameCtxExps.length - 1].ts - sameCtxExps[0].ts) / 864e5 : 0;
-      const threeWkCut = latestExp ? latestExp.ts - 21 * 864e5 : 0;
+      const threeWkCut = latestValid ? latestValid.ts - 21 * 864e5 : 0;
       const anchorExp = sameCtxExps.find(e => e.ts >= threeWkCut) || sameCtxExps[0];
-      const gainPct = (anchorExp && latestExp && anchorExp.bestSys > 0 && sameCtxExps.length >= 3)
-        ? +(((latestExp.bestSys - anchorExp.bestSys) / anchorExp.bestSys) * 100).toFixed(2) : null;
-      const twoWkCut = latestExp ? latestExp.ts - 16 * 864e5 : 0;
+      const gainPct = (anchorExp && latestValid && anchorExp.bestSys > 0 && sameCtxExps.length >= 3)
+        ? +(((latestValid.bestSys - anchorExp.bestSys) / anchorExp.bestSys) * 100).toFixed(2) : null;
+      const twoWkCut = latestValid ? latestValid.ts - 16 * 864e5 : 0;
       const last2WkExps = sameCtxExps.filter(e => e.ts >= twoWkCut);
       const recent2WkGainPct = (last2WkExps.length >= 2 && last2WkExps[0].bestSys > 0)
         ? +(((last2WkExps[last2WkExps.length - 1].bestSys - last2WkExps[0].bestSys) / last2WkExps[0].bestSys) * 100).toFixed(2) : null;
@@ -2490,30 +2548,39 @@
       const cap = Number(userObj?.profile?.timeCap) || 60;
       const overTimeCap = avgSessionMin !== null && avgSessionMin > cap + 10;
       const slopeDelta = getLiftRpeSlopeDelta(SBD_MAIN[compKey], userObj);
+      const bwDeltaKg = rollingBwDeltaKg(userObj);
       return {
         count: sameCtxExps.length, spanDays, gainPct, recent2WkGainPct, avgRpeDrift, avgEffError, avgLoadRealization,
-        driftCount: drifts.length, effErrCount: effErrs.length, recentBadReady, hasRecentGrind, recentGrindCount, recentTechCount,
+        driftCount: drifts.length, effErrCount: effErrs.length, recentBadReady, hasRecentGrind, hasRecentMiss,
+        recentGrindCount, recentTechCount, recentMissCount,
         avgSet1Drift, avgBackoffDrift, set1OvershootPattern, avgIntraDropPct, avgIntraRpeCreep,
         medianRestSec, rushedRest, daysSincePrev, daysSinceLatest, layoffReturn,
-        delayedJointDelta, delayedJointFlare: delayedJointDelta >= 1.5, avgSessionMin, overTimeCap, slopeDelta
+        delayedJointDelta, delayedJointFlare: delayedJointDelta >= 1.5, avgSessionMin, overTimeCap, slopeDelta, bwDeltaKg
       };
     }
 
-    // v1.8 Skill-First 3-Level Escalation Coach (Strict | Guided | Full Auto + Pre-Session Full Auto Today)
-    function evaluateAdaptiveSlot(liftKey, slot, ready, ovr, userObj = U, fullAutoOverride = false) {
+    // v1.8.1 Composable Multi-Lever Skill-First Coach (Interchangeable & Blendable Tools + 6 Per-Lift Context Factors)
+    function evaluateAdaptiveSlot(liftKey, slot, ready, ovr, userObj = U, fullAutoOverride = false, slotCtx = null) {
       const o = { ...slot, coachNote: null, coachRule: null };
       const cStyle = effectiveCoachStyle(userObj, fullAutoOverride);
       if (!liftKey || ovr || userObj?.profile?.sbdMode !== 'auto' || cStyle === 'strict') return enforceLiftGuardrails(o);
       const isFull = cStyle === 'full';
       const ex = findEx(o.liftId), isMU = !!(ex?.isBallistic || liftKey === 'muscleup');
+      const usesBW = !!(ex?.usesBW || COMP_META[liftKey]?.usesBW);
       const method = userObj?.sbdPrefs?.method || 'anchor';
       const sysSens = Number(userObj?.profile?.sysSens) || 1.0;
       const fastClock = !!(userObj?.sbdPrefs?.fastSessions || Number(userObj?.profile?.timeCap || 60) <= 45);
+      const ctx = slotCtx || { slotIdx: 0, occIdx: 0, totalFreq: 1, hasPriorHeavy: false };
+      const isSecondaryTouch = ctx.totalFreq >= 2 && ctx.occIdx > 0;
       const h = analyzeLiftHistory(liftKey, userObj);
       const taper = getMeetTaperState(userObj);
       const mildJoint = Object.entries(state.ci?.joints || {}).some(([jn, v]) => jointMatchesLift(jn, liftKey) && Number(v) >= 3.0 && Number(v) < 5.0);
+      const recMap = (userObj === U) ? computeMuscleRecovery() : {};
+      const localRec = recMap[ex?.muscle || 'Quads'] || null;
+      const localFatigued = !!(localRec && localRec.pct < 65);
+      const bwShift = usesBW && Math.abs(h.bwDeltaKg || 0) >= 1.5;
 
-      // Safety Rail 1: Acute Joint-Watch Protective Swap (>= 5.0)
+      // Hard Rail 1: Acute Joint-Watch Protective Swap (>= 5.0)
       if (ready?.cappedPatterns?.has(liftKey)) {
         o.topSingle = false; o.topReps = 0; o.topPos = 'fresh'; o.progStyle = 'straight';
         o.mode = 'RPE'; o.val = 5.5; o.sets = Math.max(2, Math.min(Number(o.sets) || 3, 3));
@@ -2522,8 +2589,9 @@
         return enforceLiftGuardrails(o);
       }
 
-      // Safety Rail 2: Meet-Prep Specificity Convergence (Full Auto within 28d of meet)
+      // Hard Rail 2: Meet-Prep Specificity Convergence (Full Auto 22-28d out)
       if (isFull && taper.showAttempts && !taper.active) {
+        o.liftId = SBD_MAIN[liftKey] || o.liftId;
         o.topSingle = true; o.topReps = 1; o.topPos = 'fresh'; o.progStyle = 'straight';
         o.topRpe = isMU ? 7.5 : 8.0; o.mode = 'RPE'; o.val = 5.5;
         o.adj = true; o.coachRule = 'meet';
@@ -2531,142 +2599,245 @@
         return enforceLiftGuardrails(o);
       }
 
-      // Level 0 Layoff Return Guard: don't misread detraining stiffness as overreaching
-      if (h.layoffReturn && ready?.status === 'green') {
+      // Hard Rail 3: Layoff Return Hold (don't misread >=10d rust as overreaching)
+      if (h.layoffReturn && ready?.status === 'green' && !localFatigued) {
         o.coachRule = 'layoff_hold';
         o.coachNote = 'Coach · Holding steady after layoff gap';
         return enforceLiftGuardrails(o);
       }
 
-      // Level 1/2: Systemic Fatigue / High Stress Rail
-      if (h.recentBadReady >= 2 || (sysSens >= 1.20 && ready && ready.status !== 'green')) {
-        o.mode = 'RPE'; o.val = 5.5;
-        o.sets = Math.max(1, (Number(o.sets) || 3) - (ready?.status === 'red' ? 2 : 1));
-        if (slotTopReps(o) > 0) o.topRpe = snapHalf(Math.min(Number(o.topRpe) || 7.5, ready?.status === 'red' ? 6.0 : 7.0), 5, isMU ? 8.0 : 8.5);
-        if (isFull && o.progStyle === 'cluster') o.progStyle = 'straight';
-        o.adj = true; o.coachRule = 'fatigue';
-        o.coachNote = 'Coach · Polarized speed work for systemic recovery';
-        return enforceLiftGuardrails(o);
-      }
-
-      // Level 1/2: Systemic Load Spike Rail (7d:28d ACWR >= 1.35)
       const acwrState = computeCentralACWR(userObj, false);
-      if (acwrState.ready && acwrState.acwr >= 1.35) {
-        o.mode = 'RPE'; o.val = isMU ? 5.0 : 5.5;
-        o.sets = Math.max(1, (Number(o.sets) || 3) - 1);
-        if (slotTopReps(o) > 0) o.topRpe = snapHalf(Math.min(7.0, Math.max(5.5, (Number(o.topRpe) || 7.5) - 0.5)), 5.0, 7.0);
-        o.adj = true; o.coachRule = 'acwr';
-        o.coachNote = 'Coach · Easing systemic load spike';
-        return enforceLiftGuardrails(o);
-      }
+      const acwrSpike = !!(acwrState.ready && acwrState.acwr >= 1.35);
+      const sysFatigue = h.recentBadReady >= 2 || (sysSens >= 1.20 && ready && ready.status !== 'green');
+      const missRebuild = h.recentMissCount >= 2;
+      const techSlips = h.recentTechCount >= 2;
+      const grindSlips = h.recentGrindCount >= 2;
+      const jointGuard = h.delayedJointFlare || mildJoint;
+      const effortDrift = h.effErrCount >= 2 && h.avgEffError >= 0.75;
+      const plateauClean = ready?.status === 'green' && !h.hasRecentMiss && h.count >= 3 && h.spanDays >= 21 && h.gainPct !== null && h.gainPct <= 0.5 && h.avgEffError <= 0.35;
+      const momentumClean = ready?.status === 'green' && !h.hasRecentGrind && !h.hasRecentMiss && h.recentTechCount === 0 && h.effErrCount >= 2 && h.avgEffError <= -0.75 && (h.gainPct === null || h.gainPct > 0.5);
 
-      // Skill Quality Rail: Repeated Tech or Grind tags -> Submax skill cleanup (not fatigue deload)
-      if (h.recentTechCount >= 2 || h.recentGrindCount >= 2) {
-        if (isFull) {
-          o.topSingle = false; o.topReps = 0; o.progStyle = 'ascending';
-          o.mode = 'RPE'; o.val = 6.0; o.sets = Math.max(3, Math.min(Number(o.sets) || 3, 4));
-          o.adj = true; o.coachRule = 'tech';
-          o.coachNote = `Full Auto · Polarized Ascending skill cleanup (${h.recentTechCount >= 2 ? 'Tech' : 'Grind'} slips)`;
-        } else {
+      // GUIDED MODE (Co-Pilot): Respects user's chosen method/levers, applies protective & effort micro-tunes only
+      if (!isFull) {
+        if (localFatigued) {
+          o.topSingle = false; o.topReps = 0; o.mode = 'RPE'; o.val = 5.5;
+          o.sets = Math.max(2, (Number(o.sets) || 3) - 1);
+          o.adj = true; o.coachRule = 'local_rec';
+          o.coachNote = `Guided · Submax skill (${ex?.muscle || 'prime mover'} ${localRec.pct}% recovering)`;
+          return enforceLiftGuardrails(o);
+        }
+        if (sysFatigue) {
+          o.mode = 'RPE'; o.val = 5.5;
+          o.sets = Math.max(1, (Number(o.sets) || 3) - (ready?.status === 'red' ? 2 : 1));
+          if (slotTopReps(o) > 0) o.topRpe = snapHalf(Math.min(Number(o.topRpe) || 7.5, ready?.status === 'red' ? 6.0 : 7.0), 5, isMU ? 8.0 : 8.5);
+          o.adj = true; o.coachRule = 'fatigue';
+          o.coachNote = 'Guided · Polarized speed work for systemic recovery';
+          return enforceLiftGuardrails(o);
+        }
+        if (acwrSpike) {
+          o.mode = 'RPE'; o.val = isMU ? 5.0 : 5.5;
+          o.sets = Math.max(1, (Number(o.sets) || 3) - 1);
+          if (slotTopReps(o) > 0) o.topRpe = snapHalf(Math.min(7.0, Math.max(5.5, (Number(o.topRpe) || 7.5) - 0.5)), 5.0, 7.0);
+          o.adj = true; o.coachRule = 'acwr';
+          o.coachNote = 'Guided · Easing systemic load spike';
+          return enforceLiftGuardrails(o);
+        }
+        if (missRebuild || techSlips || grindSlips) {
           if (slotTopReps(o) > 0) o.topRpe = snapHalf(Math.max(6.0, (Number(o.topRpe) || 7.5) - 0.5), 5, isMU ? 7.5 : 8.0);
           o.mode = 'RPE'; o.val = Math.min(6.0, slotBackoffRpe(o));
-          o.adj = true; o.coachRule = 'tech';
-          o.coachNote = 'Guided · Capped RPE for clean technical reps';
+          o.adj = true; o.coachRule = missRebuild ? 'miss' : 'tech';
+          o.coachNote = missRebuild ? 'Guided · Rebuilding speed after missed reps' : 'Guided · Capped RPE for clean technical reps';
+          return enforceLiftGuardrails(o);
+        }
+        if (effortDrift) {
+          o.mode = 'RPE'; o.val = 5.5;
+          if (slotTopReps(o) > 0) o.topRpe = snapHalf(Math.max(6.0, (Number(o.topRpe) || 7.5) - 0.5), 5, isMU ? 8.0 : 8.5);
+          o.adj = true; o.coachRule = 'drift';
+          o.coachNote = 'Guided · Speed back-offs after effort/load drift';
+          return enforceLiftGuardrails(o);
+        }
+        if (ctx.hasPriorHeavy && slotTopReps(o) > 0) {
+          o.topRpe = snapHalf(Math.max(6.5, (Number(o.topRpe) || 7.5) - 0.5), 5, isMU ? 7.5 : 8.0);
+          o.adj = true; o.coachRule = 'slot_pos';
+          o.coachNote = 'Guided · −0.5 top RPE after prior heavy lift';
+          return enforceLiftGuardrails(o);
+        }
+        if (bwShift && slotTopReps(o) > 0) {
+          o.topRpe = snapHalf(Math.min(7.5, Number(o.topRpe) || 7.5), 5, 7.5);
+          o.adj = true; o.coachRule = 'bw_shift';
+          o.coachNote = `Guided · Capped RPE 7.5 (${h.bwDeltaKg > 0 ? '+' : ''}${h.bwDeltaKg.toFixed(1)}kg BW shift)`;
+          return enforceLiftGuardrails(o);
+        }
+        if (plateauClean) {
+          const curBackRpe = o.mode === 'RPE' ? Number(o.val) : slotBackoffRpe(o);
+          if (method === 'skill' || (slotTopReps(o) === 0 && curBackRpe <= 6.5)) {
+            o.topSingle = true; o.topReps = userObj?.sbdPrefs?.avoidSingles ? 2 : 1; o.topPos = 'fresh'; o.topRpe = 7.5;
+            o.adj = true; o.coachRule = 'plateau';
+            o.coachNote = `Guided · Sharpened to Top 1×${o.topReps} to break plateau`;
+            return enforceLiftGuardrails(o);
+          }
+          if ((method === 'minimal' || (Number(o.sets) || 2) <= 2) && (!localRec || localRec.status === 'Ready')) {
+            o.sets = Math.min(isMU ? 4 : 5, (Number(o.sets) || 2) + 1);
+            o.adj = true; o.coachRule = 'plateau';
+            o.coachNote = 'Guided · Added crisp skill set to break plateau';
+            return enforceLiftGuardrails(o);
+          }
+        }
+        if (momentumClean) {
+          const cap = isMU ? 8.0 : 8.5;
+          if (slotTopReps(o) > 0) o.topRpe = snapHalf(Math.min(cap, (Number(o.topRpe) || 7.5) + 0.5), 5, cap);
+          else if (o.mode === 'RPE') o.val = snapHalf(Math.min(cap, (Number(o.val) || 6.5) + 0.5), 5, cap);
+          else o.val = Math.min(90, +(Number(o.val) + 2.5).toFixed(1));
+          o.adj = true; o.coachRule = 'momentum';
+          o.coachNote = 'Guided · Progressed target on clean momentum';
+          return enforceLiftGuardrails(o);
         }
         return enforceLiftGuardrails(o);
       }
 
-      // Full Auto Level 2 Tool Selection (Purely Telemetry-Triggered)
-      if (isFull) {
-        // Delayed 24-72h tendon flare OR mild Joint-Watch (3.0-4.9) -> Polarized Ascending (self-limiting load)
-        if (h.delayedJointFlare || mildJoint) {
-          o.topSingle = false; o.topReps = 0; o.topPos = 'fresh'; o.progStyle = 'ascending';
-          o.mode = 'RPE'; o.val = 6.0; o.sets = Math.max(3, Math.min(Number(o.sets) || 3, 4));
-          o.adj = true; o.coachRule = 'joint_asc';
-          o.coachNote = h.delayedJointFlare ? 'Full Auto · Ascending sets after delayed joint flare' : 'Full Auto · Ascending sets to protect mild joint flag';
-          return enforceLiftGuardrails(o);
-        }
-        // Chronic Set-1 Single-Chasing (non-ballistic only) -> Fatigued Single after crisp submax volume
-        if (!isMU && h.set1OvershootPattern) {
-          o.topSingle = true; o.topReps = 1; o.topPos = 'fatigued'; o.topRpe = 7.5;
-          o.progStyle = 'straight'; o.mode = 'RPE'; o.val = 6.0; o.sets = Math.max(2, Math.min(Number(o.sets) || 3, 3));
-          o.adj = true; o.coachRule = 'fatigued_single';
-          o.coachNote = 'Full Auto · Fatigued 1×1 to curb Set-1 overshoot';
-          return enforceLiftGuardrails(o);
-        }
-        // Rapid intra-session velocity/e1RM drop OR steep fast-twitch rep-slope -> Cluster Sets (if clock allows)
-        if (!h.overTimeCap && !fastClock && (h.avgIntraDropPct >= 4.0 || h.avgIntraRpeCreep >= 1.5 || h.slopeDelta <= -0.35)) {
-          o.progStyle = 'cluster'; o.topPos = 'fresh';
-          o.mode = 'RPE'; o.val = isMU ? 6.0 : 6.5;
-          o.reps = isMU ? '2' : '3'; o.sets = Math.max(2, Math.min(Number(o.sets) || 3, 4));
-          o.clusterRest = liftKey === 'deadlift' ? 20 : 15;
-          o.adj = true; o.coachRule = 'cluster';
-          o.coachNote = 'Full Auto · Cluster sets to preserve crisp velocity';
-          return enforceLiftGuardrails(o);
-        }
-        // Rushed inter-set rest OR sessions exceeding timeCap -> Time-efficient Polarized Ascending
-        if (h.rushedRest || h.overTimeCap || fastClock) {
-          o.progStyle = 'ascending'; o.mode = 'RPE'; o.val = 6.0;
-          if (userObj?.sbdPrefs?.avoidSingles) { o.topSingle = false; o.topReps = 0; }
-          o.adj = true; o.coachRule = 'time_asc';
-          o.coachNote = h.rushedRest ? 'Full Auto · Ascending sets for rushed rest cadence' : 'Full Auto · Polarized Ascending for tight clock';
-          return enforceLiftGuardrails(o);
-        }
+      // =========================================================================
+      // FULL AUTO COMPOSABLE 4-LEVER ENGINE (Interchangeable & Blendable Methods)
+      // =========================================================================
+      const activeTools = [], whyTags = [];
+      let primaryRule = null, changed = false;
+      const mark = (rule, why) => { changed = true; if (!primaryRule) primaryRule = rule; if (why && !whyTags.includes(why)) whyTags.push(why); };
+
+      const protectiveBlock = localFatigued || sysFatigue || acwrSpike || missRebuild || techSlips || grindSlips || jointGuard;
+      const wantFatiguedSingle = !isMU && h.set1OvershootPattern && !protectiveBlock && !isSecondaryTouch;
+      const wantCluster = !sysFatigue && !acwrSpike && !localFatigued && !h.overTimeCap && !fastClock && !h.rushedRest && !jointGuard && (
+        h.avgIntraDropPct >= 4.0 || h.avgIntraRpeCreep >= 1.5 || h.slopeDelta <= -0.35 || (liftKey === 'deadlift' && ctx.hasPriorHeavy)
+      );
+      const wantAscending = !wantCluster && !localFatigued && (
+        jointGuard || techSlips || grindSlips || missRebuild || h.rushedRest || h.overTimeCap || fastClock || bwShift || isSecondaryTouch
+      );
+
+      // LEVER 1: Exercise / Variation Selection (Pause / High-Pull on Tech slips or clean off-meet plateau)
+      const altId = SBD_ALT[liftKey];
+      if (altId && !taper.showAttempts && !localFatigued && (techSlips || (plateauClean && !isSecondaryTouch && o.liftId === SBD_MAIN[liftKey] && slotTopReps(o) > 0))) {
+        o.liftId = altId;
+        const altNm = findEx(altId)?.name || 'Variation';
+        activeTools.push(altNm);
+        mark(techSlips ? 'tech_var' : 'plateau_var', techSlips ? 'Tech slips' : 'clean plateau');
       }
 
-      // Global RPE Overshoot / Poor Load Realization (effError >= +0.75 over >= 2 sessions)
-      if (h.effErrCount >= 2 && h.avgEffError >= 0.75) {
-        o.mode = 'RPE'; o.val = 5.5;
-        if (slotTopReps(o) > 0) o.topRpe = snapHalf(Math.max(6.0, (Number(o.topRpe) || 7.5) - 0.5), 5, isMU ? 8.0 : 8.5);
-        o.adj = true; o.coachRule = 'drift';
-        o.coachNote = 'Coach · Speed back-offs after effort/load drift';
-        return enforceLiftGuardrails(o);
-      }
-
-      // Per-Lift Plateau Breaker (>= 3 wks history, Green readiness, clean effort, <= +0.5% gain)
-      if (ready?.status === 'green' && h.count >= 3 && h.spanDays >= 21 && h.gainPct !== null && h.gainPct <= 0.5 && h.avgEffError <= 0.35) {
-        const curBackRpe = o.mode === 'RPE' ? Number(o.val) : slotBackoffRpe(o);
+      // LEVER 2: Top Set Anchor (Fresh vs Fatigued vs Removed, respecting DUP touch role & trailing fatigue)
+      if (localFatigued) {
+        o.topSingle = false; o.topReps = 0; o.topPos = 'fresh';
+        mark('local_rec', `${ex?.muscle || 'muscle'} ${localRec.pct}%`);
+      } else if (missRebuild || techSlips || grindSlips || jointGuard) {
+        o.topSingle = false; o.topReps = 0; o.topPos = 'fresh';
+        if (missRebuild) mark('miss', 'repeated misses');
+        if (techSlips) mark('tech', 'Tech slips');
+        if (grindSlips) mark('tech', 'Grind slips');
+        if (jointGuard) mark('joint_asc', h.delayedJointFlare ? 'delayed joint flare' : 'mild joint flag');
+      } else if (isSecondaryTouch) {
+        if (slotTopReps(o) > 0) { o.topSingle = false; o.topReps = 0; o.topPos = 'fresh'; }
+        mark('dup_touch', 'secondary touch');
+      } else if (wantFatiguedSingle) {
+        o.topSingle = true; o.topReps = 1; o.topPos = 'fatigued'; o.topRpe = 7.5;
+        activeTools.push('Fatigued 1×1');
+        mark('fatigued_single', 'Set-1 overshoot');
+      } else if (plateauClean) {
         const tR = slotTopReps(o);
-        if ((method === 'skill' || (tR === 0 && curBackRpe <= 6.5)) || (isFull && tR >= 3)) {
-          o.topSingle = true;
-          o.topReps = userObj?.sbdPrefs?.avoidSingles ? 2 : 1;
-          o.topPos = 'fresh'; o.topRpe = 7.5;
-          o.adj = true; o.coachRule = 'plateau';
-          o.coachNote = `Coach · Sharpened to Top 1×${o.topReps} to break plateau`;
-          return enforceLiftGuardrails(o);
+        const curBackRpe = o.mode === 'RPE' ? Number(o.val) : slotBackoffRpe(o);
+        if (tR === 0 && curBackRpe <= 6.5 || tR >= 3) {
+          o.topSingle = true; o.topReps = userObj?.sbdPrefs?.avoidSingles ? 2 : 1; o.topPos = 'fresh'; o.topRpe = 7.5;
+          activeTools.push(`Top 1×${o.topReps}`);
+          mark('plateau', 'plateau');
         }
-        const rec = computeMuscleRecovery()[ex?.muscle || 'Quads'];
-        if ((method === 'minimal' || (Number(o.sets) || 2) <= 2) && (!rec || rec.status === 'Ready')) {
-          o.sets = Math.min(isMU ? 4 : 5, (Number(o.sets) || 2) + 1);
-          o.adj = true; o.coachRule = 'plateau';
-          o.coachNote = 'Coach · Added crisp skill set to break plateau';
-          return enforceLiftGuardrails(o);
-        }
-      }
-
-      // Strong Momentum Progression (Green, zero recent Grind/Tech, repeated undershoot <= -0.75)
-      if (ready?.status === 'green' && !h.hasRecentGrind && h.recentTechCount === 0 && h.effErrCount >= 2 && h.avgEffError <= -0.75 && (h.gainPct === null || h.gainPct > 0.5)) {
+      } else if (momentumClean && !sysFatigue && !acwrSpike && !effortDrift && !ctx.hasPriorHeavy && !bwShift) {
         const cap = isMU ? 8.0 : 8.5;
         if (slotTopReps(o) > 0) o.topRpe = snapHalf(Math.min(cap, (Number(o.topRpe) || 7.5) + 0.5), 5, cap);
         else if (o.mode === 'RPE') o.val = snapHalf(Math.min(cap, (Number(o.val) || 6.5) + 0.5), 5, cap);
         else o.val = Math.min(90, +(Number(o.val) + 2.5).toFixed(1));
-        o.adj = true; o.coachRule = 'momentum';
-        o.coachNote = 'Coach · Progressed target on clean momentum';
-        return enforceLiftGuardrails(o);
+        activeTools.push('+0.5 RPE');
+        mark('momentum', 'clean momentum');
       }
 
-      // Level 0: Hold (if it isn't broken, do not fix it)
+      // Modifiers that compose onto whatever Top Anchor exists (Trailing fatigue, BW shift, Systemic fatigue/ACWR)
+      if (ctx.hasPriorHeavy && slotTopReps(o) > 0 && !wantFatiguedSingle) {
+        o.topRpe = snapHalf(Math.max(6.5, (Number(o.topRpe) || 7.5) - 0.5), 5, isMU ? 7.5 : 8.0);
+        mark('slot_pos', 'trailing lift');
+      }
+      if (bwShift && slotTopReps(o) > 0) {
+        o.topRpe = snapHalf(Math.min(7.5, Number(o.topRpe) || 7.5), 5, 7.5);
+        mark('bw_shift', `BW ${h.bwDeltaKg > 0 ? '+' : ''}${h.bwDeltaKg.toFixed(1)}kg`);
+      }
+
+      // LEVER 3: Working Set Progression (Cluster vs Ascending — freely blends with Fatigued 1x1, Polarized, & Variations!)
+      if (wantCluster) {
+        o.progStyle = 'cluster';
+        o.mode = 'RPE'; o.val = isMU ? 6.0 : 6.5;
+        o.reps = isMU ? '2' : '3';
+        o.sets = Math.max(2, Math.min(Number(o.sets) || 3, 4));
+        o.clusterRest = liftKey === 'deadlift' ? 20 : 15;
+        activeTools.push('Cluster');
+        const cWhy = (liftKey === 'deadlift' && ctx.hasPriorHeavy) ? 'trailing Deadlift' : (h.slopeDelta <= -0.35 ? 'steep rep-slope' : 'velocity drop');
+        mark('cluster', cWhy);
+      } else if (wantAscending) {
+        o.progStyle = 'ascending';
+        o.mode = 'RPE';
+        o.val = Math.min(6.0, Math.max(5.5, isSecondaryTouch ? 5.5 : 6.0));
+        o.sets = Math.max(3, Math.min(Number(o.sets) || 3, 4));
+        if (userObj?.sbdPrefs?.avoidSingles && !wantFatiguedSingle) { o.topSingle = false; o.topReps = 0; }
+        activeTools.push('Polarized Ascending');
+        if (h.rushedRest) mark('time_asc', 'rushed rest');
+        else if (h.overTimeCap || fastClock) mark('time_asc', 'tight clock');
+        else if (bwShift) mark('bw_shift', `BW ${h.bwDeltaKg > 0 ? '+' : ''}${h.bwDeltaKg.toFixed(1)}kg`);
+        else if (isSecondaryTouch) mark('dup_touch', 'secondary touch');
+      }
+
+      // LEVER 4: Working Intensity & Volume (Local recovery, Systemic fatigue, ACWR, Global drift, Plateau volume)
+      if (localFatigued) {
+        o.progStyle = 'straight'; o.mode = 'RPE'; o.val = 5.5;
+        o.sets = Math.max(2, (Number(o.sets) || 3) - 1);
+        activeTools.push('Submax Skill');
+        mark('local_rec', `${ex?.muscle || 'muscle'} ${localRec.pct}%`);
+      } else if (sysFatigue) {
+        if (o.progStyle === 'cluster') o.progStyle = 'straight';
+        o.mode = 'RPE'; o.val = 5.5;
+        o.sets = Math.max(1, (Number(o.sets) || 3) - (ready?.status === 'red' ? 2 : 1));
+        if (slotTopReps(o) > 0) o.topRpe = snapHalf(Math.min(Number(o.topRpe) || 7.5, ready?.status === 'red' ? 6.0 : 7.0), 5, isMU ? 8.0 : 8.5);
+        if (!activeTools.some(t => t.includes('Polarized'))) activeTools.push('Polarized');
+        mark('fatigue', 'systemic fatigue');
+      } else if (acwrSpike) {
+        o.mode = 'RPE'; o.val = isMU ? 5.0 : 5.5;
+        o.sets = Math.max(1, (Number(o.sets) || 3) - 1);
+        if (slotTopReps(o) > 0) o.topRpe = snapHalf(Math.min(7.0, Math.max(5.5, (Number(o.topRpe) || 7.5) - 0.5)), 5.0, 7.0);
+        if (!activeTools.some(t => t.includes('Polarized'))) activeTools.push('Polarized');
+        mark('acwr', 'ACWR load spike');
+      } else if (effortDrift) {
+        o.mode = 'RPE'; o.val = Math.min(o.progStyle === 'ascending' ? 6.0 : 5.5, slotBackoffRpe(o));
+        if (slotTopReps(o) > 0) o.topRpe = snapHalf(Math.max(6.0, (Number(o.topRpe) || 7.5) - 0.5), 5, isMU ? 8.0 : 8.5);
+        if (!activeTools.some(t => t.includes('Polarized'))) activeTools.push('Polarized');
+        mark('drift', 'effort/load drift');
+      } else if (wantFatiguedSingle && !wantAscending && !wantCluster) {
+        o.progStyle = 'straight'; o.mode = 'RPE'; o.val = 6.0;
+        o.sets = Math.max(2, Math.min(Number(o.sets) || 3, 3));
+      } else if (plateauClean && !activeTools.length && (method === 'minimal' || (Number(o.sets) || 2) <= 2) && (!localRec || localRec.status === 'Ready')) {
+        o.sets = Math.min(isMU ? 4 : 5, (Number(o.sets) || 2) + 1);
+        activeTools.push('+1 Skill Set');
+        mark('plateau', 'plateau');
+      }
+
+      if (!changed) return enforceLiftGuardrails(o); // Level 0 Hold: don't fix what isn't broken
+
+      o.adj = true;
+      o.coachRule = primaryRule || 'blend';
+      const toolStr = activeTools.length ? activeTools.join(' + ') : 'Calibrated targets';
+      const whyStr = whyTags.length ? ` (${whyTags.slice(0, 2).join(' + ')})` : '';
+      o.coachNote = `Full Auto · ${toolStr}${whyStr}`;
       return enforceLiftGuardrails(o);
     }
 
-    function adjSlot(sl, ready, ovr, fullAutoOverride = state.fullAutoToday) {
+    function adjSlot(sl, ready, ovr, fullAutoOverride = state.fullAutoToday, slotCtx = null) {
       const waved = applyWaveToSlot(sl, ovr ? 'green' : ready.status);
       if (ovr) return { ...waved, adj: false, coachNote: null, coachRule: null };
       const ex = findEx(waved.liftId);
       const liftKey = ex?.compKey;
       const origSets = Number(waved.sets) || 2;
       // Coach runs first when enabled, then Readiness & Joint-Watch safety ceilings enforce on top
-      const adapted = evaluateAdaptiveSlot(liftKey, waved, ready, ovr, U, fullAutoOverride);
+      const adapted = evaluateAdaptiveSlot(liftKey, waved, ready, ovr, U, fullAutoOverride, slotCtx);
       const jointCap = !!(liftKey && ready.cappedPatterns.has(liftKey));
       if (ready.status === 'green' && !jointCap) {
         return adapted.coachNote ? enforceLiftGuardrails(adapted) : enforceLiftGuardrails({ ...adapted, adj: false });
@@ -2674,7 +2845,7 @@
 
       const o = { ...adapted, adj: true };
       const isMU = !!(ex?.isBallistic || liftKey === 'muscleup');
-      const handledByCoach = ['joint', 'joint_asc', 'fatigue', 'acwr', 'tech'].includes(adapted.coachRule);
+      const handledByCoach = ['joint', 'joint_asc', 'fatigue', 'acwr', 'tech', 'tech_var', 'miss', 'local_rec'].includes(adapted.coachRule);
 
       if (ready.status === 'amber') {
         if (!handledByCoach) {
@@ -3305,8 +3476,11 @@
         </div>
         ${sbd.length ? `<div class="col" style="gap:7px;margin-top:8px">
           <div class="rb"><span class="lbl" style="margin:0">Planned vs. Adjusted ${esc(compLbl)}</span><button class="bxs b-blue-p" onclick="openBaseM()">Edit 1RMs</button></div>
-          ${sbd.map(sl => {
-            const ex = findEx(sl.liftId), baseW = applyWaveToSlot(sl, 'green'), pl = fmtSlot(baseW), ad = adjSlot(sl, ready, state.ovr), adTxt = state.ovr ? `${pl} (Override)` : fmtSlot(ad);
+          ${sbd.map((sl, si) => {
+            const baseEx = findEx(sl.liftId), baseW = applyWaveToSlot(sl, 'green'), pl = fmtSlot(baseW);
+            const sCtx = getSlotSessionContext(day, si, baseEx?.compKey, U);
+            const ad = adjSlot(sl, ready, state.ovr, state.fullAutoToday, sCtx), ex = findEx(ad.liftId) || baseEx;
+            const adTxt = state.ovr ? `${pl} (Override)` : fmtSlot(ad);
             return `<div class="sub-white col" style="gap:6px">
               <div class="rb" style="align-items:flex-start">
                 <div class="mw0"><div class="h3 tr">${esc(ex?.name || 'Comp Lift')}</div><div class="dm">${esc(ex?.region || '')}</div></div>
@@ -3531,8 +3705,11 @@
       const day = U.days.find(d => d.id === dayId); if (!day) return;
       const sbd = hasCompMode() ? (day.sbdSlots || []) : [], ready = evalReadiness(), u = U.profile.unit, sesBW = activeBW(), exs = [];
       const taper = hasCompMode() ? getMeetTaperState(U) : { active: false, taperHighEimd: false };
-      sbd.forEach(sl => {
-        const ex = findEx(sl.liftId) || BASE_EX[0], ad = adjSlot(sl, ready, state.ovr, state.fullAutoToday), sug = suggestSlotW(ad, sesBW), last = lastLog(ex.id);
+      sbd.forEach((sl, si) => {
+        const baseEx = findEx(sl.liftId) || BASE_EX[0];
+        const sCtx = getSlotSessionContext(day, si, baseEx.compKey, U);
+        const ad = adjSlot(sl, ready, state.ovr, state.fullAutoToday, sCtx);
+        const ex = findEx(ad.liftId) || baseEx, sug = suggestSlotW(ad, sesBW), last = lastLog(ex.id);
         const defSeed = ex.usesBW ? 0 : (u === 'lb' ? 135 : 60);
         const seedT = sug.hasTarget && sug.topW != null ? sug.topW : (last?.best?.weight != null ? last.best.weight : defSeed);
         const seedB = sug.hasTarget && sug.backW != null ? sug.backW : (ex.usesBW ? roundBeltLoad((sesBW + seedT) * 0.85 - sesBW, u) : roundLoad(seedT * 0.8, u));
@@ -4115,7 +4292,7 @@
         if (diff >= 0.5 && loggedRpe > 7.5) {
           const newW = roundBeltLoad(rawNew, u);
           if (newW < Number(nx.w) && (Number(nx.w) - newW) >= step - 0.01) {
-            const sug = { targetSi: nextIdx, type: 'drop', newW, diff, msg: `MU velocity dip (+${diff.toFixed(1)} RPE) · Drop ${setLbl} to ${fmtBeltWeight(newW, true, u, true)}` };
+            const sug = { targetSi: nextIdx, type: 'drop', newW, diff, liveSysE1, msg: `MU velocity dip (+${diff.toFixed(1)} RPE) · Drop ${setLbl} to ${fmtBeltWeight(newW, true, u, true)}` };
             if (U.profile.autoRegLoad) applyAutoSugDirect(ei, sug);
             else e.autoSug = sug;
           }
@@ -4135,13 +4312,14 @@
       }
 
       const dropThresh = isSubmaxSkill ? 1.0 : 0.5;
-      const allowBump = !elevatedStress && !isSubmaxSkill && !hasTopAnchor && s.ctxTag !== 'grind' && s.ctxTag !== 'tech' && s.ctxTag !== 'miss' && !(isBallistic && loggedRpe >= 7.5);
+      const nxIsFatiguedTop = nx.topPos === 'fatigued';
+      const allowBump = !elevatedStress && (!isSubmaxSkill || nxIsFatiguedTop) && (!hasTopAnchor || nxIsFatiguedTop) && s.ctxTag !== 'grind' && s.ctxTag !== 'tech' && s.ctxTag !== 'miss' && !(isBallistic && loggedRpe >= 7.5);
 
       if (diff >= dropThresh) {
         const newW = roundEquipLoad(rawNew, e, u);
         if (newW < Number(nx.w) && (Number(nx.w) - newW) >= step - 0.01) {
           const sug = {
-            targetSi: nextIdx, type: 'drop', newW, diff,
+            targetSi: nextIdx, type: 'drop', newW, diff, liveSysE1,
             msg: `Overshot +${diff.toFixed(1)} RPE · Drop ${setLbl} to ${fmtBeltWeight(newW, usesBW, u, true)}`
           };
           if (U.profile.autoRegLoad) applyAutoSugDirect(ei, sug);
@@ -4153,7 +4331,7 @@
         const newW = roundEquipLoad(cappedNew, e, u);
         if (newW > Number(nx.w) && (newW - Number(nx.w)) >= step - 0.01) {
           const sug = {
-            targetSi: nextIdx, type: 'bump', newW, diff,
+            targetSi: nextIdx, type: 'bump', newW, diff, liveSysE1,
             msg: `Felt ${diff.toFixed(1)} RPE lighter · Bump ${setLbl} to ${fmtBeltWeight(newW, usesBW, u, true)}`
           };
           if (U.profile.autoRegLoad) applyAutoSugDirect(ei, sug);
@@ -4162,19 +4340,38 @@
       }
     }
 
-    function applyAutoSugDirect(ei, sug) {
-      const e = U.activeSession?.exercises?.[ei]; if (!e || !sug) return;
+    function recalcRemainingAutoSets(e, sug, isDrop5 = false) {
+      const ses = U.activeSession, u = U.profile.unit, usesBW = !!e.usesBW, bw = usesBW ? activeBW(ses) : 0;
+      const step = equipStepW(e, u);
+      const toRpe = v => e.etype === 'RIR' ? snapHalf(10 - Number(v), 4.5, 10) : snapHalf(Number(v), 4.5, 10);
       const prev = [];
       e.sets.forEach((st, idx) => {
-        if (idx >= sug.targetSi && !st.dn && !st.custom) {
-          prev.push({ idx, w: st.w });
-          st.w = sug.newW;
+        if (idx < sug.targetSi || st.dn || st.custom) return;
+        prev.push({ idx, w: st.w });
+        const curSys = bw + (Number(st.w) || 0);
+        if (isDrop5 || !sug.liveSysE1) {
+          st.w = usesBW ? roundBeltLoad(curSys * 0.95 - bw, u) : roundEquipLoad(Math.max(step, Number(st.w) * 0.95), e, u);
+        } else {
+          const r = Math.max(1, Number(st.planR || st.r) || 1);
+          const rpe = toRpe(st.planE != null ? st.planE : st.e);
+          const p = st.cluster ? clusterPct1RM(r, rpe, e.liftId) : pct1RM(r, rpe, e.liftId);
+          const fatM = st.topPos === 'fatigued' ? FATIGUED_SINGLE_DISCOUNT : 1.0;
+          let targetSys = sug.liveSysE1 * (p / 100) * fatM;
+          if (sug.type === 'bump') targetSys = Math.min(targetSys, curSys * 1.05);
+          const rawW = usesBW ? (targetSys - bw) : targetSys;
+          st.w = roundEquipLoad(rawW, e, u);
         }
       });
+      return prev;
+    }
+
+    function applyAutoSugDirect(ei, sug) {
+      const e = U.activeSession?.exercises?.[ei]; if (!e || !sug) return;
+      const prev = recalcRemainingAutoSets(e, sug, !sug.liveSysE1);
       e.autoSug = null;
       if (prev.length) {
         state.lastAutoUndo = { ei, prev };
-        toast(`Auto-adjusted Set ${sug.targetSi + 1}+ → ${fmtBeltWeight(sug.newW, !!e.usesBW, U.profile.unit, true)}`, sug.type === 'bump' ? 'mint' : 'amb', { lbl: 'Undo', fn: 'undoAutoReg()' });
+        toast(`Auto-adjusted Set ${sug.targetSi + 1}+ → ${fmtBeltWeight(e.sets[sug.targetSi]?.w ?? sug.newW, !!e.usesBW, U.profile.unit, true)}`, sug.type === 'bump' ? 'mint' : 'amb', { lbl: 'Undo', fn: 'undoAutoReg()' });
       }
     }
     function undoAutoReg() {
@@ -4191,18 +4388,13 @@
         e.autoSug = null; save(); patchLiveExercise(ei); toast(`Ended ${e.name} cleanly`, 'blue');
         return;
       }
-      const targetW = action === 'drop5' ? sug.drop5W : sug.newW;
-      const prev = [];
-      e.sets.forEach((st, idx) => {
-        if (idx >= sug.targetSi && !st.dn && !st.custom) {
-          prev.push({ idx, w: st.w });
-          st.w = targetW;
-        }
-      });
+      const isDrop5 = action === 'drop5' || !sug.liveSysE1;
+      const prev = recalcRemainingAutoSets(e, sug, isDrop5);
       e.autoSug = null;
       if (prev.length) state.lastAutoUndo = { ei, prev };
       save(); patchLiveExercise(ei);
-      toast(`Updated Set ${sug.targetSi + 1}+ → ${fmtBeltWeight(targetW, !!e.usesBW, U.profile.unit, true)}`, sug.type === 'bump' ? 'mint' : 'amb', { lbl: 'Undo', fn: 'undoAutoReg()' });
+      const firstW = e.sets[sug.targetSi]?.w ?? (isDrop5 ? sug.drop5W : sug.newW);
+      toast(`Updated Set ${sug.targetSi + 1}+ → ${fmtBeltWeight(firstW, !!e.usesBW, U.profile.unit, true)}`, sug.type === 'bump' ? 'mint' : 'amb', { lbl: 'Undo', fn: 'undoAutoReg()' });
     }
     function dismissAutoSug(ei) {
       const e = U.activeSession?.exercises?.[ei];
@@ -4617,9 +4809,10 @@
     function isSlotBackoffSubmax(sl) {
       if (sl.mode === 'RPE') return Number(sl.val) <= 6.0;
       const br = parseInt(String(sl.reps), 10) || 2;
+      const tReps = Math.max(1, slotTopReps(sl) || 1);
       const effPct = sl.mode === '%1RM'
         ? (Number(sl.val) || 75)
-        : pct1RM(1, sl.topRpe || 7.5, sl.liftId) * ((Number(sl.val) || 80) / 100);
+        : pct1RM(tReps, sl.topRpe || 7.5, sl.liftId) * ((Number(sl.val) || 80) / 100);
       return effPct <= pct1RM(br, 6.0, sl.liftId) + 0.2;
     }
     function computeWeeklyMuscleVolume() {
@@ -4642,9 +4835,12 @@
             if (Array.isArray(sl.setPlan) && sl.setPlan.length) {
               sl.setPlan.forEach(sp => addSets(mw, 1, Number(sp.eff) <= 6.0 ? 0.5 : 1.0));
             } else {
-              if (wsl.topSingle) addSets(mw, 1, Number(wsl.topRpe) <= 6.0 ? 0.5 : 1.0);
+              if (slotTopReps(wsl) > 0) addSets(mw, 1, Number(wsl.topRpe) <= 6.0 ? 0.5 : 1.0);
               const bSets = Math.max(0, Number(wsl.sets) || 0);
-              if (bSets > 0) addSets(mw, bSets, isSlotBackoffSubmax(wsl) ? 0.5 : 1.0);
+              if (bSets > 0) {
+                if (slotProgStyle(wsl) === 'ascending') buildCompWorkingRpes(wsl).forEach(rpe => addSets(mw, 1, rpe <= 6.0 ? 0.5 : 1.0));
+                else addSets(mw, bSets, isSlotBackoffSubmax(wsl) ? 0.5 : 1.0);
+              }
             }
           });
         }
@@ -6937,7 +7133,7 @@
           U = {
             ...b, ...imp, id: activeId, username: U.username, onboarded: true,
             profile: impProf,
-            sbdPrefs: { ...b.sbdPrefs, ...(imp.sbdPrefs || {}), freq: { ...b.sbdPrefs.freq, ...(imp.sbdPrefs?.freq || {}) } },
+            sbdPrefs: { ...b.sbdPrefs, ...(imp.sbdPrefs || {}), levers: { ...b.sbdPrefs.levers, ...(imp.sbdPrefs?.levers || {}) }, freq: { ...b.sbdPrefs.freq, ...(imp.sbdPrefs?.freq || {}) } },
             sbdBaselines: sb,
             blockState: migrateBlockState(imp.blockState, sb, impProf.coachStyle),
             schedule: (imp.schedule && typeof imp.schedule === 'object') ? imp.schedule : {},

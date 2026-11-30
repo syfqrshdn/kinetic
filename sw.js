@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kinetic-v1.8';
+const CACHE_NAME = 'kinetic-v1.8.1';
 const CORE_ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', event => {
