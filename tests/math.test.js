@@ -191,7 +191,7 @@ test('v1.8 Generalized Levers: Top 1-5, Polarized Ascending, Cluster & Fatigued 
 });
 
 test('v1.8 5 Passive Telemetry Signals & 3-Tier Coach Control (Strict / Guided / Full Auto)', () => {
-  vm.runInContext(`
+  vm.runInContext(`(() => {
     U.profile.coachStyle = 'full';
     U.profile.sbdMode = 'auto';
     U.profile.timeCap = 60;
@@ -209,7 +209,7 @@ test('v1.8 5 Passive Telemetry Signals & 3-Tier Coach Control (Strict / Guided /
           { weight: 80, planW: 80, reps: 3, effort: 6.0, targetRpe: 6.0, top: false, loggedAt: now - 150000 }
         ] }] }
     ];
-  `, sandbox);
+  })();`, sandbox);
   const fullBp = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 7.5, sets: 3, reps: '3', mode: 'RPE', val: 6.0, progStyle: 'straight' }, { status: 'green', score: 90, cappedPatterns: new Set() }, false, U, false)", sandbox);
   assert.strictEqual(fullBp.coachRule, 'fatigued_single');
   assert.strictEqual(fullBp.topPos, 'fatigued');
@@ -222,7 +222,7 @@ test('v1.8 5 Passive Telemetry Signals & 3-Tier Coach Control (Strict / Guided /
   assert.strictEqual(fullTodayBp.topPos, 'fatigued');
 
   // 3) Delayed Joint-Watch flare (+2.0 jump within 48h) + Intra-session drop-off detection
-  vm.runInContext(`
+  vm.runInContext(`(() => {
     const now = Date.now();
     U.profile.coachStyle = 'full';
     U.history = [
@@ -233,7 +233,7 @@ test('v1.8 5 Passive Telemetry Signals & 3-Tier Coach Control (Strict / Guided /
           { weight: 40, planW: 45, reps: 3, effort: 8.0, targetRpe: 6.0, top: false, loggedAt: now - 120000 }
         ] }] }
     ];
-  `, sandbox);
+  })();`, sandbox);
   const dipTel = vm.runInContext("analyzeLiftHistory('dip', U)", sandbox);
   assert.strictEqual(dipTel.delayedJointFlare, true);
   assert.strictEqual(dipTel.rushedRest, true);
