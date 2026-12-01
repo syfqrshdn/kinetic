@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.9.2 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.9.2');
+test('APP_VERSION is v1.10 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.10');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -814,4 +814,126 @@ test('v1.9.2 Separate Gear & Execution Tags: Dual Selection (Sleeves/Straps + Gr
   assert(dlStrProj.third >= 225, `Expected Straps-only DL 3rd ~232.5kg, got ${dlStrProj.third}`);
 });
 
-console.log(`\nAll ${passed} KINETIC v1.9.2 math & coaching tests passed!`);
+
+test('v1.10 Retroactive Session Summary: Works on Legacy Sessions & Generates Targeted Tips', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.timeCap = 60;
+    // Older pre-v1.10 session (no targetRpe, no loggedAt, no durationSec) + newer session with PR & RPE drift
+    U.history = [
+      {
+        id: 'new_s', date: new Date(now - 1*864e5).toISOString(), dayName: 'Day 2', blockTag: 'Block 1', unit: 'kg', bw: 74,
+        durationSec: 4500, totalSets: 4,
+        exercises: [
+          { liftId: 'sbd_dl', name: 'Comp Deadlift', isSbd: true, effortType: 'RPE', sets: [
+            { weight: 190, reps: 1, effort: 9.0, targetRpe: 7.5, e1rm: 200, loggedAt: now - 300000 },
+            { weight: 165, reps: 3, effort: 8.0, targetRpe: 6.5, e1rm: 192.5, loggedAt: now - 230000 }
+          ] },
+          { liftId: 'ex_q4', name: 'Leg Extension', isSbd: false, effortType: 'RIR', sets: [
+            { weight: 50, reps: 10, effort: 1.0, e1rm: 68 }
+          ] }
+        ]
+      },
+      {
+        id: 'old_s', date: new Date(now - 5*864e5).toISOString(), dayName: 'Day 1', blockTag: 'Block 1', unit: 'kg', bw: 74,
+        totalSets: 2,
+        exercises: [
+          { liftId: 'sbd_dl', name: 'Comp Deadlift', isSbd: true, effortType: 'RPE', sets: [
+            { weight: 180, reps: 1, effort: 8.5, e1rm: 192.5 }
+          ] },
+          { liftId: 'ex_q4', name: 'Leg Extension', isSbd: false, effortType: 'RIR', sets: [
+            { weight: 45, reps: 10, effort: 4.0, e1rm: 60 }
+          ] }
+        ]
+      }
+    ];
+  })();`, sandbox);
+
+  const oldSum = vm.runInContext("summarizeSession(U.history[1], U)", sandbox);
+  assert.strictEqual(oldSum.totalSets, 2);
+  assert.strictEqual(oldSum.durMin, null, 'Legacy session without durationSec stays null cleanly');
+  assert(oldSum.tips.length >= 1, 'Legacy session must still receive at least 1 actionable suggestion');
+
+  const newSum = vm.runInContext("summarizeSession(U.history[0], U)", sandbox);
+  assert(newSum.prLifts.includes('Comp Deadlift'), 'Retroactive PR detection must flag Deadlift PR over prior session');
+  assert(newSum.overCapMin >= 10, `Expected overCapMin >= 10, got ${newSum.overCapMin}`);
+  assert(newSum.tips.some(t => t.includes('70s avg rest') || t.includes('RPE over target')), `Expected rest + RPE drift suggestion, got ${JSON.stringify(newSum.tips)}`);
+  assert(newSum.tips.some(t => t.includes('cap')), `Expected time-cap suggestion, got ${JSON.stringify(newSum.tips)}`);
+});
+
+test('v1.10 Calendar-Free Rotation-Based Microcycles: Saturday Day 1 & 9-Day Stretched Weeks Group Cleanly', () => {
+  vm.runInContext(`(() => {
+    U.profile.weeklyDays = 3;
+    U.profile.timeCap = 60;
+    U.profile.trainMode = 'pl';
+    // 5 sessions starting on a Saturday spanning 14 days (3 in Micro 1 over 9 days, 2 active in Micro 2)
+    U.history = [
+      { id: 'r5', date: '2026-11-28T10:00:00.000Z', dayName: 'Day 2', blockTag: 'Block 1', unit: 'kg', bw: 74, totalSets: 5, exercises: [{ liftId: 'sbd_bp', name: 'Comp Bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 95, reps: 1, effort: 8.0, e1rm: 102.5 }] }] },
+      { id: 'r4', date: '2026-11-25T10:00:00.000Z', dayName: 'Day 1', blockTag: 'Block 1', unit: 'kg', bw: 74, totalSets: 5, exercises: [{ liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 165, reps: 1, effort: 8.0, e1rm: 180 }] }] },
+      { id: 'r3', date: '2026-11-22T10:00:00.000Z', dayName: 'Day 3', blockTag: 'Block 1', unit: 'kg', bw: 74, totalSets: 5, exercises: [{ liftId: 'sbd_dl', name: 'Comp Deadlift', isSbd: true, effortType: 'RPE', sets: [{ weight: 185, reps: 1, effort: 8.0, e1rm: 200 }] }] },
+      { id: 'r2', date: '2026-11-18T10:00:00.000Z', dayName: 'Day 2', blockTag: 'Block 1', unit: 'kg', bw: 74, totalSets: 5, exercises: [{ liftId: 'sbd_bp', name: 'Comp Bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 92.5, reps: 1, effort: 8.0, e1rm: 100 }] }] },
+      { id: 'r1', date: '2026-11-14T10:00:00.000Z', dayName: 'Day 1', blockTag: 'Block 1', unit: 'kg', bw: 74, totalSets: 5, exercises: [{ liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 160, reps: 1, effort: 8.0, e1rm: 172.5 }] }] }
+    ];
+  })();`, sandbox);
+
+  const micros = vm.runInContext("buildMicrocycles(U)", sandbox);
+  assert.strictEqual(micros.length, 2, `Expected 2 rotation-based microcycles for 5 sessions on 3d split, got ${micros.length}`);
+  assert.strictEqual(micros[0].sessionCount, 3);
+  assert.strictEqual(micros[0].complete, true);
+  assert.strictEqual(micros[0].spanDays, 9, 'Micro 1 spans Nov 14 (Sat) -> Nov 22 (Sun) = 9 calendar days');
+  assert.strictEqual(micros[1].sessionCount, 2);
+  assert.strictEqual(micros[1].complete, false);
+  assert(micros[1].tips[0].includes('2/3'), `Expected active rotation tip, got ${micros[1].tips[0]}`);
+});
+
+test('v1.10 Mesocycle & Macrocycle Rollups: Start-to-Peak Deltas, Time-to-Peak & Multi-Block Aggregation', () => {
+  vm.runInContext(`(() => {
+    U.profile.weeklyDays = 2;
+    U.profile.trainMode = 'pl';
+    U.profile.timeCap = 60;
+    U.blockHistory = [];
+    const base = new Date('2026-09-01T10:00:00.000Z').getTime();
+    // 2 explicit blocks (Block 1: Wk 1-3, Block 2: Wk 1-2) -> 10 sessions, 5 micros, 2 mesos, 1 macro
+    const mk = (id, dayOff, blk, wk, sqW, bpW) => ({
+      id, date: new Date(base + dayOff * 864e5).toISOString(), dayName: dayOff % 2 ? 'Day 2' : 'Day 1',
+      blockTag: \`Block \${blk} · Wk \${wk}\`, blockNum: blk, unit: 'kg', bw: 74 + (blk - 1) * 1.0, totalSets: 6,
+      readiness: { status: 'green', score: 90 },
+      exercises: [
+        { liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, effortType: 'RPE', sets: [{ weight: sqW, reps: 1, effort: 8.0, targetRpe: 8.0, e1rm: roundLoad(sqW / 0.922, 'kg') }] },
+        { liftId: 'sbd_bp', name: 'Comp Bench', isSbd: true, effortType: 'RPE', sets: [{ weight: bpW, reps: 1, effort: 8.0, targetRpe: 8.0, e1rm: roundLoad(bpW / 0.922, 'kg') }] }
+      ]
+    });
+    U.history = [
+      mk('m10', 42, 2, 2, 175, 100), mk('m9', 38, 2, 2, 172.5, 100),
+      mk('m8', 34, 2, 1, 170, 100),  mk('m7', 30, 2, 1, 167.5, 100),
+      mk('m6', 24, 1, 3, 167.5, 100), mk('m5', 20, 1, 3, 165, 100),
+      mk('m4', 14, 1, 2, 162.5, 100), mk('m3', 10, 1, 2, 160, 100),
+      mk('m2', 4,  1, 1, 155, 100),   mk('m1', 0,  1, 1, 155, 100)
+    ];
+  })();`, sandbox);
+
+  const mesos = vm.runInContext("buildMesocycles(U)", sandbox);
+  assert.strictEqual(mesos.length, 2, `Expected 2 explicit blocks, got ${mesos.length}`);
+  assert.strictEqual(mesos[0].label, 'Block 1');
+  assert.strictEqual(mesos[0].microCount, 3);
+  const sqMeso1 = Array.from(mesos[0].liftDeltas).find(l => l.key === 'squat');
+  assert(sqMeso1 && sqMeso1.gainPct > 5 && sqMeso1.peakMicro === 3, `Expected Squat Block 1 gain >5% peaking Micro 3, got ${JSON.stringify(sqMeso1)}`);
+
+  const macros = vm.runInContext("buildMacrocycles(U)", sandbox);
+  assert.strictEqual(macros.length, 1);
+  assert.strictEqual(macros[0].mesoCount, 2);
+  assert.strictEqual(macros[0].sessionCount, 10);
+  const sqMac = Array.from(macros[0].liftDeltas).find(l => l.key === 'squat');
+  const bpMac = Array.from(macros[0].liftDeltas).find(l => l.key === 'bench');
+  assert(sqMac && sqMac.gainPct > 10 && bpMac && bpMac.gainPct === 0, 'Macro must track full season Squat gain vs flat Bench');
+  assert(macros[0].tips.some(t => t.includes('Bench')), `Expected macro suggestion highlighting lagging Bench, got ${JSON.stringify(macros[0].tips)}`);
+  // Smoke-test Cycle Review card HTML rendering across all 3 tabs
+  ['micro', 'meso', 'macro'].forEach(tab => {
+    vm.runInContext(`state.revTab = '${tab}';`, sandbox);
+    const htmlOut = vm.runInContext("renderCycleReviewInner()", sandbox);
+    assert(htmlOut.includes('Suggestions to Improve'), `Expected Cycle Review HTML for ${tab} tab`);
+  });
+});
+
+console.log(`\nAll ${passed} KINETIC v1.10 math & coaching tests passed!`);
