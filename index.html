@@ -590,7 +590,7 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.9';
+    const APP_VERSION = 'v1.9.1';
     const LOAD_CFG_EQUIPS = new Set(['Machine', 'Cable']);
     const PLATE_MACHINE_IDS = new Set(['ex_q1', 'ex_q2', 'ex_q3', 'ex_q6', 'ex_u1', 'ex_g2', 'ex_g5', 'ex_k1', 'ex_k2']);
     function supportsLoadConfig(ex) {
@@ -1148,8 +1148,8 @@
       const days = ['1','2','3'].map(l => ({ id: uid('d'), name: `Day ${l}`, weekday: null, sbdSlots: [], items: [] }));
       return {
         v: 8, id, username: name, onboarded: false,
-        profile: { displayName: name, unit: 'kg', bw: 74, weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], trainMode: 'hyp', isPowerlifter: false, sbdMode: 'auto', coachStyle: 'guided', fullAutoAcc: 'ai', strictAccDdp: false, sysSens: 1.0, autoRegLoad: false, restMode: 'auto', manualRestSec: 180, compDate: null, compName: '', ttpHistory: defTtpHistory() },
-        sbdPrefs: { avoidSingles: false, fastSessions: false, volPref: 'Moderate', method: 'anchor', levers: { topReps: 1, topPos: 'fresh', progStyle: 'straight' }, autoExcluded: {}, freq: { squat: 1, bench: 2, deadlift: 1, muscleup: 2, pullup: 2, dip: 2 } },
+        profile: { displayName: name, unit: 'kg', bw: 74, weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], trainMode: 'hyp', isPowerlifter: false, sbdMode: 'auto', coachStyle: 'guided', fullAutoAcc: 'ai', fullAutoAccReps: 'auto', strictAccDdp: false, sysSens: 1.0, autoRegLoad: false, restMode: 'auto', manualRestSec: 180, compDate: null, compName: '', ttpHistory: defTtpHistory() },
+        sbdPrefs: { avoidSingles: false, fastSessions: false, volPref: 'Moderate', method: 'anchor', levers: { topReps: 1, topPos: 'fresh', progStyle: 'straight' }, autoExcluded: {}, autoFreqLock: {}, freq: { squat: 1, bench: 2, deadlift: 1, muscleup: 2, pullup: 2, dip: 2 } },
         sbdBaselines: defBase(),
         blockState: defBlockState(null, 'adaptive'),
         blockHistory: [],
@@ -1169,6 +1169,7 @@
       merged.isPowerlifter = merged.trainMode !== 'hyp';
       merged.coachStyle = normCoachStyle(rawProf?.coachStyle);
       merged.fullAutoAcc = rawProf?.fullAutoAcc === 'keep' ? 'keep' : 'ai';
+      merged.fullAutoAccReps = (typeof rawProf?.fullAutoAccReps === 'string' && rawProf.fullAutoAccReps.trim()) ? rawProf.fullAutoAccReps.trim() : 'auto';
       merged.strictAccDdp = !!rawProf?.strictAccDdp;
       merged.bw = (Number(rawProf?.bw) > 20) ? +Number(rawProf.bw).toFixed(1) : defaultBW(u);
       merged.autoRegLoad = !!rawProf?.autoRegLoad;
@@ -1198,7 +1199,12 @@
         return {
           ...b, ...p,
           profile: prof,
-          sbdPrefs: { ...b.sbdPrefs, ...(p.sbdPrefs || {}), levers: { ...b.sbdPrefs.levers, ...(p.sbdPrefs?.levers || {}) }, autoExcluded: { ...(p.sbdPrefs?.autoExcluded || {}) }, freq: { ...b.sbdPrefs.freq, ...(p.sbdPrefs?.freq || {}) } },
+          sbdPrefs: (() => {
+            const exM = { ...(p.sbdPrefs?.autoExcluded || {}) };
+            const lkM = { ...(p.sbdPrefs?.autoFreqLock || {}) };
+            Object.keys(exM).forEach(k => { if (exM[k] && lkM[k] === undefined) lkM[k] = 0; });
+            return { ...b.sbdPrefs, ...(p.sbdPrefs || {}), levers: { ...b.sbdPrefs.levers, ...(p.sbdPrefs?.levers || {}) }, autoExcluded: exM, autoFreqLock: lkM, freq: { ...b.sbdPrefs.freq, ...(p.sbdPrefs?.freq || {}) } };
+          })(),
           sbdBaselines: sb,
           blockState: bs,
           blockHistory: Array.isArray(p.blockHistory) ? p.blockHistory.slice(-16) : [],
@@ -1995,12 +2001,26 @@
       const acwrState = computeCentralACWR(userObj, false);
       const acwrHigh = !!(acwrState.ready && acwrState.acwr >= 1.35);
       const excluded = userObj?.sbdPrefs?.autoExcluded || {};
+      const locks = userObj?.sbdPrefs?.autoFreqLock || {};
+      const getLock = k => {
+        if (locks[k] !== undefined && locks[k] !== null && locks[k] !== 'auto') {
+          const n = Number(locks[k]);
+          if (Number.isFinite(n)) return Math.max(0, Math.min(4, Math.round(n)));
+        }
+        return excluded[k] ? 0 : null;
+      };
       const freq = { ...(userObj?.sbdPrefs?.freq || {}) };
       const reasons = {};
+      const lockedSet = new Set();
 
-      const activeKeys = keys.filter(k => !excluded[k]);
       keys.forEach(k => {
-        if (excluded[k]) { freq[k] = 0; reasons[k] = 'Excluded'; return; }
+        const lk = getLock(k);
+        if (lk !== null) {
+          freq[k] = lk;
+          reasons[k] = lk === 0 ? 'Off (Pinned)' : 'Pinned';
+          lockedSet.add(k);
+          return;
+        }
         const h = analyzeLiftHistory(k, userObj);
         const strat = getLiftStrategySummary(k, userObj);
         const isUp = ['bench', 'dip', 'pullup', 'muscleup'].includes(k);
@@ -2046,7 +2066,8 @@
         reasons[k] = why;
       });
 
-      // Slot budget cap (especially Hybrid 6-lift mode & tight time caps) so sessions stay realistic
+      // Slot budget cap (especially Hybrid 6-lift mode & tight time caps) — trims ONLY unlocked AI lifts
+      const activeKeys = keys.filter(k => (Number(freq[k]) || 0) > 0);
       const budget = fastClock
         ? Math.max(activeKeys.length, Math.round(nDays * 1.5))
         : Math.max(activeKeys.length, nDays * 2);
@@ -2056,7 +2077,7 @@
       while (total > budget && guard++ < 12) {
         let trimmed = false;
         for (const tk of trimOrder) {
-          if (activeKeys.includes(tk) && freq[tk] > 1) {
+          if (activeKeys.includes(tk) && !lockedSet.has(tk) && freq[tk] > 1) {
             freq[tk]--;
             total--;
             reasons[tk] = mode === 'hybrid' ? 'Hybrid Cap' : 'Clock Cap';
@@ -2066,7 +2087,7 @@
         }
         if (!trimmed) break;
       }
-      return { freq, reasons, budget, total };
+      return { freq, reasons, lockedSet, budget, total };
     }
 
     function applyAutoFreqIfNeeded(silent = true) {
@@ -2079,13 +2100,32 @@
       return true;
     }
 
-    function togAutoExcludeLift(liftKey) {
+    function setAutoLiftFreq(liftKey, rawVal) {
+      if (!U.sbdPrefs.autoFreqLock) U.sbdPrefs.autoFreqLock = {};
       if (!U.sbdPrefs.autoExcluded) U.sbdPrefs.autoExcluded = {};
-      U.sbdPrefs.autoExcluded[liftKey] = !U.sbdPrefs.autoExcluded[liftKey];
+      const lbl = COMP_META[liftKey]?.short || liftKey;
+      if (rawVal === 'auto' || rawVal === '' || rawVal == null) {
+        delete U.sbdPrefs.autoFreqLock[liftKey];
+        delete U.sbdPrefs.autoExcluded[liftKey];
+        applyAutoFreqIfNeeded(true);
+        const autoF = U.sbdPrefs.freq?.[liftKey] ?? 1;
+        save(); renderKeepScroll();
+        toast(`${lbl}: ⚡ AI Auto (${autoF}× / wk)`, 'blue');
+        return;
+      }
+      const val = Math.max(0, Math.min(4, Math.round(Number(rawVal) || 0)));
+      U.sbdPrefs.autoFreqLock[liftKey] = val;
+      if (val === 0) U.sbdPrefs.autoExcluded[liftKey] = true;
+      else delete U.sbdPrefs.autoExcluded[liftKey];
       applyAutoFreqIfNeeded(true);
       save(); renderKeepScroll();
-      const lbl = COMP_META[liftKey]?.short || liftKey;
-      toast(U.sbdPrefs.autoExcluded[liftKey] ? `${lbl} excluded (0×)` : `${lbl} re-enabled for Full Auto`, 'blue');
+      toast(val === 0 ? `${lbl}: Off (0×)` : `${lbl}: Pinned ${val}× / wk`, 'blue');
+    }
+
+    function togAutoExcludeLift(liftKey) {
+      const curLock = U.sbdPrefs?.autoFreqLock?.[liftKey];
+      const isOff = curLock === 0 || (curLock === undefined && !!U.sbdPrefs?.autoExcluded?.[liftKey]);
+      setAutoLiftFreq(liftKey, isOff ? 'auto' : 0);
     }
 
     // =========================================================================
@@ -2298,7 +2338,7 @@
       if (h.layoffReturn) ddpNote = 'DDP · Returning after 14d+ gap — hold load';
       else if (localFatigued) ddpNote = `DDP · Holding load (${ex.muscle} ${localRec.pct}% recovering)`;
       else if (readySuppressed) ddpNote = `DDP · Holding load (${ready.status} readiness)`;
-      else if (bumped > 0) ddpNote = `DDP · +${fmtBeltWeight(firstBumpW, ex.usesBW, exU, true)} → Reset to ${lo} reps`;
+      else if (bumped > 0) ddpNote = lo === hi ? `DDP · Bump to ${fmtBeltWeight(firstBumpW, ex.usesBW, exU, true)} × ${lo}` : `DDP · Bump to ${fmtBeltWeight(firstBumpW, ex.usesBW, exU, true)} → Reset to ${lo} reps`;
       else if (bridged) ddpNote = `DDP · Micro-rep bridge (+2 reps before next ${cfg.loadType === 'pin' ? 'pin' : 'load'} jump)`;
       else if (repClimbed > 0) ddpNote = `DDP · Hold ${fmtBeltWeight(rows[0].w, ex.usesBW, exU, true)} · Aim +1 rep (${rows[0].r})`;
       else if (steppedDown > 0) ddpNote = `DDP · Stepped load down to rebuild ${lo}–${hi} reps`;
@@ -2440,7 +2480,7 @@
             if (hotJoints.some(jn => jointMatchesAcc(jn, aex))) return;
             const rec = recMap[aex.muscle];
             if (rec && rec.pct < 55) return;
-            const candIt = { liftId: aex.id, sets: setDef, repRange: '8-12', effortType: 'RIR', effort: 1, superset: null, unilateral: isDefaultUnilateral(aex), aiAccNote: `Full Auto · Sport accessory (${COMP_META[ck]?.short || ck})` };
+            const candIt = { liftId: aex.id, sets: setDef, repRange: resolveAutoAccRepRange(aex, userObj), effortType: 'RIR', effort: 1, superset: null, unilateral: isDefaultUnilateral(aex), aiAccNote: `Full Auto · Sport accessory (${COMP_META[ck]?.short || ck})` };
             const cost = estimateAccItemMin(candIt);
             if (used + cost <= remMin + 1.5) {
               pickedIds.add(aid);
@@ -2546,6 +2586,68 @@
       return { active: true, kept, cut, trimmed, autoAdded: false, estMin, availMin, remMin };
     }
 
+    const ACC_REP_PRESETS = ['auto', '4-6', '5-8', '6-10', '8-12', '10-15'];
+    function resolveAutoAccRepRange(ex, userObj = U) {
+      const pref = String(userObj?.profile?.fullAutoAccReps || 'auto').trim();
+      if (pref && pref !== 'auto') return pref;
+      const cen = Number(ex?.cenMult) || 0.75;
+      const mCnt = Object.keys(getMuscleWeights(ex)).length;
+      if (ex?.muscle === 'Calves/Core' || (ex?.muscle === 'Shoulders' && cen <= 0.8 && mCnt <= 1)) return '10-15';
+      if (cen >= 1.0 || mCnt >= 2) return '6-10';
+      return '8-12';
+    }
+    function setFullAutoAccReps(val) {
+      if (val === 'custom') {
+        const selEl = document.getElementById('fullAutoAccRepSel');
+        if (selEl) selEl.value = String(U.profile?.fullAutoAccReps || 'auto').trim() || 'auto';
+        openCustomAccRepsM();
+        return;
+      }
+      const clean = String(val || 'auto').trim() || 'auto';
+      U.profile.fullAutoAccReps = clean;
+      save(); renderKeepScroll();
+      const hasAcc = (U.days || []).some(d => (d.items || []).length > 0);
+      if (clean !== 'auto' && hasAcc) {
+        toast(`Acc Rep Range: ${clean}`, 'blue', { lbl: 'Apply to All', fn: 'applyAccRepRangeToAll()' });
+      } else {
+        toast(clean === 'auto' ? 'Acc Rep Range: Auto (by lift)' : `Acc Rep Range: ${clean}`, 'blue');
+      }
+    }
+    function openCustomAccRepsM() {
+      const cur = U.profile.fullAutoAccReps && U.profile.fullAutoAccReps !== 'auto' ? U.profile.fullAutoAccReps : '6-10';
+      openM(`<div class="mhead"><h3 class="h2">Custom Accessory Reps</h3><button class="bxs b-white" onclick="closeM();renderKeepScroll()">✕</button></div>
+        <form onsubmit="saveCustomAccRepsM(event)"><div class="mbody">
+          <label class="lbl">Target Rep or Rep Range</label>
+          <input id="custAccRepIn" class="inp mono" name="r" required maxlength="10" placeholder="e.g. 6, 5-8, 6-10, 12-15" value="${esc(cur)}" />
+          <div class="dm">Single rep (e.g. <strong>6</strong>) progresses weight when hit cleanly. A range (e.g. <strong>5-8</strong>) uses Dynamic Double Progression.</div>
+        </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM();renderKeepScroll()">Cancel</button><button type="submit" class="btn bsm b-blue">Save</button></div></form>`);
+      setTimeout(() => document.getElementById('custAccRepIn')?.focus(), 40);
+    }
+    function saveCustomAccRepsM(ev) {
+      ev.preventDefault();
+      const raw = String(new FormData(ev.target).get('r') || '').trim();
+      const { lo, hi } = parseRepRange(raw);
+      const formatted = lo === hi ? String(lo) : `${lo}-${hi}`;
+      U.profile.fullAutoAccReps = formatted;
+      save(); closeM(); renderKeepScroll();
+      const hasAcc = (U.days || []).some(d => (d.items || []).length > 0);
+      if (hasAcc) toast(`Acc Rep Range: ${formatted}`, 'mint', { lbl: 'Apply to All', fn: 'applyAccRepRangeToAll()' });
+      else toast(`Acc Rep Range: ${formatted}`, 'mint');
+    }
+    function applyAccRepRangeToAll() {
+      const pref = String(U.profile?.fullAutoAccReps || 'auto').trim();
+      if (!U?.days?.length || !pref || pref === 'auto') return;
+      state.undoArrange = { days: JSON.parse(JSON.stringify(U.days)) };
+      let cnt = 0;
+      U.days.forEach(d => (d.items || []).forEach(it => {
+        it.repRange = pref;
+        delete it.setPlan;
+        cnt++;
+      }));
+      save(); renderKeepScroll();
+      toast(`Applied ${pref} reps to ${cnt} accessor${cnt === 1 ? 'y' : 'ies'}`, 'mint', { lbl: 'Undo', fn: 'undoAutoArrange()' });
+    }
+
     function setFullAutoAcc(val) {
       U.profile.fullAutoAcc = val === 'keep' ? 'keep' : 'ai';
       if (U.profile.fullAutoAcc === 'keep') state.keepAccToday = false;
@@ -2583,7 +2685,7 @@
         const addId = id => {
           if (items.length >= maxAcc || picked.has(id)) return;
           const ex = findEx(id); if (!ex) return;
-          const it = { liftId: ex.id, sets: defSets, repRange: '8-12', effortType: 'RIR', effort: 1, superset: null, unilateral: isDefaultUnilateral(ex) };
+          const it = { liftId: ex.id, sets: defSets, repRange: resolveAutoAccRepRange(ex, U), effortType: 'RIR', effort: 1, superset: null, unilateral: isDefaultUnilateral(ex) };
           const c = estimateAccItemMin(it);
           if (used + c <= remMin + 2) { picked.add(id); items.push(it); used += c; totalAdded++; }
         };
@@ -3053,9 +3155,9 @@
       return c;
     }
 
-    function analyzeFreqFlags() {
+    function analyzeFreqFlags(freqOverride = null) {
       if (!hasCompMode()) return [];
-      const flags = [], p = U.profile, f = U.sbdPrefs.freq || actualSbdCounts(), wk = U.days.length;
+      const flags = [], p = U.profile, f = freqOverride || U.sbdPrefs.freq || actualSbdCounts(), wk = U.days.length;
       const keys = activeCompKeys();
       const jStr = (p.jointFlags || []).join(' ').toLowerCase();
       const upJ = /(elbow|shoulder|wrist|pec|tricep)/.test(jStr);
@@ -6064,21 +6166,29 @@
             </div>
 
             ${p.sbdMode === 'auto' && coachStyle === 'full' ? (() => {
-              const af = computeAutoCompFreq(U), exMap = pr.autoExcluded || {};
+              const af = computeAutoCompFreq(U), afFlags = analyzeFreqFlags(af.freq);
+              const anyPinned = keys.some(k => af.lockedSet?.has(k));
               return `<div class="sub col" style="gap:8px">
-                <div class="rb"><div class="row mw0" style="gap:6px"><span class="h3">${compModeLabel(mode)} Frequency</span><span class="tag t-ink">⚡ AI Auto</span></div><span class="dm">${U.days.length}d · telemetry-driven</span></div>
+                <div class="rb"><div class="row mw0" style="gap:6px"><span class="h3">${compModeLabel(mode)} Frequency</span><span class="tag t-ink">${anyPinned ? '⚡ Auto + Pin' : '⚡ AI Auto'}</span></div><span class="dm">${U.days.length}d · tap any lift to pin</span></div>
                 <div class="${keys.length === 4 ? 'freq-grid-2' : 'freq-grid'}">
                   ${keys.map(k => {
-                    const cm = COMP_META[k], isEx = !!exMap[k], fVal = isEx ? 0 : (af.freq[k] ?? Number(freq[k] ?? 1));
-                    return `<div class="freq-card" style="align-items:center;gap:4px">
+                    const cm = COMP_META[k], isLocked = af.lockedSet?.has(k);
+                    const curSel = isLocked ? String(af.freq[k]) : 'auto';
+                    const autoLbl = `Auto (${af.freq[k] ?? 1}×)`;
+                    return `<div class="freq-card">
                       <div class="freq-lbl">${cm.short}</div>
-                      <div class="mono ${isEx ? 'dm' : 'c-blue'}" style="font-size:15px;font-weight:900">${isEx ? '0× Off' : `${fVal}× / wk`}</div>
-                      <div class="dm tr" style="font-size:9.5px;max-width:100%">${esc(af.reasons[k] || 'Base')}</div>
-                      <button type="button" class="bxs ${isEx ? 'b-blue-p' : 'b-white'}" style="min-height:22px;padding:0 7px;font-size:9.5px;width:100%" onclick="togAutoExcludeLift('${k}')">${isEx ? 'Include' : 'Exclude'}</button>
+                      <div class="freq-sel-wrap">
+                        <select class="freq-sel" aria-label="${cm.short} frequency" style="${isLocked ? 'background:var(--white);color:var(--ink)' : ''}" onchange="setAutoLiftFreq('${k}',this.value)">
+                          <option value="auto" ${curSel === 'auto' ? 'selected' : ''}>${isLocked ? '⚡ AI Auto' : `⚡ ${autoLbl}`}</option>
+                          ${freqOpts.map(n => `<option value="${n}" ${curSel === String(n) ? 'selected' : ''}>${n === 0 ? '0× (Off)' : `${n}× / wk`}</option>`).join('')}
+                        </select>
+                        <span class="freq-chev">${chevSvg}</span>
+                      </div>
+                      <div class="dm tr" style="font-size:9.5px;text-align:center">${esc(af.reasons[k] || 'Base')}</div>
                     </div>`;
                   }).join('')}
                 </div>
-                <div class="dm" style="font-size:10px">Full Auto sets evidence-based lift frequency from your schedule, recovery, ACWR, plateaus &amp; Strategy Memory. Switch to Strict or Guided to edit manually.</div>
+                ${afFlags.length ? `<div class="rw" style="margin-top:2px">${afFlags.map(f => `<span class="tag ${f.tone === 'r' ? 't-red' : 't-amb'}" style="border:1.5px solid var(--ink);border-radius:9px">${esc(f.txt)}</span>`).join('')}</div>` : ''}
               </div>`;
             })() : `<div class="sub col" style="gap:8px">
               <div class="rb"><span class="h3">${compModeLabel(mode)} Frequency</span><span class="dm">${U.days.length} training days · 0× disables lift</span></div>
@@ -6131,11 +6241,26 @@
                   <button class="sb ${coachStyle === 'guided' ? 'on' : ''}" onclick="setCoachStyle('guided')">Guided</button>
                   <button class="sb ${coachStyle === 'full' ? 'on' : ''}" onclick="setCoachStyle('full')">Full Auto</button>
                 </div>
-                <div class="dm">${coachStyle === 'full' ? 'Skill-first AI owns levers &amp; weekly frequency per lift from live telemetry &amp; Strategy Memory. Holds steady when progressing cleanly.' : coachStyle === 'guided' ? 'Respects your chosen method, frequency &amp; levers while micro-tuning waves, recovery, effort drift &amp; Accessory DDP.' : 'Executes your exact method, frequency &amp; stacked levers on a fixed 4-week wave with safety caps only.'}</div>
-                ${coachStyle === 'strict' ? `<div class="rb" style="padding-top:6px;border-top:1px dashed #CBD5E1;gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Accessory DDP</div><div class="dm" style="font-size:10px">Auto-progress accessory reps &amp; loads from telemetry while keeping main lifts Strict</div></div><button type="button" class="bxs ${p.strictAccDdp ? 'b-blue' : 'b-white'} s0" onclick="togStrictAccDdp()">${p.strictAccDdp ? 'DDP: ON ✓' : 'DDP: OFF'}</button></div>` : coachStyle === 'full' ? `<div class="col" style="gap:6px;padding-top:6px;border-top:1px dashed #CBD5E1">
-                  <div class="rb" style="gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Full Auto Accessories</div><div class="dm" style="font-size:10px">${p.fullAutoAcc === 'keep' ? 'Runs your exact selected accessories with DDP' : 'AI curates sport-priority accessories &amp; trims low-priority work when short on time'}</div></div><div class="row s0" style="gap:4px"><button type="button" class="bxs ${p.fullAutoAcc !== 'keep' ? 'b-blue' : 'b-white'}" style="min-height:26px;font-size:10px" onclick="setFullAutoAcc('ai')">AI Curated</button><button type="button" class="bxs ${p.fullAutoAcc === 'keep' ? 'b-blue' : 'b-white'}" style="min-height:26px;font-size:10px" onclick="setFullAutoAcc('keep')">Keep Mine</button></div></div>
-                  ${p.fullAutoAcc !== 'keep' ? `<div class="rb" style="gap:6px"><span class="dm" style="font-size:10px;color:var(--mint);font-weight:800">✓ Accessory DDP &amp; Time Triage active</span><button type="button" class="bxs b-blue-p s0" style="min-height:25px;font-size:10px" onclick="aiBuildProgramAccessories()">✨ AI Pick Accessories</button></div>` : `<div class="dm" style="font-size:10px;color:var(--mint);font-weight:800">✓ Accessory Dynamic Double Progression (DDP) active</div>`}
-                </div>` : `<div class="dm" style="font-size:10px;color:var(--mint);font-weight:800">✓ Accessory Dynamic Double Progression (DDP) active</div>`}
+                <div class="dm">${coachStyle === 'full' ? 'Skill-first AI owns levers, waves &amp; frequency from telemetry. Pin any lift frequency or accessory rep range whenever you want.' : coachStyle === 'guided' ? 'Respects your chosen method, frequency &amp; levers while micro-tuning waves, recovery, effort drift &amp; Accessory DDP.' : 'Executes your exact method, frequency &amp; stacked levers on a fixed 4-week wave with safety caps only.'}</div>
+                ${coachStyle === 'strict' ? `<div class="rb" style="padding-top:6px;border-top:1px dashed #CBD5E1;gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Accessory DDP</div><div class="dm" style="font-size:10px">Auto-progress accessory reps &amp; loads from telemetry while keeping main lifts Strict</div></div><button type="button" class="bxs ${p.strictAccDdp ? 'b-blue' : 'b-white'} s0" onclick="togStrictAccDdp()">${p.strictAccDdp ? 'DDP: ON ✓' : 'DDP: OFF'}</button></div>` : coachStyle === 'full' ? (() => {
+                  const curR = String(p.fullAutoAccReps || 'auto').trim() || 'auto';
+                  const isCustR = !ACC_REP_PRESETS.includes(curR);
+                  return `<div class="col" style="gap:6px;padding-top:6px;border-top:1px dashed #CBD5E1">
+                    <div class="rb" style="gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Accessories</div><div class="dm" style="font-size:10px">${p.fullAutoAcc === 'keep' ? 'Runs your exact lifts &amp; reps with DDP' : 'AI curates sport-priority lifts &amp; trims if short on time'}</div></div><div class="row s0" style="gap:4px"><button type="button" class="bxs ${p.fullAutoAcc !== 'keep' ? 'b-blue' : 'b-white'}" style="min-height:26px;font-size:10px" onclick="setFullAutoAcc('ai')">AI Curated</button><button type="button" class="bxs ${p.fullAutoAcc === 'keep' ? 'b-blue' : 'b-white'}" style="min-height:26px;font-size:10px" onclick="setFullAutoAcc('keep')">Keep Mine</button></div></div>
+                    <div class="rb" style="gap:6px">
+                      <span class="dm" style="font-size:10.5px;font-weight:800">Acc Reps</span>
+                      <div class="row s0" style="gap:5px">
+                        <select id="fullAutoAccRepSel" class="wd-sel ${curR !== 'auto' ? 'set' : ''}" style="max-width:128px" aria-label="Full Auto Accessory Rep Range" onchange="setFullAutoAccReps(this.value)">
+                          <option value="auto" ${curR === 'auto' ? 'selected' : ''}>⚡ Auto</option>
+                          ${ACC_REP_PRESETS.filter(x => x !== 'auto').map(x => `<option value="${x}" ${curR === x ? 'selected' : ''}>${x} reps</option>`).join('')}
+                          ${isCustR ? `<option value="${esc(curR)}" selected>${esc(curR)} reps</option>` : ''}
+                          <option value="custom">Custom...</option>
+                        </select>
+                        ${p.fullAutoAcc !== 'keep' ? `<button type="button" class="bxs b-blue-p s0" style="min-height:29px;font-size:10px" onclick="aiBuildProgramAccessories()">✨ AI Pick</button>` : ''}
+                      </div>
+                    </div>
+                  </div>`;
+                })() : `<div class="dm" style="font-size:10px;color:var(--mint);font-weight:800">✓ Accessory Dynamic Double Progression (DDP) active</div>`}
               </div>
 
               <div class="sub-flat col" style="gap:8px">
@@ -6428,7 +6553,7 @@
       const canUni = supportsUnilateral(ex), lCfg = getExLoadConfig(ex);
       openM(`<div class="mhead"><h3 class="h2 tr">${esc(ex.name)}</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <form onsubmit="saveEdIt(event,'${dId}',${i})"><div class="mbody">
-          <div class="g2"><div><label class="lbl">Sets${canUni ? ' (per side if L/R)' : ''}</label><input class="inp ism mono" type="number" name="s" min="1" max="12" value="${it.sets}" /></div><div><label class="lbl">Rep Range</label><input class="inp ism mono" name="r" value="${esc(it.repRange)}" /></div></div>
+          <div class="g2"><div><label class="lbl">Sets${canUni ? ' (per side if L/R)' : ''}</label><input class="inp ism mono" type="number" name="s" min="1" max="12" value="${it.sets}" /></div><div><label class="lbl">Rep / Range</label><input class="inp ism mono" name="r" placeholder="e.g. 6 or 6-10" value="${esc(it.repRange)}" /></div></div>
           <div class="g2"><div><label class="lbl">Metric</label><select class="sel ism" name="t"><option value="RIR" ${it.effortType === 'RIR' ? 'selected' : ''}>RIR</option><option value="RPE" ${it.effortType === 'RPE' ? 'selected' : ''}>RPE</option></select></div><div><label class="lbl">Target (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="10" name="e" value="${it.effort}" /></div></div>
           ${lCfg.supported ? `<div class="sub-flat col" style="gap:6px;padding:8px 10px">
             <div><label class="lbl">Machine Loading</label><select class="sel ism" name="lt" onchange="const pr=document.getElementById('edPinRow');if(pr)pr.style.display=this.value==='pin'?'':'none'"><option value="pin" ${lCfg.loadType === 'pin' ? 'selected' : ''}>Pin-Loaded (Stack)</option><option value="plate" ${lCfg.loadType === 'plate' ? 'selected' : ''}>Plate-Loaded (${U.profile.unit.toUpperCase()})</option></select></div>
@@ -7300,7 +7425,7 @@
       openM(`<div class="mhead"><div class="mw0"><h3 class="h2 tr">Add "${esc(ex.name)}"</h3><div class="dm">${esc(ex.region)}</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <form onsubmit="doAsg(event,'${id}')"><div class="mbody">
           <div><label class="lbl">Training Day</label><select class="sel" name="d">${U.days.map(d => `<option value="${d.id}" ${d.id === preDay ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
-          <div class="g3"><div><label class="lbl">Sets</label><input class="inp ism mono" type="number" name="s" min="1" max="12" value="1" /></div><div><label class="lbl">Reps</label><input class="inp ism mono" name="r" value="4-6" /></div><div><label class="lbl">RIR (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="5" name="e" value="1" /></div></div>
+          <div class="g3"><div><label class="lbl">Sets</label><input class="inp ism mono" type="number" name="s" min="1" max="12" value="1" /></div><div><label class="lbl">Reps</label><input class="inp ism mono" name="r" placeholder="e.g. 6 or 6-10" value="${esc(normCoachStyle(U.profile.coachStyle) === 'full' && U.profile.fullAutoAccReps && U.profile.fullAutoAccReps !== 'auto' ? U.profile.fullAutoAccReps : '4-6')}" /></div><div><label class="lbl">RIR (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="5" name="e" value="1" /></div></div>
           ${lCfg.supported ? `<div class="sub-flat col" style="gap:6px;padding:8px 10px">
             <div><label class="lbl">Machine Loading</label><select class="sel ism" name="lt" onchange="const pr=document.getElementById('asgPinRow');if(pr)pr.style.display=this.value==='pin'?'':'none'"><option value="pin" ${lCfg.loadType === 'pin' ? 'selected' : ''}>Pin-Loaded (Stack)</option><option value="plate" ${lCfg.loadType === 'plate' ? 'selected' : ''}>Plate-Loaded (${U.profile.unit.toUpperCase()})</option></select></div>
             <div id="asgPinRow" class="g2" style="${lCfg.loadType === 'pin' ? '' : 'display:none'}"><div><label class="lbl">Pin Unit</label><select class="sel ism" name="pu" onchange="const ps=document.getElementById('asgPinStep');if(ps)ps.value=this.value==='lb'?'10':'5'"><option value="kg" ${lCfg.unit === 'kg' ? 'selected' : ''}>KG</option><option value="lb" ${lCfg.unit === 'lb' ? 'selected' : ''}>LB</option></select></div><div><label class="lbl">Stack Jump</label><input id="asgPinStep" class="inp ism mono" type="number" step="0.5" min="0.5" max="25" name="ps" value="${lCfg.step}" /></div></div>
