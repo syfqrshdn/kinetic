@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.8.1 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.8.1');
+test('APP_VERSION is v1.9 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.9');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -389,4 +389,293 @@ test('v1.8.1 Per-Lift Context Factors: Local Recovery, Trailing Deadlift Cluster
   vm.runInContext("state.ci.bw = 74;", sandbox);
 });
 
-console.log(`\nAll ${passed} KINETIC v1.8.1 math & coaching tests passed!`);
+
+test('v1.9 Machine Loading Config: Plate vs Pin-Loaded, Independent KG/LB Pin Units & Cross-Unit Normalization', () => {
+  vm.runInContext(`(() => {
+    U.profile.unit = 'kg';
+    U.exConfig = {};
+  })();`, sandbox);
+  // Hack Squat defaults to Plate-Loaded (kg, 2.5 step); Leg Extension defaults to Pin-Loaded (kg, 5 step)
+  const hackCfg = vm.runInContext("getExLoadConfig('ex_q1', U)", sandbox);
+  const legExtCfg = vm.runInContext("getExLoadConfig('ex_q4', U)", sandbox);
+  assert.strictEqual(hackCfg.loadType, 'plate');
+  assert.strictEqual(hackCfg.step, 2.5);
+  assert.strictEqual(legExtCfg.loadType, 'pin');
+  assert.strictEqual(legExtCfg.unit, 'kg');
+  assert.strictEqual(legExtCfg.step, 5);
+
+  // Override Cable Pushdown to Pin-Loaded LB (10 lb jump) while global profile remains KG
+  vm.runInContext(`(() => {
+    U.exConfig['tri_pd_bar'] = { loadType: 'pin', pinUnit: 'lb', pinStep: 10 };
+  })();`, sandbox);
+  const pdCfg = vm.runInContext("getExLoadConfig('tri_pd_bar', U)", sandbox);
+  assert.strictEqual(pdCfg.loadType, 'pin');
+  assert.strictEqual(pdCfg.unit, 'lb');
+  assert.strictEqual(pdCfg.step, 10);
+  assert.strictEqual(vm.runInContext("exUnit('tri_pd_bar')", sandbox), 'lb');
+  const convLb = vm.runInContext("convertUnitVal(50, 'kg', 'lb')", sandbox);
+  assert(convLb > 109 && convLb < 111, `Expected 50kg ~= 110.23lb, got ${convLb}`);
+});
+
+test('v1.9 Telemetry-Driven Accessory DDP: Load Bump, +1 Rep, Micro-Rep Bridge, L/R Limiting Side & Strict Toggle', () => {
+  // 1) Hitting top of rep range cleanly bumps load & resets to lo; below ceiling climbs +1 rep
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.coachStyle = 'guided';
+    U.profile.strictAccDdp = false;
+    U.exConfig = { ex_q1: { loadType: 'plate' }, tri_pd_bar: { loadType: 'pin', pinUnit: 'lb', pinStep: 10 } };
+    U.history = [
+      { id: 'd1', date: new Date(now - 3*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [
+          { liftId: 'ex_q1', name: 'Hack Squat', unit: 'kg', loadType: 'plate', effortType: 'RIR', sets: [
+            { weight: 80, reps: 10, effort: 1.0, targetRpe: 9.0 },
+            { weight: 80, reps: 8, effort: 1.0, targetRpe: 9.0 }
+          ] },
+          { liftId: 'tri_pd_bar', name: 'Cable Tricep Pushdown', unit: 'lb', loadType: 'pin', effortType: 'RIR', sets: [
+            { weight: 50, reps: 10, effort: 1.0, targetRpe: 9.0 }
+          ] },
+          { liftId: 'ex_b1', name: 'Recline DB Curl', unit: 'kg', effortType: 'RIR', unilateral: true, sets: [
+            { weight: 14, reps: 10, effort: 1.0, side: 'L' },
+            { weight: 14, reps: 8, effort: 1.5, side: 'R' }
+          ] }
+        ] }
+    ];
+  })();`, sandbox);
+  const hackDdp = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_q1', sets: 2, repRange: '6-10', effortType: 'RIR', effort: 1 }, findEx('ex_q1'), { status: 'green', score: 92 }, 74, U)", sandbox);
+  assert.strictEqual(hackDdp.rows[0].w, 82.5);
+  assert.strictEqual(hackDdp.rows[0].r, 6);
+  assert.strictEqual(hackDdp.rows[1].w, 80);
+  assert.strictEqual(hackDdp.rows[1].r, 9);
+
+  // 2) Micro-Rep Bridge: 10 lb jump on 50 lb pin stack is +20% (>7.5%), so ceiling extends 10 -> 12 before bumping
+  const pdDdp = vm.runInContext("computeAccessoryTargets({ liftId: 'tri_pd_bar', sets: 1, repRange: '6-10', effortType: 'RIR', effort: 1 }, findEx('tri_pd_bar'), { status: 'green', score: 92 }, 74, U)", sandbox);
+  assert.strictEqual(pdDdp.exU, 'lb');
+  assert.strictEqual(pdDdp.rows[0].w, 50);
+  assert.strictEqual(pdDdp.rows[0].r, 11);
+
+  // 3) Unilateral L/R limiting side (R got 8 while L got 10) holds weight & climbs R toward 9 instead of bumping
+  const curlDdp = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_b1', sets: 1, repRange: '6-10', effortType: 'RIR', effort: 1, unilateral: true }, findEx('ex_b1'), { status: 'green', score: 92 }, 74, U)", sandbox);
+  assert.strictEqual(curlDdp.rows[0].w, 14);
+  assert.strictEqual(curlDdp.rows[0].r, 9);
+
+  // 4) Strict mode freezes DDP when strictAccDdp=false, enables DDP when strictAccDdp=true
+  vm.runInContext("U.profile.coachStyle = 'strict'; U.profile.strictAccDdp = false;", sandbox);
+  const strictOff = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_q1', sets: 1, repRange: '6-10', effortType: 'RIR', effort: 1 }, findEx('ex_q1'), { status: 'green', score: 92 }, 74, U)", sandbox);
+  assert.strictEqual(strictOff.rows[0].w, 80);
+  assert.strictEqual(strictOff.rows[0].r, 10);
+  assert.strictEqual(strictOff.ddpAction, 'strict_hold');
+
+  vm.runInContext("U.profile.strictAccDdp = true;", sandbox);
+  const strictOn = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_q1', sets: 1, repRange: '6-10', effortType: 'RIR', effort: 1 }, findEx('ex_q1'), { status: 'green', score: 92 }, 74, U)", sandbox);
+  assert.strictEqual(strictOn.rows[0].w, 82.5);
+  assert.strictEqual(strictOn.rows[0].r, 6);
+});
+
+test('v1.9 Full Auto Evidence-Based Lift Frequency Allocation & Hybrid Slot Budgeting', () => {
+  vm.runInContext(`(() => {
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.timeCap = 60;
+    U.profile.sysSens = 1.0;
+    U.profile.jointFlags = [];
+    U.sbdPrefs.fastSessions = false;
+    U.sbdPrefs.autoExcluded = {};
+    U.blockHistory = [];
+    U.history = [];
+    U.days = [
+      { id: 'd1', name: 'Day 1', sbdSlots: [], items: [] },
+      { id: 'd2', name: 'Day 2', sbdSlots: [], items: [] },
+      { id: 'd3', name: 'Day 3', sbdSlots: [], items: [] }
+    ];
+  })();`, sandbox);
+  const plFreq = vm.runInContext("computeAutoCompFreq(U)", sandbox);
+  assert.strictEqual(plFreq.freq.deadlift, 1);
+  assert.strictEqual(plFreq.freq.squat, 2);
+  assert.strictEqual(plFreq.freq.bench, 2);
+
+  // Hybrid 6-lift mode on 3d enforces budget cap (<= 6 total comp slots) and respects Exclude (0x)
+  vm.runInContext("U.profile.trainMode = 'hybrid';", sandbox);
+  const hybFreq = vm.runInContext("computeAutoCompFreq(U)", sandbox);
+  assert(hybFreq.total <= 6, `Expected Hybrid 3d comp slot budget <= 6, got ${hybFreq.total}`);
+  vm.runInContext("U.sbdPrefs.autoExcluded = { deadlift: true };", sandbox);
+  const exFreq = vm.runInContext("computeAutoCompFreq(U)", sandbox);
+  assert.strictEqual(exFreq.freq.deadlift, 0);
+  vm.runInContext("U.sbdPrefs.autoExcluded = {}; U.profile.trainMode = 'hybrid';", sandbox);
+});
+
+test('v1.9 Passive Block Strategy Memory: Scoring, Cold-Start Protection & Full Auto Plateau Responder', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.timeCap = 60;
+    U.blockHistory = [];
+    // Archive Block 1 (Straight, modest +1.0% over 4 wks, 1 miss -> lower score)
+    const bs1 = {
+      weekNum: 4, startBaselines: { squat: 170, bench: 100, deadlift: 200 },
+      peakWeekByLift: { squat: 4 }, peakSysByLift: { squat: 172 },
+      liftTools: { squat: { exposures: 6, progCounts: { straight: 6 }, topCounts: { fresh_1: 6 }, varUses: 0, rpeDriftSum: 3.0, rpeDriftN: 6, missCount: 1, techCount: 0, readySum: 510, readyN: 6 } }
+    };
+    U.sbdPrefs.freq.squat = 2;
+    archiveCompletedBlock(1, bs1, U);
+  })();`, sandbox);
+  // Cold-start protection: only 1 qualifying block -> ready must be false
+  const cold = vm.runInContext("getLiftStrategySummary('squat', U)", sandbox);
+  assert.strictEqual(cold.qualifyingCount, 1);
+  assert.strictEqual(cold.ready, false);
+
+  // Archive Block 2 (Ascending, clean +4.0% over 3 wks, 0 misses -> clearly best responder)
+  vm.runInContext(`(() => {
+    const bs2 = {
+      weekNum: 3, startBaselines: { squat: 175, bench: 100, deadlift: 200 },
+      peakWeekByLift: { squat: 3 }, peakSysByLift: { squat: 182 },
+      liftTools: { squat: { exposures: 6, progCounts: { ascending: 6 }, topCounts: { fresh_1: 6 }, varUses: 0, rpeDriftSum: 0.5, rpeDriftN: 6, missCount: 0, techCount: 0, readySum: 540, readyN: 6 } }
+    };
+    archiveCompletedBlock(2, bs2, U);
+  })();`, sandbox);
+  const warm = vm.runInContext("getLiftStrategySummary('squat', U)", sandbox);
+  assert.strictEqual(warm.ready, true);
+  assert.strictEqual(warm.best.blockNum, 2);
+  assert.strictEqual(warm.best.progStyle, 'ascending');
+  assert(warm.best.score > 10, `Expected high sustainability score, got ${warm.best.score}`);
+
+  // Clean 3-week plateau on Squat in Full Auto deploys proven personal responder (Ascending)
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history = [
+      { id: 'p4', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 160, planW: 160, reps: 1, effort: 8.0, targetRpe: 8.0, top: true }] }] },
+      { id: 'p3', date: new Date(now - 9*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 160, planW: 160, reps: 1, effort: 8.0, targetRpe: 8.0, top: true }] }] },
+      { id: 'p2', date: new Date(now - 16*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 160, planW: 160, reps: 1, effort: 8.0, targetRpe: 8.0, top: true }] }] },
+      { id: 'p1', date: new Date(now - 24*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 160, planW: 160, reps: 1, effort: 8.0, targetRpe: 8.0, top: true }] }] }
+    ];
+  })();`, sandbox);
+  const platSq = vm.runInContext("evaluateAdaptiveSlot('squat', { liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(platSq.liftId, 'sbd_sq');
+  assert.strictEqual(platSq.progStyle, 'ascending');
+  assert(platSq.coachNote && platSq.coachNote.includes('Proven Ascending'), `Expected Proven Ascending note, got ${platSq.coachNote}`);
+});
+
+
+test('v1.9 Full Auto Accessories: Sport Priority Pruning, Time-Cap Triage, Pin Protection & Orphan Superset Cleanup', () => {
+  vm.runInContext(`(() => {
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.fullAutoAcc = 'ai';
+    U.profile.timeCap = 60;
+    U.sbdPrefs.fastSessions = false;
+    U.history = [];
+    state.ci.joints = {};
+    state.keepAccToday = false;
+  })();`, sandbox);
+  const res = vm.runInContext(`(() => {
+    const day = {
+      id: 'd_t', name: 'Day 1',
+      sbdSlots: [{ liftId: 'sbd_sq', topSingle: true, topReps: 1, topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0, rest: 120 }],
+      items: [
+        { liftId: 'ex_k1', sets: 3, repRange: '10-15', effortType: 'RIR', effort: 1, superset: 'A', pinned: false }, // Calves (Tier 3 PL -> cut)
+        { liftId: 'ex_b1', sets: 3, repRange: '8-12', effortType: 'RIR', effort: 1, superset: 'A', pinned: false }, // Biceps (Tier 3 PL -> cut)
+        { liftId: 'ex_q4', sets: 3, repRange: '8-12', effortType: 'RIR', effort: 1, superset: 'B', pinned: false }, // Quads (Tier 1 PL -> keep)
+        { liftId: 'ex_h3', sets: 3, repRange: '8-12', effortType: 'RIR', effort: 1, superset: 'B', pinned: false }, // Hamstrings (Tier 1 PL -> keep or trim)
+        { liftId: 'ex_k3', sets: 2, repRange: '10-15', effortType: 'RIR', effort: 1, superset: null, pinned: true }  // Pinned -> MUST keep!
+      ]
+    };
+    return evaluateAutoAccessories(day, day.sbdSlots, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, 35, false);
+  })()`, sandbox);
+  const keptIds = Array.from(res.kept).map(x => x.liftId);
+  const cutIds = Array.from(res.cut).map(x => x.liftId);
+  assert(keptIds.includes('ex_k3'), 'Pinned accessory must be kept');
+  assert(keptIds.includes('ex_q4'), 'High-priority sport accessory (Quads on Squat PL day) must be kept');
+  assert(cutIds.includes('ex_k1') && cutIds.includes('ex_b1'), `Expected Tier-3 Calves & Biceps cut on tight 35m PL day, got cut=${JSON.stringify(cutIds)}`);
+  assert(res.estMin <= 37, `Expected curated session to fit ~35m budget, got ${res.estMin}m`);
+  // If only 1 member of SS-B survived, its orphan superset tag must be cleared
+  const ssBKept = Array.from(res.kept).filter(x => x.liftId === 'ex_q4' || x.liftId === 'ex_h3');
+  if (ssBKept.length === 1) assert.strictEqual(ssBKept[0].superset, null, 'Orphan superset tag must be stripped');
+
+  // Lean 1-set full-body day (10 accessories x 1 set = ~45m inside 60m cap, Green) must NOT cut Tier-3 lifts unnecessarily
+  const leanRes = vm.runInContext(`(() => {
+    const day = {
+      id: 'd_fb', name: 'Full Body',
+      sbdSlots: [{ liftId: 'sbd_sq', topSingle: false, topReps: 0, sets: 1, reps: '3', mode: 'RPE', val: 7.0, rest: 120 }],
+      items: [
+        { liftId: 'ex_g1', sets: 1, repRange: '5-8', effortType: 'RIR', effort: 1 },
+        { liftId: 'ex_q4', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1 },
+        { liftId: 'ex_h3', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1 },
+        { liftId: 'ex_a1', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1 },
+        { liftId: 'ex_c1', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1 },
+        { liftId: 'ex_l1', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1 },
+        { liftId: 'ex_s1', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1 },
+        { liftId: 'ex_u1', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1 },
+        { liftId: 'ex_b1', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1 },
+        { liftId: 'tri_oh_cab', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1 }
+      ]
+    };
+    return evaluateAutoAccessories(day, day.sbdSlots, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, 60, false);
+  })()`, sandbox);
+  assert.strictEqual(leanRes.kept.length, 10, `Expected lean 1-set full-body day inside 60m cap to keep all 10 accessories, got ${leanRes.kept.length}`);
+});
+
+test('v1.9 Full Auto Accessories: Keep Mine Setting & Single-Session Keep All Today Override', () => {
+  const dayCode = `{
+    id: 'd_k', name: 'Day 1',
+    sbdSlots: [{ liftId: 'sbd_sq', topSingle: true, topReps: 1, topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0, rest: 120 }],
+    items: [
+      { liftId: 'ex_k1', sets: 3, repRange: '10-15', effortType: 'RIR', effort: 1 },
+      { liftId: 'ex_b1', sets: 3, repRange: '8-12', effortType: 'RIR', effort: 1 }
+    ]
+  }`;
+  // 1) Permanent profile setting fullAutoAcc = 'keep' leaves all selected accessories untouched
+  vm.runInContext("U.profile.fullAutoAcc = 'keep';", sandbox);
+  const keepPerm = vm.runInContext(`(() => { const d = ${dayCode}; return evaluateAutoAccessories(d, d.sbdSlots, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, 30, false); })()`, sandbox);
+  assert.strictEqual(keepPerm.active, false);
+  assert.strictEqual(keepPerm.kept.length, 2);
+
+  // 2) Single-session keepAccOverride = true keeps all selected accessories even when profile is 'ai'
+  vm.runInContext("U.profile.fullAutoAcc = 'ai';", sandbox);
+  const keepToday = vm.runInContext(`(() => { const d = ${dayCode}; return evaluateAutoAccessories(d, d.sbdSlots, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, 30, true); })()`, sandbox);
+  assert.strictEqual(keepToday.active, false);
+  assert.strictEqual(keepToday.kept.length, 2);
+});
+
+test('v1.9 Full Auto Accessories: Empty Comp Day Auto-Pick, Acute Joint Guard & Custom setPlan Slice Safety', () => {
+  vm.runInContext(`(() => {
+    U.profile.trainMode = 'sl';
+    U.profile.coachStyle = 'full';
+    U.profile.fullAutoAcc = 'ai';
+    U.profile.timeCap = 60;
+    U.history = [];
+    state.ci.joints = {};
+  })();`, sandbox);
+  // 1) Empty Streetlifting day with time remaining -> AI auto-picks sport-matched MPDS accessories
+  const autoPick = vm.runInContext(`(() => {
+    const d = { id: 'd_sl', name: 'Day 1', sbdSlots: [{ liftId: 'sl_pu', topSingle: true, topReps: 1, topRpe: 7.5, sets: 3, reps: '3', mode: 'RPE', val: 6.0, rest: 120 }], items: [] };
+    return evaluateAutoAccessories(d, d.sbdSlots, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, 55, false);
+  })()`, sandbox);
+  assert.strictEqual(autoPick.autoAdded, true);
+  assert(autoPick.kept.length >= 2, `Expected >=2 AI-picked accessories on empty SL day, got ${autoPick.kept.length}`);
+
+  // 2) Acute Joint-Watch (Knee 6.0) drops Quad accessory & setPlan slices cleanly when sets trimmed for time
+  vm.runInContext("state.ci.joints = { Knee: 6.0 }; U.profile.trainMode = 'pl';", sandbox);
+  const jRes = vm.runInContext(`(() => {
+    const d = {
+      id: 'd_j', name: 'Day 1',
+      sbdSlots: [{ liftId: 'sbd_bp', topSingle: true, topReps: 1, topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0, rest: 120 }],
+      items: [
+        { liftId: 'ex_q4', sets: 2, repRange: '8-12', effortType: 'RIR', effort: 1 },
+        { liftId: 'ex_c1', sets: 4, repRange: '8-12', effortType: 'RIR', effort: 1, setPlan: [{ w: 50, r: 10, eff: 1 }, { w: 50, r: 10, eff: 1 }, { w: 50, r: 10, eff: 1 }, { w: 50, r: 10, eff: 1 }] }
+      ]
+    };
+    return evaluateAutoAccessories(d, d.sbdSlots, { status: 'amber', score: 70, cappedPatterns: new Set(['squat']) }, false, U, false, 24, false);
+  })()`, sandbox);
+  assert(Array.from(jRes.cut).some(c => c.liftId === 'ex_q4' && c.reason === 'Joint protection'), 'Knee 6.0 must drop Leg Extension');
+  const keptPec = Array.from(jRes.kept).find(x => x.liftId === 'ex_c1');
+  assert(keptPec && keptPec.sets < 4 && keptPec.setPlan.length === keptPec.sets, 'Trimmed accessory must slice custom setPlan to match trimmed set count');
+  vm.runInContext("state.ci.joints = {};", sandbox);
+});
+
+console.log(`\nAll ${passed} KINETIC v1.9 math & coaching tests passed!`);
