@@ -705,7 +705,7 @@ test('v1.9.1 Full Auto Frequency Pins: Pinned Lifts Stay Locked While Unlocked L
   // Resetting bench back to auto returns control to AI
   vm.runInContext("setAutoLiftFreq('bench', 'auto');", sandbox);
   assert.strictEqual(vm.runInContext("U.sbdPrefs.autoFreqLock.bench", sandbox), undefined);
-  vm.runInContext("U.sbdPrefs.autoFreqLock = {}; U.sbdPrefs.autoExcluded = {};", sandbox);
+  vm.runInContext("U.sbdPrefs.autoFreqLock = {}; U.sbdPrefs.autoExcluded = {}; U.sbdPrefs.fastSessions = false;", sandbox);
 });
 
 test('v1.9.1 Full Auto Accessory Rep/Range Choice: Auto Mechanics, Custom Single-Rep DDP & Clean Bump Note', () => {
@@ -958,10 +958,13 @@ test('v1.11 Comp Lift Variations & Last-Resort AI Gate (Polarized First) + Auto-
     U.profile.sbdMode = 'auto';
     U.profile.timeCap = 60;
     U.blockHistory = [];
+    U.sbdPrefs.fastSessions = false;
     U.history = [
-      { id: 'pl3', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+      { id: 'pl4', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
         exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 92.5, planW: 92.5, reps: 1, effort: 8.0, targetRpe: 8.0, top: true }] }] },
-      { id: 'pl2', date: new Date(now - 12*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+      { id: 'pl3', date: new Date(now - 9*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 92.5, planW: 92.5, reps: 1, effort: 8.0, targetRpe: 8.0, top: true }] }] },
+      { id: 'pl2', date: new Date(now - 16*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
         exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 92.5, planW: 92.5, reps: 1, effort: 8.0, targetRpe: 8.0, top: true }] }] },
       { id: 'pl1', date: new Date(now - 24*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
         exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 92.5, planW: 92.5, reps: 1, effort: 8.0, targetRpe: 8.0, top: true }] }] }
@@ -1045,6 +1048,7 @@ test('v1.12 AI Curated Accessories Audit Fixes: Round-Robin Multi-Lift Balance, 
     U.profile.timeCap = 60;
     U.profile.compDate = null;
     U.sbdPrefs.volPref = 'Moderate';
+    U.sbdPrefs.fastSessions = false;
     U.history = [];
     state.ci.joints = {};
     state.keepAccToday = false;
