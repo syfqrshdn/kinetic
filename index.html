@@ -574,6 +574,8 @@
     .att-box.hi { background: var(--blue-soft); border-color: var(--ink); }
     .ton-leg { display: flex; flex-wrap: wrap; gap: 6px 10px; padding: 0 4px 6px; font-size: 10px; font-weight: 800; }
     .ton-chip { display: inline-flex; align-items: center; gap: 4px; }
+    .rev-tip { font-size: 11.5px; font-weight: 700; color: var(--ink); line-height: 1.35; display: flex; gap: 6px; align-items: flex-start; }
+    .rev-tip-dot { color: var(--blue-d); font-weight: 900; flex-shrink: 0; }
   </style>
 </head>
 <body>
@@ -593,7 +595,7 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.9.2';
+    const APP_VERSION = 'v1.10';
     const LOAD_CFG_EQUIPS = new Set(['Machine', 'Cable']);
     const PLATE_MACHINE_IDS = new Set(['ex_q1', 'ex_q2', 'ex_q3', 'ex_q6', 'ex_u1', 'ex_g2', 'ex_g5', 'ex_k1', 'ex_k2']);
     function supportsLoadConfig(ex) {
@@ -941,7 +943,8 @@
       volOpen: true, openSetPlan: new Set(),
       arrScope: 'both', arrDay: 'all', arrTarget: 'both', undoArrange: null, lastAutoUndo: null,
       rpe1rm: 0, rpeEditPct: false, rpeLift: null, pWeekSel: null, openHist: new Set(),
-      calYear: new Date().getFullYear(), calMonth: new Date().getMonth(), calSel: null, swapQ: ''
+      calYear: new Date().getFullYear(), calMonth: new Date().getMonth(), calSel: null, swapQ: '',
+      revTab: 'micro', revIdx: { micro: null, meso: null, macro: null }
     };
     const tm = { open: false, run: false, dn: false, dur: 120, rem: 120, endAt: null, why: 'PCr Resynthesis', iid: null };
     let audioCtx = null, liveClockIid = null;
@@ -4121,7 +4124,7 @@
         signIn(id, false);
       }
     }
-    function signOut() { clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; activeId = null; U = null; localStorage.removeItem(K_ACT); state.tab = 'train'; state.pLift = null; state.dayManual = false; render(); toast('Signed out', 'blue'); }
+    function signOut() { clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; activeId = null; U = null; localStorage.removeItem(K_ACT); state.tab = 'train'; state.pLift = null; state.dayManual = false; state.revTab = 'micro'; state.revIdx = { micro: null, meso: null, macro: null }; render(); toast('Signed out', 'blue'); }
     function prefillU(n) { state.auth = 'signin'; render(); const i = document.querySelector('input[name=u]'), p = document.querySelector('input[name=p]'); if (i) i.value = n; if (p) p.focus(); }
 
     function openProviderM(provider) {
@@ -5653,6 +5656,7 @@
       }
       save(); state.tab = 'progress'; render(); window.scrollTo({ top: 0, behavior: 'instant' }); toast(`Saved ${rec.dayName}${rec.durationSec ? ` · Finished in ${fmtDuration(rec.durationSec)}` : ''}`, 'mint');
       if (rolledBlockNum != null) setTimeout(() => openBlockSummaryM(rolledBlockNum, false), 220);
+      else setTimeout(() => openSessionWrapModal(rec), 180);
     }
     const discSes = () => ask({ title: 'Discard Session?', body: 'Unsaved sets will be lost.', ok: 'Discard', danger: true, onOk: () => { U.activeSession = null; clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; tm.open = false; state.fullAutoToday = false; state.keepAccToday = false; save(); render(); } });
 
@@ -7951,6 +7955,638 @@
       </section>`;
     }
 
+
+    // =========================================================================
+    // v1.10 FLEXIBLE ROTATION-BASED CYCLE REVIEWS (SESSION / MICRO / MESO / MACRO)
+    // - Calendar-agnostic microcycles (pure rotation count or explicit Auto-Block Wk)
+    // - 100% dynamic & retroactive across all historical sessions (old & new)
+    // =========================================================================
+    function fmtShortRange(startIso, endIso) {
+      if (!startIso) return '';
+      const f = iso => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+      const a = f(startIso), b = endIso ? f(endIso) : a;
+      return a === b ? a : `${a} – ${b}`;
+    }
+
+    function getChronologicalSessions(userObj = U) {
+      const all = (userObj?.history || []).filter(s => s && Number.isFinite(new Date(s.date).getTime()));
+      const real = all.filter(s => !s.isSample);
+      const use = real.length ? real : all;
+      return {
+        sessions: use.slice().sort((a, b) => new Date(a.date) - new Date(b.date)),
+        isSampleOnly: !real.length && all.length > 0
+      };
+    }
+
+    function parseAutoBlockTag(ses) {
+      const m = String(ses?.blockTag || '').match(/Block\s+(\d+)\s*[·•-]\s*Wk\s+(\d+)/i);
+      if (m) return { blockNum: parseInt(m[1], 10), weekNum: parseInt(m[2], 10), key: `B${m[1]}W${m[2]}` };
+      if (Number.isFinite(Number(ses?.blockNum)) && Number(ses.blockNum) > 0) {
+        return { blockNum: Number(ses.blockNum), weekNum: null, key: null };
+      }
+      const bm = String(ses?.blockTag || '').match(/Block\s+(\d+)/i);
+      return { blockNum: bm ? parseInt(bm[1], 10) : null, weekNum: null, key: null };
+    }
+
+    function sessionBestSysMap(ses, userObj = U) {
+      const out = {};
+      const u = ses?.unit || userObj?.profile?.unit || 'kg';
+      const bw = Number(ses?.bw) > 20 ? Number(ses.bw) : (Number(userObj?.profile?.bw) > 20 ? Number(userObj.profile.bw) : defaultBW(u));
+      (ses?.exercises || []).forEach(ex => {
+        const meta = findEx(ex.liftId);
+        const key = meta?.compKey || ex.compKey || ex.liftId;
+        if (!key) return;
+        const usesBW = !!(ex.usesBW || meta?.usesBW);
+        const isComp = !!(meta?.compKey || ex.compKey);
+        const et = ex.effortType || (isComp ? 'RPE' : 'RIR');
+        let bestSys = 0, bestDisp = null;
+        (ex.sets || []).forEach(st => {
+          if (st.ctxTag === 'miss') return;
+          const fatAdj = st.topPos === 'fatigued' ? (1 / FATIGUED_SINGLE_DISCOUNT) : 1.0;
+          const sys = calcTotalSysE1RM(st.weight, st.reps, st.effort, et, usesBW, bw, ex.liftId) * fatAdj;
+          if (sys > bestSys) {
+            bestSys = sys;
+            bestDisp = usesBW ? roundBeltLoad(sys - bw, u) : (isComp ? roundLoad(sys, u) : +sys.toFixed(1));
+          }
+        });
+        if (bestSys > 0 && (!out[key] || bestSys > out[key].sys)) {
+          out[key] = {
+            key, liftId: ex.liftId, name: isComp ? (COMP_META[key]?.short || ex.name) : ex.name,
+            isComp, usesBW, sys: +bestSys.toFixed(2), disp: bestDisp, unit: ex.unit || u
+          };
+        }
+      });
+      return out;
+    }
+
+    function summarizeSession(ses, userObj = U) {
+      if (!ses) return null;
+      const u = ses.unit || userObj?.profile?.unit || 'kg';
+      const cap = Number(userObj?.profile?.timeCap) || 60;
+      const sesTs = new Date(ses.date).getTime();
+      const priorHist = (userObj?.history || []).filter(h => h && h.id !== ses.id && !h.isSample && Number.isFinite(new Date(h.date).getTime()) && new Date(h.date).getTime() < sesTs);
+
+      // Build prior-best e1RM map so pre-v1.10 sessions accurately detect historical PRs
+      const priorBest = {};
+      priorHist.forEach(h => {
+        (h.exercises || []).forEach(ex => {
+          (ex.sets || []).forEach(st => {
+            if (st.ctxTag === 'miss' || st.e1rm == null) return;
+            const v = Number(st.e1rm);
+            if (!Number.isNaN(v) && (priorBest[ex.liftId] == null || v > priorBest[ex.liftId])) priorBest[ex.liftId] = v;
+          });
+        });
+      });
+
+      const prLifts = [], misses = [], techs = [], grinds = [];
+      let driftSum = 0, driftN = 0, worstDrift = { name: '', drift: 0, medRest: null };
+      let accRirSum = 0, accRirN = 0, rushedComp = null;
+
+      (ses.exercises || []).forEach(ex => {
+        const meta = findEx(ex.liftId);
+        const isComp = !!(ex.isSbd || ex.isComp || meta?.isComp);
+        const et = ex.effortType || (isComp ? 'RPE' : 'RIR');
+        const sets = ex.sets || [];
+        let exPr = false, exDriftSum = 0, exDriftN = 0;
+        const rests = [];
+
+        sets.forEach((st, idx) => {
+          if (st.ctxTag === 'miss') { if (!misses.includes(ex.name)) misses.push(ex.name); return; }
+          if (st.ctxTag === 'tech' && !techs.includes(ex.name)) techs.push(ex.name);
+          if (st.ctxTag === 'grind' && !grinds.includes(ex.name)) grinds.push(ex.name);
+          if (st.ctxTag !== 'grind' && st.ctxTag !== 'tech') {
+            const e1 = Number(st.e1rm);
+            if (st.pr || (priorBest[ex.liftId] != null && !Number.isNaN(e1) && e1 > priorBest[ex.liftId])) exPr = true;
+          }
+          const logRpe = et === 'RIR' ? (10 - Number(st.effort)) : Number(st.effort);
+          if (st.targetRpe != null && Number.isFinite(Number(st.targetRpe))) {
+            const d = logRpe - Number(st.targetRpe);
+            driftSum += d; driftN++;
+            exDriftSum += d; exDriftN++;
+          }
+          if (!isComp) {
+            const rir = et === 'RIR' ? Number(st.effort) : Math.max(0, 10 - Number(st.effort));
+            if (Number.isFinite(rir)) { accRirSum += rir; accRirN++; }
+          }
+          if (idx > 0 && st.loggedAt && sets[idx - 1]?.loggedAt) {
+            const dt = (Number(st.loggedAt) - Number(sets[idx - 1].loggedAt)) / 1000;
+            if (dt >= 15 && dt <= 600) rests.push(dt);
+          }
+        });
+
+        const medRest = rests.length ? Math.round(medianNum(rests)) : null;
+        if (exPr) prLifts.push(ex.name);
+        if (exDriftN > 0) {
+          const avgExD = +(exDriftSum / exDriftN).toFixed(2);
+          if (avgExD > worstDrift.drift) worstDrift = { name: ex.name, drift: avgExD, medRest };
+        }
+        if (isComp && medRest !== null && medRest < 90 && !rushedComp) rushedComp = { name: ex.name, medRest };
+      });
+
+      const durMin = ses.durationSec ? Math.max(1, Math.round(Number(ses.durationSec) / 60)) : (Number(ses.durationMin) || null);
+      const overCapMin = durMin != null ? durMin - cap : null;
+      const avgRpeDrift = driftN ? +(driftSum / driftN).toFixed(2) : null;
+      const avgAccRir = accRirN ? +(accRirSum / accRirN).toFixed(1) : null;
+      const tonMap = sessionMainLiftTonnages(ses);
+      const compTon = Object.values(tonMap).reduce((a, v) => a + (Number(v) || 0), 0);
+      const totalSets = Number(ses.totalSets) || 0;
+      const ready = ses.readiness || null;
+
+      // Build max 2 prioritized, plain-English improvement tips
+      const tips = [];
+      if (misses.length) {
+        tips.push(`Missed on ${misses[0]} — drop load ~5% next touch and rebuild crisp speed.`);
+      }
+      if (worstDrift.drift >= 0.75) {
+        if (worstDrift.medRest !== null && worstDrift.medRest < 95) {
+          tips.push(`${worstDrift.name} ran +${worstDrift.drift.toFixed(1)} RPE over target on ${worstDrift.medRest}s avg rest — add 30–45s rest next session.`);
+        } else {
+          tips.push(`${worstDrift.name} drifted +${worstDrift.drift.toFixed(1)} RPE above plan — ease load 2.5–5% next time to keep reps crisp.`);
+        }
+      } else if (rushedComp) {
+        tips.push(`Rest averaged ${rushedComp.medRest}s on ${rushedComp.name} — taking 2–3 min protects top-end strength.`);
+      }
+      if (tips.length < 2 && techs.length) {
+        tips.push(`Technique slipped on ${techs[0]} — focus on controlled tempo or a pause touch next session.`);
+      }
+      if (tips.length < 2 && overCapMin !== null && overCapMin >= 8) {
+        tips.push(`Finished ${overCapMin}m past your ${cap}m cap — superset your last two accessories or trim 1 set.`);
+      }
+      if (tips.length < 2 && ready && ready.status !== 'green' && (grinds.length || (avgRpeDrift !== null && avgRpeDrift >= 0.5))) {
+        tips.push(`Pushed hard on ${ready.status} readiness (${ready.score}) — prioritize recovery before your next heavy touch.`);
+      }
+      if (tips.length < 2 && accRirN >= 3 && avgAccRir !== null && avgAccRir >= 3.5) {
+        tips.push(`Accessories averaged ${avgAccRir.toFixed(1)} RIR — push closer to 1–2 RIR for stronger hypertrophy stimulus.`);
+      }
+      if (!tips.length) {
+        if (prLifts.length) tips.push(`Clean session with ${prLifts.length} PR${prLifts.length > 1 ? 's' : ''} (${prLifts.slice(0, 2).join(', ')}) — keep targets steady and let momentum build.`);
+        else if (avgRpeDrift !== null && avgRpeDrift <= -0.75) tips.push(`Felt lighter than planned (${avgRpeDrift.toFixed(1)} RPE) — ready for a small weight or +1 rep bump next session.`);
+        else tips.push(`Solid, controlled execution across ${totalSets} sets — stay consistent and aim for +1 rep or a small bump next touch.`);
+      }
+
+      const tone = misses.length || (ready?.status === 'red') ? 'amb' : prLifts.length ? 'mint' : 'blue';
+      const headParts = [`${totalSets} sets`];
+      if (durMin != null) headParts.push(`${durMin}m`);
+      if (compTon > 0) headParts.push(`${fmtNum(compTon)}${u} comp tonnage`);
+      if (prLifts.length) headParts.push(`🏆 ${prLifts.length} PR${prLifts.length > 1 ? 's' : ''}`);
+      else if (avgRpeDrift !== null) headParts.push(`RPE drift ${avgRpeDrift >= 0 ? '+' : ''}${avgRpeDrift.toFixed(1)}`);
+      else if (avgAccRir !== null) headParts.push(`Avg ${avgAccRir.toFixed(1)} RIR`);
+
+      return {
+        id: ses.id, dayName: ses.dayName, date: ses.date, totalSets, durMin, overCapMin, compTon,
+        prLifts, misses, techs, grinds, avgRpeDrift, avgAccRir, ready, tone,
+        headline: headParts.join(' · '), tips: tips.slice(0, 2)
+      };
+    }
+
+    function buildMicrocycles(userObj = U) {
+      const { sessions, isSampleOnly } = getChronologicalSessions(userObj);
+      if (!sessions.length) return [];
+      const rotSize = Math.max(1, Number(userObj?.profile?.weeklyDays) || (userObj?.days || []).length || 3);
+      const cap = Number(userObj?.profile?.timeCap) || 60;
+      const mode = getTrainMode(userObj?.profile);
+      const compKeys = activeCompKeys(mode);
+
+      // Scheduled muscles in user's current Program (for coverage gap check)
+      const plannedMuscles = new Set();
+      (userObj?.days || []).forEach(d => {
+        if (hasCompMode(userObj?.profile)) (d.sbdSlots || []).forEach(sl => { const m = findEx(sl.liftId)?.muscle; if (m) plannedMuscles.add(m); });
+        (d.items || []).forEach(it => { const m = findEx(it.liftId)?.muscle; if (m) plannedMuscles.add(m); });
+      });
+
+      // Flexible calendar-free grouping: explicit Block X · Wk Y boundary OR rotation count = rotSize (with 21d layoff reset)
+      const buckets = [];
+      sessions.forEach(s => {
+        const tag = parseAutoBlockTag(s);
+        const ts = new Date(s.date).getTime();
+        const cur = buckets[buckets.length - 1];
+        let startNew = !cur;
+        if (cur) {
+          const prevTs = new Date(cur.sessions[cur.sessions.length - 1].date).getTime();
+          const gapDays = (ts - prevTs) / 864e5;
+          if (gapDays >= 21) startNew = true;
+          else if (tag.key && cur.tagKey && tag.key !== cur.tagKey) startNew = true;
+          else if (tag.key && !cur.tagKey && cur.sessions.length >= rotSize) startNew = true;
+          else if (!tag.key && cur.sessions.length >= rotSize) startNew = true;
+        }
+        if (startNew) {
+          buckets.push({ tagKey: tag.key, blockNum: tag.blockNum, weekNum: tag.weekNum, sessions: [s] });
+        } else {
+          cur.sessions.push(s);
+          if (!cur.tagKey && tag.key) { cur.tagKey = tag.key; cur.blockNum = tag.blockNum; cur.weekNum = tag.weekNum; }
+          else if (cur.blockNum == null && tag.blockNum != null) cur.blockNum = tag.blockNum;
+        }
+      });
+
+      return buckets.map((b, idx) => {
+        const list = b.sessions, first = list[0], last = list[list.length - 1];
+        const spanDays = Math.max(1, Math.round((new Date(last.date).getTime() - new Date(first.date).getTime()) / 864e5) + 1);
+        let totalSets = 0, durSum = 0, durN = 0, overCapCount = 0;
+        let readySum = 0, readyN = 0, badReadyCount = 0;
+        let driftSum = 0, driftN = 0, prCount = 0, missCount = 0, techCount = 0;
+        const muscleVol = {}, bestLifts = {};
+
+        list.forEach(s => {
+          const sum = summarizeSession(s, userObj);
+          totalSets += Number(s.totalSets) || 0;
+          if (sum.durMin != null) { durSum += sum.durMin; durN++; if (sum.durMin > cap + 5) overCapCount++; }
+          if (s.readiness?.score != null) {
+            readySum += Number(s.readiness.score); readyN++;
+            if (s.readiness.status === 'amber' || s.readiness.status === 'red') badReadyCount++;
+          }
+          if (sum.avgRpeDrift !== null) { driftSum += sum.avgRpeDrift; driftN++; }
+          prCount += sum.prLifts.length;
+          missCount += sum.misses.length;
+          techCount += sum.techs.length;
+
+          (s.exercises || []).forEach(ex => {
+            const mw = getMuscleWeights(ex);
+            let eff = 0; (ex.sets || []).forEach(st => { eff += setWeightFactor(st); });
+            Object.entries(mw).forEach(([m, w]) => { muscleVol[m] = (muscleVol[m] || 0) + eff * w; });
+          });
+
+          const bMap = sessionBestSysMap(s, userObj);
+          Object.values(bMap).forEach(v => {
+            if (!bestLifts[v.key] || v.sys > bestLifts[v.key].sys) bestLifts[v.key] = v;
+          });
+        });
+
+        const avgDurMin = durN ? Math.round(durSum / durN) : null;
+        const avgReadiness = readyN ? Math.round(readySum / readyN) : null;
+        const avgRpeDrift = driftN ? +(driftSum / driftN).toFixed(2) : null;
+        const complete = list.length >= rotSize || (idx < buckets.length - 1);
+        const missedMuscles = complete ? [...plannedMuscles].filter(m => !(muscleVol[m] > 0)) : [];
+
+        // Highlights: prioritize active comp lifts, fallback to top logged lifts
+        const highlights = [];
+        compKeys.forEach(k => { if (bestLifts[k]) highlights.push(bestLifts[k]); });
+        if (!highlights.length) {
+          Object.values(bestLifts).sort((a, b) => b.sys - a.sys).slice(0, 3).forEach(v => highlights.push(v));
+        }
+
+        const tips = [];
+        if (!complete && idx === buckets.length - 1) {
+          const rem = Math.max(1, rotSize - list.length);
+          tips.push(`${list.length}/${rotSize} sessions in this rotation (${spanDays}d so far) — ${rem} more session${rem === 1 ? '' : 's'} completes this microcycle.`);
+        }
+        if (avgRpeDrift !== null && avgRpeDrift >= 0.75) {
+          tips.push(`Avg effort ran +${avgRpeDrift.toFixed(1)} RPE over target — hold loads steady or ease 2.5% next rotation.`);
+        } else if (missCount >= 2) {
+          tips.push(`${missCount} missed-rep sessions this rotation — trim top loads ~5% next microcycle to rebuild momentum.`);
+        }
+        if (tips.length < 2 && badReadyCount >= 2) {
+          tips.push(`${badReadyCount}/${list.length} sessions ran on Amber/Red readiness — keep warm-ups conservative or insert a lighter touch.`);
+        }
+        if (tips.length < 2 && overCapCount >= 2) {
+          tips.push(`${overCapCount}/${list.length} sessions exceeded your ${cap}m cap — superset accessories or enable Fast Sessions.`);
+        }
+        if (tips.length < 2 && complete && spanDays > Math.max(10, Math.round(rotSize * 3.5))) {
+          tips.push(`This ${list.length}-session rotation spanned ${spanDays} days — if shifts are packed, lowering weekly days keeps pace realistic.`);
+        }
+        if (tips.length < 2 && missedMuscles.length > 0) {
+          tips.push(`Untrained from your plan: ${missedMuscles.slice(0, 2).join(', ')} — make sure all days rotate through evenly.`);
+        }
+        if (tips.length < 2 && techCount >= 2) {
+          tips.push(`Repeated tech slips (${techCount}) — focus on crisp pauses and full rest between heavy sets next rotation.`);
+        }
+        if (!tips.length) {
+          if (prCount > 0) tips.push(`Strong rotation (${spanDays}d, ${prCount} PR${prCount > 1 ? 's' : ''}) — carry this momentum into the next microcycle.`);
+          else tips.push(`Consistent ${list.length}-session rotation in ${spanDays}d — ready for small load or +1 rep progression next cycle.`);
+        }
+
+        const label = b.blockNum && b.weekNum ? `Micro ${idx + 1} · Block ${b.blockNum} Wk ${b.weekNum}` : `Microcycle ${idx + 1}`;
+        return {
+          index: idx + 1, label, shortLabel: `Micro ${idx + 1}`,
+          blockNum: b.blockNum, weekNum: b.weekNum, complete, targetSessions: rotSize,
+          sessionCount: list.length, startDate: first.date, endDate: last.date, spanDays,
+          totalSets: +(totalSets.toFixed(1)), avgDurMin, avgReadiness, avgRpeDrift,
+          overCapCount, badReadyCount, prCount, missCount, techCount,
+          bestLifts, highlights: highlights.slice(0, 4), missedMuscles,
+          sessions: list, tips: tips.slice(0, 2), isSampleOnly
+        };
+      });
+    }
+
+    function buildMesocycles(userObj = U) {
+      const micros = buildMicrocycles(userObj);
+      if (!micros.length) return [];
+      const u = userObj?.profile?.unit || 'kg';
+      const mode = getTrainMode(userObj?.profile);
+      const compKeys = activeCompKeys(mode);
+
+      // Group micros by explicit Auto-Block number if multiple blocks exist, else every 4 microcycles
+      const hasExplicitMultiBlock = new Set(micros.map(m => m.blockNum).filter(n => n != null)).size >= 2 || micros.some(m => m.weekNum != null);
+      const groups = [];
+      micros.forEach(mc => {
+        const cur = groups[groups.length - 1];
+        let startNew = !cur;
+        if (cur) {
+          if (hasExplicitMultiBlock && mc.blockNum != null && cur.blockNum != null) {
+            if (mc.blockNum !== cur.blockNum) startNew = true;
+          } else if (cur.micros.length >= 4) {
+            startNew = true;
+          }
+        }
+        if (startNew) groups.push({ blockNum: mc.blockNum, micros: [mc] });
+        else cur.micros.push(mc);
+      });
+
+      return groups.map((g, idx) => {
+        const mList = g.micros;
+        const allSes = mList.flatMap(m => m.sessions);
+        const first = allSes[0], last = allSes[allSes.length - 1];
+        const spanDays = Math.max(1, Math.round((new Date(last.date).getTime() - new Date(first.date).getTime()) / 864e5) + 1);
+        const totalSets = +(mList.reduce((a, m) => a + m.totalSets, 0).toFixed(1));
+        const prCount = mList.reduce((a, m) => a + m.prCount, 0);
+        const missCount = mList.reduce((a, m) => a + m.missCount, 0);
+        const techCount = mList.reduce((a, m) => a + m.techCount, 0);
+        const overCapCount = mList.reduce((a, m) => a + m.overCapCount, 0);
+        const readyVals = mList.map(m => m.avgReadiness).filter(v => v != null);
+        const avgReadiness = readyVals.length ? Math.round(readyVals.reduce((a, v) => a + v, 0) / readyVals.length) : null;
+        const driftVals = mList.map(m => m.avgRpeDrift).filter(v => v != null);
+        const avgRpeDrift = driftVals.length ? +(driftVals.reduce((a, v) => a + v, 0) / driftVals.length).toFixed(2) : null;
+        const overCapPct = allSes.length ? Math.round((overCapCount / allSes.length) * 100) : 0;
+
+        // Track start vs peak e1RM & peak microcycle index (Time-to-Peak) per lift
+        const liftTrack = {};
+        mList.forEach((mc, mi) => {
+          Object.values(mc.bestLifts).forEach(v => {
+            if (!liftTrack[v.key]) {
+              liftTrack[v.key] = { ...v, startSys: v.sys, startDisp: v.disp, peakSys: v.sys, peakDisp: v.disp, peakMicro: mi + 1, count: 1 };
+            } else {
+              const t = liftTrack[v.key];
+              t.count++;
+              if (v.sys > t.peakSys) { t.peakSys = v.sys; t.peakDisp = v.disp; t.peakMicro = mi + 1; }
+            }
+          });
+        });
+
+        const liftDeltas = [];
+        const targetKeys = compKeys.length ? compKeys : Object.values(liftTrack).sort((a, b) => b.count - a.count || b.peakSys - a.peakSys).slice(0, 4).map(x => x.key);
+        targetKeys.forEach(k => {
+          const t = liftTrack[k];
+          if (!t) return;
+          const gainPct = t.startSys > 0 ? +(((t.peakSys - t.startSys) / t.startSys) * 100).toFixed(1) : 0;
+          const diffDisp = +(t.peakDisp - t.startDisp).toFixed(1);
+          liftDeltas.push({ ...t, gainPct, diffDisp });
+        });
+
+        // Bodyweight shift across the mesocycle
+        const bws = allSes.map(s => Number(s.bw)).filter(v => Number.isFinite(v) && v > 20);
+        const bwDelta = bws.length >= 2 ? +(bws[bws.length - 1] - bws[0]).toFixed(1) : null;
+
+        const complete = (idx < groups.length - 1) || mList.length >= 4;
+        const tips = [];
+        if (mList.length < 2) {
+          tips.push(`Early in this block (${mList.length} microcycle, ${allSes.length} session${allSes.length === 1 ? '' : 's'}) — complete 2+ rotations to see true block trends & Time-to-Peak.`);
+        } else {
+          const multiExp = liftDeltas.filter(l => l.count >= 2);
+          const bestGain = [...multiExp].sort((a, b) => b.gainPct - a.gainPct)[0] || null;
+          const stalled = multiExp.find(l => l.gainPct <= 0.3);
+          if (avgRpeDrift !== null && avgRpeDrift >= 0.7) {
+            tips.push(`Block ran hot (+${avgRpeDrift.toFixed(1)} avg RPE drift) — start next block lighter or run Polarized back-offs.`);
+          } else if (missCount >= 3) {
+            tips.push(`${missCount} missed-rep sessions this block — cap top singles at RPE 7.5–8.0 next mesocycle.`);
+          }
+          if (tips.length < 2 && stalled && (avgRpeDrift === null || avgRpeDrift <= 0.5)) {
+            tips.push(`${stalled.name} stayed flat (${stalled.gainPct >= 0 ? '+' : ''}${stalled.gainPct}%) with clean effort — try a pause variation or +1×/wk next block.`);
+          }
+          if (tips.length < 2 && bestGain && bestGain.gainPct >= 1.5) {
+            tips.push(`Best responder: ${bestGain.name} (+${bestGain.gainPct}%, peaked Micro ${bestGain.peakMicro}) — reuse this setup next block.`);
+          }
+          if (tips.length < 2 && overCapPct >= 50) {
+            tips.push(`${overCapPct}% of sessions ran past your ${userObj?.profile?.timeCap || 60}m cap — trim 1 accessory or raise your time cap.`);
+          }
+          if (tips.length < 2 && bwDelta !== null && Math.abs(bwDelta) >= 1.5 && (mode === 'sl' || mode === 'hybrid')) {
+            tips.push(`Bodyweight shifted ${bwDelta > 0 ? '+' : ''}${bwDelta}${u} this block — update your BW baseline for accurate belt targets.`);
+          }
+          if (!tips.length) {
+            tips.push(`Steady block across ${mList.length} microcycles (${allSes.length} sessions) — pivot lightly if fatigued, then roll into the next block.`);
+          }
+        }
+
+        const label = g.blockNum != null && hasExplicitMultiBlock ? `Block ${g.blockNum}` : `Mesocycle ${idx + 1}`;
+        return {
+          index: idx + 1, label, shortLabel: label, blockNum: g.blockNum, complete,
+          microCount: mList.length, sessionCount: allSes.length, spanDays,
+          startDate: first.date, endDate: last.date, totalSets, avgReadiness, avgRpeDrift,
+          prCount, missCount, techCount, overCapPct, bwDelta,
+          liftDeltas, micros: mList, tips: tips.slice(0, 2)
+        };
+      });
+    }
+
+    function buildMacrocycles(userObj = U) {
+      const mesos = buildMesocycles(userObj);
+      if (!mesos.length) return [];
+      const u = userObj?.profile?.unit || 'kg';
+      const mode = getTrainMode(userObj?.profile);
+      const compKeys = activeCompKeys(mode);
+      const goalDays = Math.max(1, Number(userObj?.profile?.weeklyDays) || 3);
+
+      const groups = [];
+      for (let i = 0; i < mesos.length; i += 3) {
+        groups.push(mesos.slice(i, i + 3));
+      }
+
+      return groups.map((g, idx) => {
+        const allMicros = g.flatMap(m => m.micros);
+        const allSes = allMicros.flatMap(m => m.sessions);
+        const first = allSes[0], last = allSes[allSes.length - 1];
+        const spanDays = Math.max(1, Math.round((new Date(last.date).getTime() - new Date(first.date).getTime()) / 864e5) + 1);
+        const totalSets = +(g.reduce((a, m) => a + m.totalSets, 0).toFixed(1));
+        const prCount = g.reduce((a, m) => a + m.prCount, 0);
+        const missCount = g.reduce((a, m) => a + m.missCount, 0);
+        const avgSesPerWk = spanDays >= 7 ? +((allSes.length / (spanDays / 7))).toFixed(1) : allSes.length;
+        const readySes = allSes.filter(s => s.readiness?.score != null);
+        const avgReadiness = readySes.length ? Math.round(readySes.reduce((a, s) => a + Number(s.readiness.score), 0) / readySes.length) : null;
+        const badReadyPct = readySes.length ? Math.round((readySes.filter(s => s.readiness.status !== 'green').length / readySes.length) * 100) : 0;
+
+        const bws = allSes.map(s => Number(s.bw)).filter(v => Number.isFinite(v) && v > 20);
+        const bwStart = bws.length ? bws[0] : null, bwEnd = bws.length ? bws[bws.length - 1] : null;
+        const bwDelta = (bwStart != null && bwEnd != null && bws.length >= 2) ? +(bwEnd - bwStart).toFixed(1) : null;
+
+        // Start vs Peak across full macro
+        const liftTrack = {};
+        allSes.forEach(s => {
+          Object.values(sessionBestSysMap(s, userObj)).forEach(v => {
+            if (!liftTrack[v.key]) liftTrack[v.key] = { ...v, startSys: v.sys, startDisp: v.disp, peakSys: v.sys, peakDisp: v.disp, count: 1 };
+            else {
+              liftTrack[v.key].count++;
+              if (v.sys > liftTrack[v.key].peakSys) { liftTrack[v.key].peakSys = v.sys; liftTrack[v.key].peakDisp = v.disp; }
+            }
+          });
+        });
+
+        const liftDeltas = [];
+        const targetKeys = compKeys.length ? compKeys : Object.values(liftTrack).sort((a, b) => b.count - a.count || b.peakSys - a.peakSys).slice(0, 4).map(x => x.key);
+        targetKeys.forEach(k => {
+          const t = liftTrack[k];
+          if (!t) return;
+          const gainPct = t.startSys > 0 ? +(((t.peakSys - t.startSys) / t.startSys) * 100).toFixed(1) : 0;
+          liftDeltas.push({ ...t, gainPct, diffDisp: +(t.peakDisp - t.startDisp).toFixed(1) });
+        });
+
+        // Best Strategy Memory responder across macro
+        let topStrategy = null;
+        compKeys.forEach(k => {
+          const sm = getLiftStrategySummary(k, userObj);
+          if (sm.ready && sm.best && (!topStrategy || sm.best.score > topStrategy.score)) {
+            topStrategy = { lift: COMP_META[k]?.short || k, label: sm.best.label, gainPctPerWeek: sm.best.gainPctPerWeek, score: sm.best.score };
+          }
+        });
+
+        const complete = (idx < groups.length - 1) || g.length >= 3;
+        const tips = [];
+        if (allSes.length < 6) {
+          tips.push(`Building season baseline (${allSes.length}/6 sessions logged) — keep training consistently to unlock macrocycle diagnostics.`);
+        } else {
+          if (topStrategy && topStrategy.score > 0) {
+            tips.push(`Top strategy responder: ${topStrategy.lift} thrived on ${topStrategy.label} (+${topStrategy.gainPctPerWeek.toFixed(2)}%/wk).`);
+          }
+          const multi = liftDeltas.filter(l => l.count >= 2).sort((a, b) => b.gainPct - a.gainPct);
+          if (tips.length < 2 && multi.length >= 2 && (multi[0].gainPct - multi[multi.length - 1].gainPct) >= 3.0) {
+            const hi = multi[0], lo = multi[multi.length - 1];
+            tips.push(`${hi.name} led (+${hi.gainPct}%) while ${lo.name} lagged (${lo.gainPct >= 0 ? '+' : ''}${lo.gainPct}%) — shift +1×/wk or priority work toward ${lo.name} next season.`);
+          }
+          if (tips.length < 2 && spanDays >= 28 && avgSesPerWk < goalDays * 0.7) {
+            const fitDays = Math.max(2, Math.round(avgSesPerWk));
+            tips.push(`Averaged ${avgSesPerWk} sessions/wk vs your ${goalDays}d target — aligning your plan to ${fitDays}d/wk will boost consistency.`);
+          }
+          if (tips.length < 2 && badReadyPct >= 40 && readySes.length >= 5) {
+            tips.push(`${badReadyPct}% of sessions ran on Amber/Red readiness — consider bumping Stress Sensitivity up one tier in Account.`);
+          }
+          if (!tips.length) {
+            tips.push(`Strong season pace (${avgSesPerWk}/wk across ${spanDays}d, ${prCount} PR${prCount === 1 ? '' : 's'}) — maintain your current rhythm into the next macro.`);
+          }
+        }
+
+        const label = g.length > 1 ? `Macro ${idx + 1} (${g[0].shortLabel}–${g[g.length - 1].shortLabel})` : `Macro ${idx + 1} (${g[0].shortLabel})`;
+        return {
+          index: idx + 1, label, shortLabel: `Macro ${idx + 1}`, complete,
+          mesoCount: g.length, microCount: allMicros.length, sessionCount: allSes.length,
+          spanDays, startDate: first.date, endDate: last.date, totalSets, avgSesPerWk,
+          avgReadiness, badReadyPct, prCount, missCount, bwStart, bwEnd, bwDelta,
+          liftDeltas, topStrategy, tips: tips.slice(0, 2)
+        };
+      });
+    }
+
+    function setRevTab(t) {
+      if (!['micro', 'meso', 'macro'].includes(t)) return;
+      state.revTab = t;
+      const box = document.getElementById('prog-review-card');
+      if (box) box.innerHTML = renderCycleReviewInner();
+    }
+    function stepRevIdx(delta) {
+      const t = state.revTab || 'micro';
+      const list = t === 'micro' ? buildMicrocycles(U) : t === 'meso' ? buildMesocycles(U) : buildMacrocycles(U);
+      if (!list.length) return;
+      const cur = state.revIdx[t] == null ? list.length - 1 : Math.max(0, Math.min(list.length - 1, state.revIdx[t]));
+      const nx = Math.max(0, Math.min(list.length - 1, cur + delta));
+      state.revIdx[t] = nx === list.length - 1 ? null : nx;
+      const box = document.getElementById('prog-review-card');
+      if (box) box.innerHTML = renderCycleReviewInner();
+    }
+
+    function renderCycleReviewInner() {
+      const u = U.profile.unit, t = state.revTab || 'micro';
+      const list = t === 'micro' ? buildMicrocycles(U) : t === 'meso' ? buildMesocycles(U) : buildMacrocycles(U);
+      const head = `<div class="rb">
+          <div class="mw0"><h2 class="h2">Cycle Reviews</h2><div class="dm">Flexible rotation-based · calendar-free</div></div>
+          <span class="tag t-blue mono">${list.length ? `${list.length} ${t}${list.length === 1 ? '' : 's'}` : 'Ready'}</span>
+        </div>
+        <div class="seg seg3">
+          <button class="sb ${t === 'micro' ? 'on' : ''}" onclick="setRevTab('micro')">Micro</button>
+          <button class="sb ${t === 'meso' ? 'on' : ''}" onclick="setRevTab('meso')">Meso</button>
+          <button class="sb ${t === 'macro' ? 'on' : ''}" onclick="setRevTab('macro')">Macro</button>
+        </div>`;
+      if (!list.length) {
+        return `${head}<div class="empty">Log your first workout to generate Micro, Meso &amp; Macro coaching reviews.</div>`;
+      }
+      const idx = state.revIdx[t] == null ? list.length - 1 : Math.max(0, Math.min(list.length - 1, state.revIdx[t]));
+      const item = list[idx];
+      const rangeTxt = fmtShortRange(item.startDate, item.endDate);
+      const navRow = `<div class="rb">
+        <button class="bxs b-white" ${idx <= 0 ? 'disabled' : ''} onclick="stepRevIdx(-1)">‹ Prev</button>
+        <div style="text-align:center" class="mw0">
+          <div class="row" style="justify-content:center;gap:5px;flex-wrap:wrap"><span class="h3">${esc(item.label)}</span><span class="tag ${item.complete ? 't-mint' : 't-amb'}" style="padding:1.5px 6px;font-size:9px">${item.complete ? 'Complete' : 'Active'}</span></div>
+          <div class="dm mono" style="font-size:10px">${esc(rangeTxt)} · ${item.spanDays}d</div>
+        </div>
+        <button class="bxs b-white" ${idx >= list.length - 1 ? 'disabled' : ''} onclick="stepRevIdx(1)">Next ›</button>
+      </div>`;
+
+      let kpis = '', detail = '';
+      if (t === 'micro') {
+        kpis = `<div class="kpi-grid">
+          <div class="kpi kpi-blue" style="padding:9px 5px"><div class="mono c-blue" style="font-size:15px;font-weight:900">${item.sessionCount}/${item.targetSessions}</div><div class="kpi-lbl">Rotation</div></div>
+          <div class="kpi kpi-mint" style="padding:9px 5px"><div class="mono c-mint" style="font-size:15px;font-weight:900">${fmtSetNum(item.totalSets)}</div><div class="kpi-lbl">Sets</div></div>
+          <div class="kpi kpi-amb" style="padding:9px 5px"><div class="mono c-amb" style="font-size:15px;font-weight:900">${item.avgReadiness != null ? item.avgReadiness : (item.avgDurMin != null ? `${item.avgDurMin}m` : '—')}</div><div class="kpi-lbl">${item.avgReadiness != null ? 'Avg Ready' : 'Avg Time'}</div></div>
+        </div>`;
+        if (item.highlights.length) {
+          detail = `<div class="rw">${item.highlights.map(h => `<span class="tag t-blue mono" style="border:1px solid var(--ink)">${esc(h.name)}: ${fmtBeltWeight(h.disp, h.usesBW, h.unit || u, true)}</span>`).join('')}${item.prCount ? `<span class="tag t-amb" style="border:1px solid var(--ink)">🏆 ${item.prCount} PR${item.prCount > 1 ? 's' : ''}</span>` : ''}</div>`;
+        }
+      } else if (t === 'meso') {
+        kpis = `<div class="kpi-grid">
+          <div class="kpi kpi-blue" style="padding:9px 5px"><div class="mono c-blue" style="font-size:15px;font-weight:900">${item.microCount}</div><div class="kpi-lbl">Micros (${item.sessionCount}s)</div></div>
+          <div class="kpi kpi-mint" style="padding:9px 5px"><div class="mono c-mint" style="font-size:15px;font-weight:900">${fmtSetNum(item.totalSets)}</div><div class="kpi-lbl">Total Sets</div></div>
+          <div class="kpi kpi-amb" style="padding:9px 5px"><div class="mono c-amb" style="font-size:15px;font-weight:900">${item.prCount ? `🏆 ${item.prCount}` : (item.avgReadiness != null ? item.avgReadiness : '—')}</div><div class="kpi-lbl">${item.prCount ? 'Block PRs' : 'Avg Ready'}</div></div>
+        </div>`;
+        if (item.liftDeltas.length) {
+          detail = `<div class="rw">${item.liftDeltas.map(l => {
+            const cls = l.gainPct > 0 ? 't-mint' : l.gainPct < 0 ? 't-red' : '';
+            const dTxt = l.count >= 2 ? ` (${l.gainPct >= 0 ? '+' : ''}${l.gainPct}% · Pk M${l.peakMicro})` : '';
+            return `<span class="tag ${cls} mono" style="border:1px solid var(--ink)">${esc(l.name)}: ${fmtBeltWeight(l.peakDisp, l.usesBW, l.unit || u, true)}${dTxt}</span>`;
+          }).join('')}</div>`;
+        }
+      } else {
+        kpis = `<div class="kpi-grid">
+          <div class="kpi kpi-blue" style="padding:9px 5px"><div class="mono c-blue" style="font-size:15px;font-weight:900">${item.mesoCount}</div><div class="kpi-lbl">Blocks (${item.sessionCount}s)</div></div>
+          <div class="kpi kpi-mint" style="padding:9px 5px"><div class="mono c-mint" style="font-size:15px;font-weight:900">${item.avgSesPerWk}/wk</div><div class="kpi-lbl">Avg Pace</div></div>
+          <div class="kpi kpi-amb" style="padding:9px 5px"><div class="mono c-amb" style="font-size:15px;font-weight:900">${item.bwDelta != null ? `${item.bwDelta > 0 ? '+' : ''}${item.bwDelta}${u}` : `🏆 ${item.prCount}`}</div><div class="kpi-lbl">${item.bwDelta != null ? 'BW Shift' : 'Season PRs'}</div></div>
+        </div>`;
+        if (item.liftDeltas.length) {
+          detail = `<div class="rw">${item.liftDeltas.map(l => {
+            const cls = l.gainPct > 0 ? 't-mint' : l.gainPct < 0 ? 't-red' : '';
+            const dTxt = l.count >= 2 ? ` (${l.gainPct >= 0 ? '+' : ''}${l.gainPct}%)` : '';
+            return `<span class="tag ${cls} mono" style="border:1px solid var(--ink)">${esc(l.name)}: ${fmtBeltWeight(l.peakDisp, l.usesBW, l.unit || u, true)}${dTxt}</span>`;
+          }).join('')}</div>`;
+        }
+      }
+
+      const tipsBox = `<div class="sub-blue col" style="gap:5px;padding:9px 11px">
+        <div class="dm c-blue" style="font-size:9.5px;font-weight:900;text-transform:uppercase;letter-spacing:0.04em">Suggestions to Improve</div>
+        ${item.tips.map(tp => `<div class="rev-tip"><span class="rev-tip-dot">✦</span><span>${esc(tp)}</span></div>`).join('')}
+      </div>`;
+
+      return `${head}${navRow}${kpis}${detail}${tipsBox}`;
+    }
+
+    function openSessionWrapModal(rec) {
+      const sum = summarizeSession(rec, U);
+      if (!sum) return;
+      const micros = buildMicrocycles(U);
+      const curMicro = micros[micros.length - 1] || null;
+      const microLine = curMicro ? `${curMicro.label}: ${curMicro.sessionCount}/${curMicro.targetSessions} sessions (${curMicro.spanDays}d)` : '';
+      openM(`<div class="mhead">
+          <div class="mw0"><h3 class="h2 tr">${esc(rec.dayName)} Complete</h3><div class="dm mono">${esc(sum.headline)}</div></div>
+          <button class="bxs b-white" onclick="closeM()">✕</button>
+        </div>
+        <div class="mbody">
+          <div class="kpi-grid">
+            <div class="kpi kpi-blue" style="padding:9px 5px"><div class="mono c-blue" style="font-size:16px;font-weight:900">${fmtSetNum(sum.totalSets)}</div><div class="kpi-lbl">Sets Logged</div></div>
+            <div class="kpi kpi-mint" style="padding:9px 5px"><div class="mono c-mint" style="font-size:16px;font-weight:900">${sum.durMin != null ? `${sum.durMin}m` : '—'}</div><div class="kpi-lbl">Duration</div></div>
+            <div class="kpi kpi-amb" style="padding:9px 5px"><div class="mono c-amb" style="font-size:16px;font-weight:900">${sum.prLifts.length ? `🏆 ${sum.prLifts.length}` : (sum.avgRpeDrift != null ? `${sum.avgRpeDrift >= 0 ? '+' : ''}${sum.avgRpeDrift.toFixed(1)}` : (sum.avgAccRir != null ? `${sum.avgAccRir.toFixed(1)}` : '✓'))}</div><div class="kpi-lbl">${sum.prLifts.length ? 'New PRs' : (sum.avgRpeDrift != null ? 'RPE Drift' : (sum.avgAccRir != null ? 'Avg RIR' : 'Done'))}</div></div>
+          </div>
+          ${microLine ? `<div class="sub-flat rb" style="padding:7px 10px"><span class="dm" style="font-weight:800">Rotation Progress</span><span class="mono c-blue" style="font-size:11px;font-weight:900">${esc(microLine)}</span></div>` : ''}
+          <div class="sub-blue col" style="gap:6px;padding:10px 12px">
+            <div class="dm c-blue" style="font-size:9.5px;font-weight:900;text-transform:uppercase;letter-spacing:0.04em">Next-Session Suggestions</div>
+            ${sum.tips.map(tp => `<div class="rev-tip"><span class="rev-tip-dot">✦</span><span>${esc(tp)}</span></div>`).join('')}
+          </div>
+        </div>
+        <div class="mfoot"><button class="btn bsm b-blue bf" onclick="closeM()">Got It</button></div>`);
+    }
+
     function renderProgress() {
       const hist = U.history || [], u = U.profile.unit, wkSets = weekSetsCount();
       const mode = getTrainMode();
@@ -7991,6 +8627,10 @@
           <button class="btn bsm b-blue-p s0" onclick="openRecoveryModal()">View →</button>
         </section>
 
+        <section id="prog-review-card" class="card col" style="gap:10px">
+          ${renderCycleReviewInner()}
+        </section>
+
         <section class="card col">
           <div class="rb"><div><h2 class="h2">Per-Lift Progress</h2><div class="dm">Tap or hover any node to inspect set telemetry.</div></div><span id="prog-muscle-tag" class="tag t-blue">${actLift ? esc(actLift.muscle) : ''}</span></div>
           <div class="g2"><input id="prog-search-input" class="inp ism" type="search" autocomplete="off" placeholder="Search lift..." value="${esc(state.pSearch)}" oninput="handleProgSearch(this.value)" /><select class="sel ism" onchange="setProgEquip(this.value)">${EQUIPS.map(e => `<option value="${e}" ${state.pEquip === e ? 'selected' : ''}>Equip: ${e}</option>`).join('')}</select></div>
@@ -8026,7 +8666,11 @@
                 </div>
                 <span class="mono dm s0">${op ? '▾' : '▸'}</span>
               </div>
-              ${op ? `<div class="div"></div><div class="col" style="gap:7px">
+              ${op ? (() => { const sSum = summarizeSession(s, U); return `<div class="div"></div><div class="col" style="gap:7px">
+                ${sSum ? `<div class="sub-blue col" style="gap:4px;padding:8px 10px">
+                  <div class="rb"><span class="dm c-blue" style="font-size:9.5px;font-weight:900;text-transform:uppercase">Session Summary</span><span class="mono dm" style="font-size:10px;font-weight:800">${esc(sSum.headline)}</span></div>
+                  ${sSum.tips.map(tp => `<div class="rev-tip" style="font-size:11px"><span class="rev-tip-dot">✦</span><span>${esc(tp)}</span></div>`).join('')}
+                </div>` : ''}
                 ${(s.exercises || []).map((ex, ei) => {
                   const meta = findEx(ex.liftId), usesBW = !!(ex.usesBW || meta?.usesBW), eu = ex.unit || s.unit || u;
                   return `<div class="sub-flat">
@@ -8035,7 +8679,7 @@
                   </div>`;
                 }).join('')}
                 <div class="rb"><span class="dm">${s.readiness ? `Readiness ${s.readiness.score}${s.readiness.ovr ? ' (Override)' : ''}` : 'Standard session'}</span><button class="bxs b-red-p" onclick="delHist('${s.id}')">Delete</button></div>
-              </div>` : ''}
+              </div>`; })() : ''}
             </div>`;
           }).join('')}</div>`}
         </section>`;
