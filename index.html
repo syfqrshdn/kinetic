@@ -590,7 +590,47 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.8.1';
+    const APP_VERSION = 'v1.9';
+    const LOAD_CFG_EQUIPS = new Set(['Machine', 'Cable']);
+    const PLATE_MACHINE_IDS = new Set(['ex_q1', 'ex_q2', 'ex_q3', 'ex_q6', 'ex_u1', 'ex_g2', 'ex_g5', 'ex_k1', 'ex_k2']);
+    function supportsLoadConfig(ex) {
+      const m = ex?.liftId ? (findEx(ex.liftId) || ex) : ex;
+      return !!(m && !m.isSbd && !m.isComp && !m.usesBW && LOAD_CFG_EQUIPS.has(m.equip));
+    }
+    function convertUnitVal(val, fromU, toU) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return 0;
+      const f = fromU === 'lb' ? 'lb' : 'kg', t = toU === 'lb' ? 'lb' : 'kg';
+      if (f === t) return n;
+      return f === 'kg' ? +(n * 2.20462).toFixed(2) : +(n / 2.20462).toFixed(2);
+    }
+    function getExLoadConfig(exOrId, userObj = U) {
+      const ex = typeof exOrId === 'string' ? findEx(exOrId) : (exOrId?.liftId ? (findEx(exOrId.liftId) || exOrId) : exOrId);
+      const profU = userObj?.profile?.unit === 'lb' ? 'lb' : 'kg';
+      if (!ex || !supportsLoadConfig(ex)) {
+        const step = ex?.usesBW ? stepBeltW(profU) : ((ex?.isSbd || ex?.isComp || ex?.equip === 'Barbell') ? stepW(profU) : (profU === 'lb' ? 2.5 : 1));
+        return { supported: false, loadType: null, unit: profU, step };
+      }
+      const saved = userObj?.exConfig?.[ex.id] || null;
+      const defType = (ex.equip === 'Cable' || !PLATE_MACHINE_IDS.has(ex.id)) ? 'pin' : 'plate';
+      const loadType = (saved?.loadType === 'plate' || saved?.loadType === 'pin') ? saved.loadType : defType;
+      if (loadType === 'plate') {
+        return { supported: true, loadType: 'plate', unit: profU, step: profU === 'lb' ? 5 : 2.5 };
+      }
+      const pinUnit = (saved?.pinUnit === 'lb' || saved?.pinUnit === 'kg') ? saved.pinUnit : profU;
+      const rawStep = Number(saved?.pinStep);
+      const step = (Number.isFinite(rawStep) && rawStep >= 0.5 && rawStep <= 25) ? rawStep : (pinUnit === 'lb' ? 10 : 5);
+      return { supported: true, loadType: 'pin', unit: pinUnit, step };
+    }
+    function exUnit(exOrId, fallbackU = null, userObj = U) {
+      const cfg = getExLoadConfig(exOrId, userObj);
+      if (cfg.supported && cfg.loadType === 'pin') return cfg.unit;
+      return fallbackU || userObj?.profile?.unit || 'kg';
+    }
+    function isAccDdpActive(userObj = U) {
+      const st = normCoachStyle(userObj?.profile?.coachStyle);
+      return st !== 'strict' || !!userObj?.profile?.strictAccDdp;
+    }
     const FATIGUED_SINGLE_DISCOUNT = 0.96;
     const UNI_EQUIPS = new Set(['Machine', 'Cable', 'Dumbbell']);
     const INHERENT_UNI_IDS = new Set(['ex_l3', 'tri_sa_cab', 'ex_g3', 'ex_a2']);
@@ -878,7 +918,7 @@
     let activeId = null, U = null, draftP = null, draftB = null, askCb = null;
     let savedModalScroll = { winY: 0, boxY: 0 }; // Captured before opening Add-to-Day modal
     const state = {
-      auth: 'signin', tab: 'train', dayId: null, dayManual: false, block: 'Block 1', optCI: false, ovr: false, fullAutoToday: false, includeTaperAcc: false,
+      auth: 'signin', tab: 'train', dayId: null, dayManual: false, block: 'Block 1', optCI: false, ovr: false, fullAutoToday: false, keepAccToday: false, includeTaperAcc: false,
       ci: { sleep: 7.0, fatigue: 2, energy: 4, time: 60, bw: 74, joints: {} },
       libSearch: '', lMuscle: 'All', lEquip: 'All', lastAddDayId: null,
       pSearch: '', pMuscle: 'All', pEquip: 'All', pLift: null, pMetric: 'e1rm', pWin: 'all', pNode: null, pWeekMetric: 'sets',
@@ -904,8 +944,17 @@
       if (bw + floor < st - 0.001) floor = +(floor + st).toFixed(2);
       return Math.max(floor, roundBeltLoad(w, u));
     };
-    const equipStepW = (ex, u) => { const un = u || U?.profile?.unit || 'kg'; if (ex?.usesBW) return stepBeltW(un); if (ex?.isSbd || ex?.isComp || ex?.equip === 'Barbell') return stepW(un); return un === 'lb' ? 2.5 : 1; };
-    const roundEquipLoad = (v, ex, u) => { const n = Number(v); if (Number.isNaN(n)) return 0; if (ex?.usesBW) return roundBeltLoad(n, u); if (n <= 0) return 0; const s = equipStepW(ex, u); return Math.max(s, +(Math.round(n / s) * s).toFixed(1)); };
+    const equipStepW = (ex, u) => {
+      const un = u || exUnit(ex) || U?.profile?.unit || 'kg';
+      if (ex?.usesBW) return stepBeltW(un);
+      if (ex?.isSbd || ex?.isComp || ex?.equip === 'Barbell') return stepW(un);
+      if (supportsLoadConfig(ex)) {
+        const cfg = getExLoadConfig(ex);
+        return cfg.loadType === 'pin' ? cfg.step : (un === 'lb' ? 5 : 2.5);
+      }
+      return un === 'lb' ? 2.5 : 1;
+    };
+    const roundEquipLoad = (v, ex, u) => { const n = Number(v); if (Number.isNaN(n)) return 0; if (ex?.usesBW) return roundBeltLoad(n, u); if (n <= 0) return 0; const s = equipStepW(ex, u); return Math.max(s, +(Math.round(n / s) * s).toFixed(2)); };
     const defaultBW = u => u === 'lb' ? 163 : 74;
     const activeBW = (ses = null) => {
       const u = U?.profile?.unit || 'kg';
@@ -1059,6 +1108,7 @@
       phase: 'intro',
       peakWeekByLift: {},
       peakSysByLift: {},
+      liftTools: {},
       startBaselines: {
         squat: Number(bs?.squat) || 0, bench: Number(bs?.bench) || 0, deadlift: Number(bs?.deadlift) || 0,
         muscleup: isValidBaseline('muscleup', bs?.muscleup) ? Number(bs.muscleup) : null,
@@ -1077,6 +1127,7 @@
         ...def, ...rawBs, cycleMode, phase,
         peakWeekByLift: (rawBs.peakWeekByLift && typeof rawBs.peakWeekByLift === 'object' && !Array.isArray(rawBs.peakWeekByLift)) ? { ...rawBs.peakWeekByLift } : {},
         peakSysByLift: (rawBs.peakSysByLift && typeof rawBs.peakSysByLift === 'object' && !Array.isArray(rawBs.peakSysByLift)) ? { ...rawBs.peakSysByLift } : {},
+        liftTools: (rawBs.liftTools && typeof rawBs.liftTools === 'object' && !Array.isArray(rawBs.liftTools)) ? JSON.parse(JSON.stringify(rawBs.liftTools)) : {},
         startBaselines: { ...def.startBaselines, ...(rawBs.startBaselines || {}) }
       };
     }
@@ -1097,12 +1148,14 @@
       const days = ['1','2','3'].map(l => ({ id: uid('d'), name: `Day ${l}`, weekday: null, sbdSlots: [], items: [] }));
       return {
         v: 8, id, username: name, onboarded: false,
-        profile: { displayName: name, unit: 'kg', bw: 74, weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], trainMode: 'hyp', isPowerlifter: false, sbdMode: 'auto', coachStyle: 'guided', sysSens: 1.0, autoRegLoad: false, restMode: 'auto', manualRestSec: 180, compDate: null, compName: '', ttpHistory: defTtpHistory() },
-        sbdPrefs: { avoidSingles: false, fastSessions: false, volPref: 'Moderate', method: 'anchor', levers: { topReps: 1, topPos: 'fresh', progStyle: 'straight' }, freq: { squat: 1, bench: 2, deadlift: 1, muscleup: 2, pullup: 2, dip: 2 } },
+        profile: { displayName: name, unit: 'kg', bw: 74, weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], trainMode: 'hyp', isPowerlifter: false, sbdMode: 'auto', coachStyle: 'guided', fullAutoAcc: 'ai', strictAccDdp: false, sysSens: 1.0, autoRegLoad: false, restMode: 'auto', manualRestSec: 180, compDate: null, compName: '', ttpHistory: defTtpHistory() },
+        sbdPrefs: { avoidSingles: false, fastSessions: false, volPref: 'Moderate', method: 'anchor', levers: { topReps: 1, topPos: 'fresh', progStyle: 'straight' }, autoExcluded: {}, freq: { squat: 1, bench: 2, deadlift: 1, muscleup: 2, pullup: 2, dip: 2 } },
         sbdBaselines: defBase(),
         blockState: defBlockState(null, 'adaptive'),
+        blockHistory: [],
         schedule: {},
         exNotes: {},
+        exConfig: {},
         rpeTable: JSON.parse(JSON.stringify(DEF_RPE)),
         rpeTables: defRpeTables(),
         customEx: [], days, activeSession: null, history: []
@@ -1115,6 +1168,8 @@
       merged.trainMode = ['hyp', 'pl', 'sl', 'hybrid'].includes(rawProf?.trainMode) ? rawProf.trainMode : (legacyPl ? 'pl' : 'hyp');
       merged.isPowerlifter = merged.trainMode !== 'hyp';
       merged.coachStyle = normCoachStyle(rawProf?.coachStyle);
+      merged.fullAutoAcc = rawProf?.fullAutoAcc === 'keep' ? 'keep' : 'ai';
+      merged.strictAccDdp = !!rawProf?.strictAccDdp;
       merged.bw = (Number(rawProf?.bw) > 20) ? +Number(rawProf.bw).toFixed(1) : defaultBW(u);
       merged.autoRegLoad = !!rawProf?.autoRegLoad;
       merged.restMode = rawProf?.restMode === 'manual' ? 'manual' : 'auto';
@@ -1143,11 +1198,13 @@
         return {
           ...b, ...p,
           profile: prof,
-          sbdPrefs: { ...b.sbdPrefs, ...(p.sbdPrefs || {}), levers: { ...b.sbdPrefs.levers, ...(p.sbdPrefs?.levers || {}) }, freq: { ...b.sbdPrefs.freq, ...(p.sbdPrefs?.freq || {}) } },
+          sbdPrefs: { ...b.sbdPrefs, ...(p.sbdPrefs || {}), levers: { ...b.sbdPrefs.levers, ...(p.sbdPrefs?.levers || {}) }, autoExcluded: { ...(p.sbdPrefs?.autoExcluded || {}) }, freq: { ...b.sbdPrefs.freq, ...(p.sbdPrefs?.freq || {}) } },
           sbdBaselines: sb,
           blockState: bs,
+          blockHistory: Array.isArray(p.blockHistory) ? p.blockHistory.slice(-16) : [],
           schedule: (p.schedule && typeof p.schedule === 'object' && !Array.isArray(p.schedule)) ? p.schedule : {},
           exNotes: (p.exNotes && typeof p.exNotes === 'object' && !Array.isArray(p.exNotes)) ? p.exNotes : {},
+          exConfig: (p.exConfig && typeof p.exConfig === 'object' && !Array.isArray(p.exConfig)) ? p.exConfig : {},
           rpeTable: p.rpeTable || b.rpeTable,
           rpeTables: migrateRpeTables(p.rpeTables, p.rpeTable),
           customEx: Array.isArray(p.customEx) ? p.customEx : [],
@@ -1566,7 +1623,7 @@
           const valid = ex.sets.filter(st => st.ctxTag !== 'miss');
           let best = valid[0];
           valid.forEach(st => { if ((st.e1rm ?? -9999) > (best.e1rm ?? -9999)) best = st; });
-          return { date: s.date, bw: s.bw, best, etype: ex.effortType || ((ex.isSbd || ex.isComp) ? 'RPE' : 'RIR') };
+          return { date: s.date, bw: s.bw, unit: ex.unit || s.unit || U?.profile?.unit || 'kg', loadType: ex.loadType || null, best, etype: ex.effortType || ((ex.isSbd || ex.isComp) ? 'RPE' : 'RIR') };
         }
       }
       return null;
@@ -1778,6 +1835,768 @@
         }
       });
     }
+    // =========================================================================
+    // v1.9 PASSIVE BLOCK-TO-BLOCK STRATEGY MEMORY ("EMERGING STRATEGIES")
+    // =========================================================================
+    function recordBlockExecution(rec, userObj = U) {
+      if (!rec || !userObj?.blockState) return;
+      const bs = userObj.blockState;
+      if (!bs.liftTools || typeof bs.liftTools !== 'object') bs.liftTools = {};
+      const rScore = Number(rec.readiness?.score);
+      (rec.exercises || []).forEach(ex => {
+        const meta = findEx(ex.liftId), k = meta?.compKey;
+        if (!k || !(ex.sets || []).length) return;
+        if (!bs.liftTools[k]) {
+          bs.liftTools[k] = { exposures: 0, progCounts: {}, topCounts: {}, varUses: 0, rpeDriftSum: 0, rpeDriftN: 0, missCount: 0, techCount: 0, readySum: 0, readyN: 0 };
+        }
+        const lt = bs.liftTools[k];
+        lt.exposures++;
+        if (ex.liftId !== SBD_MAIN[k]) lt.varUses++;
+        if (Number.isFinite(rScore)) { lt.readySum += rScore; lt.readyN++; }
+        const sets = ex.sets || [];
+        let style = 'straight';
+        if (sets.some(st => st.cluster)) style = 'cluster';
+        else if (sets.some(st => st.asc)) style = 'ascending';
+        lt.progCounts[style] = (lt.progCounts[style] || 0) + 1;
+        const topSet = sets.find(st => st.top);
+        const topAnc = !topSet ? 'none' : (topSet.topPos === 'fatigued' ? 'fatigued_1' : (Number(topSet.reps) > 1 ? 'fresh_multi' : 'fresh_1'));
+        lt.topCounts[topAnc] = (lt.topCounts[topAnc] || 0) + 1;
+        sets.forEach(st => {
+          if (st.ctxTag === 'miss') { lt.missCount++; return; }
+          if (st.ctxTag === 'tech') lt.techCount++;
+          if (st.targetRpe != null && Number.isFinite(Number(st.targetRpe))) {
+            const logRpe = (ex.effortType || 'RPE') === 'RIR' ? (10 - Number(st.effort)) : Number(st.effort);
+            lt.rpeDriftSum += (logRpe - Number(st.targetRpe));
+            lt.rpeDriftN++;
+          }
+        });
+      });
+    }
+
+    function dominantMapKey(obj, fallback) {
+      let bestK = fallback, bestV = -1;
+      Object.entries(obj || {}).forEach(([k, v]) => { if (Number(v) > bestV) { bestV = Number(v); bestK = k; } });
+      return bestK;
+    }
+
+    function fmtStrategyLabel(s) {
+      if (!s) return 'Standard';
+      const parts = [];
+      if (s.progStyle === 'ascending') parts.push('Ascending');
+      else if (s.progStyle === 'cluster') parts.push('Cluster');
+      else {
+        const mNm = SBD_METHODS.find(x => x.id === s.method)?.name;
+        parts.push(mNm ? mNm.split(' ')[0] : 'Straight');
+      }
+      if (s.topAnchor === 'fatigued_1') parts.push('Fatigued 1×1');
+      else if (s.topAnchor === 'fresh_1') parts.push('Fresh 1×1');
+      else if (s.topAnchor === 'fresh_multi') parts.push('Top 1×2–5');
+      if (s.usedVariation) parts.push('Variation');
+      if (s.freq) parts.push(`${s.freq}×/wk`);
+      return parts.join(' · ');
+    }
+
+    function archiveCompletedBlock(completedNum, bs, userObj = U) {
+      if (!bs || !userObj) return null;
+      if (!Array.isArray(userObj.blockHistory)) userObj.blockHistory = [];
+      const u = userObj.profile?.unit || 'kg';
+      const bw = Number(userObj.profile?.bw) > 20 ? Number(userObj.profile.bw) : defaultBW(u);
+      const keys = activeCompKeys(getTrainMode(userObj.profile));
+      const weeks = Math.max(1, Number(bs.weekNum) || 1);
+      const { best } = computeBlockBestSbd(completedNum);
+      const lifts = {};
+      let hasAnyLiftData = false;
+
+      keys.forEach(k => {
+        const cm = COMP_META[k], usesBW = !!cm?.usesBW;
+        const lt = bs.liftTools?.[k] || {};
+        const h = analyzeLiftHistory(k, userObj);
+        const startRaw = isValidBaseline(k, bs.startBaselines?.[k]) ? Number(bs.startBaselines[k]) : null;
+        const startSys = startRaw !== null ? ((usesBW ? bw : 0) + startRaw) : 0;
+        const peakSysFromBs = Number(bs.peakSysByLift?.[k]) || 0;
+        const peakSysFromHist = best[k] !== null ? ((usesBW ? bw : 0) + Number(best[k])) : 0;
+        const peakSys = Math.max(peakSysFromBs, peakSysFromHist);
+        const peakWeek = Math.max(1, Number(bs.peakWeekByLift?.[k]) || weeks);
+        const exposures = Math.max(Number(lt.exposures) || 0, peakSys > 0 ? 1 : 0);
+        if (exposures <= 0 && peakSys <= 0) return;
+        hasAnyLiftData = true;
+        const gainPct = (startSys > 0 && peakSys > 0) ? +(((peakSys - startSys) / startSys) * 100).toFixed(2) : 0;
+        const gainPctPerWeek = +(gainPct / Math.max(1, peakWeek)).toFixed(3);
+        const avgRpeDrift = lt.rpeDriftN ? +(lt.rpeDriftSum / lt.rpeDriftN).toFixed(2) : (h.avgRpeDrift || 0);
+        const missCount = Number(lt.missCount) || 0;
+        const techCount = Number(lt.techCount) || 0;
+        const jointFlareCount = h.delayedJointFlare ? 1 : 0;
+        const avgReady = lt.readyN ? Math.round(lt.readySum / lt.readyN) : 85;
+        const freq = Math.max(1, Number(userObj.sbdPrefs?.freq?.[k]) || 1);
+        const method = userObj.sbdPrefs?.method || 'anchor';
+        const progStyle = dominantMapKey(lt.progCounts, 'straight');
+        const topAnchor = dominantMapKey(lt.topCounts, 'fresh_1');
+        const usedVariation = (Number(lt.varUses) || 0) >= Math.max(1, Math.ceil(exposures * 0.4));
+        const score = +((gainPctPerWeek * 10) - Math.max(0, avgRpeDrift - 0.4) * 3 - (missCount * 1.5) - (jointFlareCount * 3.0)).toFixed(2);
+        const qualifying = weeks >= 2 && exposures >= 3 && startSys > 0 && peakSys > 0;
+        lifts[k] = {
+          freq, method, progStyle, topAnchor, usedVariation,
+          startSys: +startSys.toFixed(1), peakSys: +peakSys.toFixed(1),
+          gainPct, gainPctPerWeek, peakWeek, avgRpeDrift, missCount, techCount,
+          jointFlareCount, avgReady, exposures, score, qualifying
+        };
+      });
+
+      if (!hasAnyLiftData) return null;
+      const entry = {
+        blockNum: completedNum,
+        endedAt: new Date().toISOString(),
+        weeks,
+        mode: getTrainMode(userObj.profile),
+        method: userObj.sbdPrefs?.method || 'anchor',
+        coachStyle: normCoachStyle(userObj.profile?.coachStyle),
+        lifts
+      };
+      userObj.blockHistory = userObj.blockHistory.filter(b => b.blockNum !== completedNum);
+      userObj.blockHistory.push(entry);
+      if (userObj.blockHistory.length > 16) userObj.blockHistory = userObj.blockHistory.slice(-16);
+      return entry;
+    }
+
+    function getLiftStrategySummary(compKey, userObj = U) {
+      const hist = Array.isArray(userObj?.blockHistory) ? userObj.blockHistory : [];
+      const all = [];
+      hist.forEach(b => {
+        const l = b?.lifts?.[compKey];
+        if (!l) return;
+        all.push({ blockNum: b.blockNum, endedAt: b.endedAt, weeks: b.weeks, ...l, label: fmtStrategyLabel(l) });
+      });
+      const qual = all.filter(x => x.qualifying);
+      const ready = qual.length >= 2;
+      const sorted = [...qual].sort((a, b) => b.score - a.score || b.gainPctPerWeek - a.gainPctPerWeek);
+      const best = sorted[0] || null;
+      const latest = all[all.length - 1] || null;
+      let consecStalls = 0;
+      for (let i = all.length - 1; i >= 0; i--) {
+        if (all[i].qualifying && all[i].gainPct <= 0.5) consecStalls++;
+        else break;
+      }
+      return { totalBlocks: all.length, qualifyingCount: qual.length, ready, best, latest, consecStalls, history: all };
+    }
+
+    // =========================================================================
+    // v1.9 FULL AUTO EVIDENCE-BASED FREQUENCY ALLOCATOR
+    // =========================================================================
+    function computeAutoCompFreq(userObj = U) {
+      const mode = getTrainMode(userObj?.profile);
+      const keys = activeCompKeys(mode);
+      const nDays = Math.max(1, (userObj?.days || []).length || Number(userObj?.profile?.weeklyDays) || 3);
+      const timeCap = Number(userObj?.profile?.timeCap) || 60;
+      const fastClock = !!(userObj?.sbdPrefs?.fastSessions || timeCap <= 45);
+      const sysSens = Number(userObj?.profile?.sysSens) || 1.0;
+      const jStr = (userObj?.profile?.jointFlags || []).join(' ').toLowerCase();
+      const upJoint = /(elbow|shoulder|wrist|pec|tricep)/.test(jStr);
+      const loJoint = /(knee|hip|back|lumbar|ham|groin)/.test(jStr);
+      const acwrState = computeCentralACWR(userObj, false);
+      const acwrHigh = !!(acwrState.ready && acwrState.acwr >= 1.35);
+      const excluded = userObj?.sbdPrefs?.autoExcluded || {};
+      const freq = { ...(userObj?.sbdPrefs?.freq || {}) };
+      const reasons = {};
+
+      const activeKeys = keys.filter(k => !excluded[k]);
+      keys.forEach(k => {
+        if (excluded[k]) { freq[k] = 0; reasons[k] = 'Excluded'; return; }
+        const h = analyzeLiftHistory(k, userObj);
+        const strat = getLiftStrategySummary(k, userObj);
+        const isUp = ['bench', 'dip', 'pullup', 'muscleup'].includes(k);
+        const hasJointFlag = (isUp && upJoint) || (!isUp && loJoint);
+        const maxBand = k === 'deadlift' ? Math.min(2, nDays) : Math.min(3, nDays);
+
+        // Evidence-based baseline: Deadlift 1x (high axial fatigue); Squat 2x on >=3d (1x on 2d/high stress); Upper & MU 2x (skill frequency)
+        let f = 1;
+        if (k === 'deadlift') f = 1;
+        else if (k === 'squat') f = (nDays >= 3 && sysSens < 1.25 && !fastClock) ? 2 : 1;
+        else f = nDays >= 2 ? 2 : 1;
+
+        let why = 'Base';
+        const protectiveTrim = acwrHigh || h.delayedJointFlare || (hasJointFlag && sysSens >= 1.2) || (h.effErrCount >= 2 && h.avgEffError >= 0.75);
+        const cleanPlateau = h.count >= 3 && h.spanDays >= 21 && h.gainPct !== null && h.gainPct <= 0.5 && h.avgEffError <= 0.35 && !h.hasRecentMiss;
+
+        if (protectiveTrim) {
+          if (f > 1) {
+            f = Math.max(1, f - 1);
+            why = acwrHigh ? 'ACWR −1×' : h.delayedJointFlare ? 'Joint −1×' : 'Recovery −1×';
+          } else {
+            why = acwrHigh ? 'ACWR Hold' : h.delayedJointFlare ? 'Joint Guard' : 'Base';
+          }
+        } else if (strat.ready && strat.best && strat.best.score > 0 && strat.best.freq >= 1) {
+          const targetF = Math.max(1, Math.min(maxBand, strat.best.freq));
+          if (k === 'deadlift' && targetF > 1 && (nDays < 4 || sysSens > 1.05 || loJoint)) {
+            f = 1; why = 'Axial Cap';
+          } else {
+            f = targetF; why = 'Best Responder';
+          }
+        } else if (cleanPlateau) {
+          const canBumpDl = k !== 'deadlift' || (nDays >= 4 && sysSens <= 1.05 && !loJoint);
+          if (canBumpDl && f < maxBand) {
+            f = Math.min(maxBand, f + 1);
+            why = 'Plateau +1×';
+          }
+        } else if (nDays >= 4 && !fastClock && sysSens <= 1.0 && (k === 'bench' || k === 'muscleup') && mode !== 'hybrid') {
+          f = Math.min(maxBand, 3);
+          why = 'Skill Freq';
+        }
+
+        freq[k] = Math.max(1, Math.min(maxBand, f));
+        reasons[k] = why;
+      });
+
+      // Slot budget cap (especially Hybrid 6-lift mode & tight time caps) so sessions stay realistic
+      const budget = fastClock
+        ? Math.max(activeKeys.length, Math.round(nDays * 1.5))
+        : Math.max(activeKeys.length, nDays * 2);
+      let total = activeKeys.reduce((a, k) => a + (Number(freq[k]) || 0), 0);
+      const trimOrder = ['deadlift', 'squat', 'dip', 'pullup', 'bench', 'muscleup'];
+      let guard = 0;
+      while (total > budget && guard++ < 12) {
+        let trimmed = false;
+        for (const tk of trimOrder) {
+          if (activeKeys.includes(tk) && freq[tk] > 1) {
+            freq[tk]--;
+            total--;
+            reasons[tk] = mode === 'hybrid' ? 'Hybrid Cap' : 'Clock Cap';
+            trimmed = true;
+            break;
+          }
+        }
+        if (!trimmed) break;
+      }
+      return { freq, reasons, budget, total };
+    }
+
+    function applyAutoFreqIfNeeded(silent = true) {
+      if (!U || !hasCompMode() || U.profile.sbdMode !== 'auto') return false;
+      if (normCoachStyle(U.profile.coachStyle) !== 'full') return false;
+      const { freq } = computeAutoCompFreq(U);
+      U.sbdPrefs.freq = { ...(U.sbdPrefs.freq || {}), ...freq };
+      applySbdMethod(U.sbdPrefs.method || 'polarized', true);
+      if (!silent) toast('Full Auto updated weekly lift frequencies', 'mint');
+      return true;
+    }
+
+    function togAutoExcludeLift(liftKey) {
+      if (!U.sbdPrefs.autoExcluded) U.sbdPrefs.autoExcluded = {};
+      U.sbdPrefs.autoExcluded[liftKey] = !U.sbdPrefs.autoExcluded[liftKey];
+      applyAutoFreqIfNeeded(true);
+      save(); renderKeepScroll();
+      const lbl = COMP_META[liftKey]?.short || liftKey;
+      toast(U.sbdPrefs.autoExcluded[liftKey] ? `${lbl} excluded (0×)` : `${lbl} re-enabled for Full Auto`, 'blue');
+    }
+
+    // =========================================================================
+    // v1.9 TELEMETRY-DRIVEN DYNAMIC DOUBLE PROGRESSION (DDP) FOR ACCESSORIES
+    // =========================================================================
+    function parseRepRange(raw) {
+      const s = String(raw || '6-10').trim();
+      const mRange = s.match(/(\d+)\s*[-–—]\s*(\d+)/);
+      if (mRange) {
+        const a = Math.max(1, parseInt(mRange[1], 10)), b = Math.max(a, parseInt(mRange[2], 10));
+        return { lo: a, hi: b };
+      }
+      const mPlus = s.match(/(\d+)\s*\+/);
+      if (mPlus) {
+        const a = Math.max(1, parseInt(mPlus[1], 10));
+        return { lo: a, hi: a + 4 };
+      }
+      const mOne = s.match(/(\d+)/);
+      const n = mOne ? Math.max(1, parseInt(mOne[1], 10)) : 8;
+      return { lo: n, hi: n };
+    }
+
+    function analyzeAccessoryHistory(liftId, targetUnit, userObj = U) {
+      const meta = findEx(liftId), usesBW = !!meta?.usesBW;
+      const profU = userObj?.profile?.unit || 'kg';
+      const tU = targetUnit || exUnit(meta || liftId, profU, userObj);
+      const hist = (userObj?.history || []).filter(s => !s.isSample).slice().sort((a, b) => new Date(a.date) - new Date(b.date));
+      const exposures = [];
+
+      hist.forEach(s => {
+        const ts = new Date(s.date).getTime();
+        const sesU = s.unit || profU;
+        const sesBW = Number(s.bw) > 20 ? Number(s.bw) : (Number(userObj?.profile?.bw) > 20 ? Number(userObj.profile.bw) : defaultBW(sesU));
+        (s.exercises || []).forEach(ex => {
+          if (ex.liftId !== liftId || !(ex.sets || []).length) return;
+          const logU = ex.unit || sesU;
+          const et = ex.effortType || 'RIR';
+          const validSets = ex.sets.filter(st => st.ctxTag !== 'miss');
+          if (!validSets.length) return;
+
+          // Group unilateral L/R pairs into slot-level records (limiting side governs)
+          const slotSets = [];
+          for (let i = 0; i < validSets.length; i++) {
+            const cur = validSets[i], nx = validSets[i + 1];
+            const toRpe = v => et === 'RIR' ? snapHalf(10 - Number(v ?? 1), 4.5, 10) : snapHalf(Number(v ?? 8), 4.5, 10);
+            if (cur.side === 'L' && nx?.side === 'R') {
+              const wL = usesBW ? Number(cur.weight) : convertUnitVal(cur.weight, logU, tU);
+              const wR = usesBW ? Number(nx.weight) : convertUnitVal(nx.weight, logU, tU);
+              const rL = Number(cur.reps) || 1, rR = Number(nx.reps) || 1;
+              const rpeL = toRpe(cur.effort), rpeR = toRpe(nx.effort);
+              const planRpe = cur.targetRpe != null ? Number(cur.targetRpe) : null;
+              slotSets.push({
+                w: Math.min(wL, wR), r: Math.min(rL, rR), rpe: Math.max(rpeL, rpeR),
+                targetRpe: planRpe, planW: cur.planW != null ? (usesBW ? Number(cur.planW) : convertUnitVal(cur.planW, logU, tU)) : null,
+                loggedAt: nx.loggedAt || cur.loggedAt || null
+              });
+              i++;
+            } else {
+              const w = usesBW ? Number(cur.weight) : convertUnitVal(cur.weight, logU, tU);
+              slotSets.push({
+                w, r: Number(cur.reps) || 1, rpe: toRpe(cur.effort),
+                targetRpe: cur.targetRpe != null ? Number(cur.targetRpe) : null,
+                planW: cur.planW != null ? (usesBW ? Number(cur.planW) : convertUnitVal(cur.planW, logU, tU)) : null,
+                loggedAt: cur.loggedAt || null
+              });
+            }
+          }
+
+          let bestE1 = 0, driftSum = 0, driftN = 0, loadRealSum = 0, loadRealN = 0;
+          const restGaps = [];
+          slotSets.forEach((st, idx) => {
+            const e1 = calcTotalSysE1RM(st.w, st.r, st.rpe, 'RPE', usesBW, sesBW, liftId);
+            if (e1 > bestE1) bestE1 = e1;
+            if (st.targetRpe != null) { driftSum += (st.rpe - st.targetRpe); driftN++; }
+            if (st.planW != null && st.planW > 0 && st.w > 0) { loadRealSum += (st.w / st.planW); loadRealN++; }
+            if (idx > 0 && st.loggedAt && slotSets[idx - 1]?.loggedAt) {
+              const dt = (Number(st.loggedAt) - Number(slotSets[idx - 1].loggedAt)) / 1000;
+              if (dt >= 15 && dt <= 600) restGaps.push(dt);
+            }
+          });
+          exposures.push({
+            ts, bw: sesBW, bestE1, sets: slotSets,
+            avgDrift: driftN ? +(driftSum / driftN).toFixed(2) : null,
+            loadReal: loadRealN ? +(loadRealSum / loadRealN).toFixed(3) : null,
+            medRest: restGaps.length ? Math.round(medianNum(restGaps)) : null
+          });
+        });
+      });
+
+      const latest = exposures[exposures.length - 1] || null;
+      const prev = exposures.length >= 2 ? exposures[exposures.length - 2] : null;
+      const recent = exposures.slice(-3);
+      const daysSinceLatest = latest ? +((Date.now() - latest.ts) / 864e5).toFixed(1) : null;
+      const layoffReturn = daysSinceLatest !== null && daysSinceLatest >= 14;
+      const rests = recent.map(e => e.medRest).filter(v => v !== null);
+      const medRestSec = rests.length ? Math.round(medianNum(rests)) : null;
+      const rushedRest = medRestSec !== null && medRestSec < 60;
+      const drifts = recent.map(e => e.avgDrift).filter(v => v !== null);
+      const avgDrift = drifts.length ? +(drifts.reduce((a, v) => a + v, 0) / drifts.length).toFixed(2) : 0;
+      const consecOvershoot = !!(latest && prev && latest.avgDrift !== null && prev.avgDrift !== null && latest.avgDrift >= 1.0 && prev.avgDrift >= 1.0);
+      const spanDays = recent.length >= 3 ? (recent[recent.length - 1].ts - recent[0].ts) / 864e5 : 0;
+      const gainPct = (recent.length >= 3 && recent[0].bestE1 > 0) ? +(((recent[recent.length - 1].bestE1 - recent[0].bestE1) / recent[0].bestE1) * 100).toFixed(2) : null;
+      const stalled = recent.length >= 3 && spanDays >= 14 && gainPct !== null && gainPct <= 0.5 && avgDrift <= 0.5;
+      return { count: exposures.length, latest, prev, daysSinceLatest, layoffReturn, medRestSec, rushedRest, avgDrift, consecOvershoot, gainPct, stalled };
+    }
+
+    function computeAccessoryTargets(it, ex, ready, sesBW, userObj = U) {
+      const cfg = getExLoadConfig(ex, userObj);
+      const exU = exUnit(ex, userObj?.profile?.unit || 'kg', userObj);
+      const { lo, hi } = parseRepRange(it.repRange);
+      const et = it.effortType || 'RIR';
+      const targetEff = Number(it.effort ?? 1);
+      const targetRpe = et === 'RIR' ? snapHalf(10 - targetEff, 4.5, 10) : snapHalf(targetEff, 4.5, 10);
+      const nSets = Math.max(1, Number(it.sets) || 1);
+      const eqStep = equipStepW(ex, exU);
+      const defW = ex.usesBW ? 0 : (cfg.loadType === 'pin' ? (exU === 'lb' ? 40 : 20) : (exU === 'lb' ? 50 : 25));
+
+      const h = analyzeAccessoryHistory(ex.id, exU, userObj);
+      const ddpOn = isAccDdpActive(userObj);
+      const last = h.latest;
+
+      // Manual Per-Set plan always wins untouched
+      if (Array.isArray(it.setPlan) && it.setPlan.length) {
+        const seedW = last?.sets?.[0]?.w != null ? roundEquipLoad(last.sets[0].w, ex, exU) : defW;
+        const rows = it.setPlan.map(sp => {
+          const w = (sp.w !== '' && sp.w != null) ? Number(sp.w) : seedW;
+          const r = Math.max(1, Math.round(Number(sp.r) || lo));
+          const e = et === 'RIR' ? snapHalf(sp.eff ?? 1, 0, 6) : snapHalf(sp.eff ?? 8, 4.5, 10);
+          return { w, r, e, planW: w, planR: r, planE: e, ddpAction: 'manual' };
+        });
+        return { rows, ddpNote: null, ddpAction: 'manual', exU, cfg, stalled: false };
+      }
+
+      // First exposure: seed defaults
+      if (!last || !last.sets.length) {
+        const rows = Array.from({ length: nSets }, () => ({ w: defW, r: lo, e: targetEff, planW: defW, planR: lo, planE: targetEff, ddpAction: 'seed' }));
+        return { rows, ddpNote: null, ddpAction: 'seed', exU, cfg, stalled: false };
+      }
+
+      // Strict mode with DDP toggled OFF: reproduce last session's exact weight & reps with zero nudges
+      if (!ddpOn) {
+        const rows = Array.from({ length: nSets }, (_, i) => {
+          const ps = last.sets[Math.min(i, last.sets.length - 1)];
+          const w = ex.usesBW ? roundBeltLoad(ps.w, exU) : roundEquipLoad(ps.w, ex, exU);
+          const r = Math.max(1, Math.round(ps.r || lo));
+          return { w, r, e: targetEff, planW: w, planR: r, planE: targetEff, ddpAction: 'strict_hold' };
+        });
+        return { rows, ddpNote: null, ddpAction: 'strict_hold', exU, cfg, stalled: false };
+      }
+
+      // Telemetry-Driven Dynamic Double Progression
+      const recMap = (userObj === U) ? computeMuscleRecovery() : {};
+      const localRec = recMap[ex.muscle] || null;
+      const localFatigued = !!(localRec && localRec.pct < 65);
+      const readySuppressed = !!(ready && ready.status !== 'green');
+      const prev2Sets = h.prev?.sets || [];
+
+      let bumped = 0, repClimbed = 0, bridged = false, steppedDown = 0, primaryAction = 'consolidate', firstBumpW = null;
+      const rows = Array.from({ length: nSets }, (_, i) => {
+        const ps = last.sets[Math.min(i, last.sets.length - 1)];
+        const ps2 = prev2Sets.length ? prev2Sets[Math.min(i, prev2Sets.length - 1)] : null;
+        let baseW = ps.w;
+        if (ex.usesBW) {
+          const bwDelta = sesBW - (last.bw || sesBW);
+          baseW = clampBeltFloor(roundBeltLoad(ps.w - bwDelta, exU), sesBW, exU);
+        } else {
+          baseW = roundEquipLoad(ps.w, ex, exU);
+        }
+        const prevR = Math.max(1, Math.round(ps.r || lo));
+        const prevRpe = Number(ps.rpe) || targetRpe;
+
+        let inc = eqStep;
+        if (!ex.usesBW && cfg.loadType !== 'pin' && baseW >= (exU === 'lb' ? 200 : 100)) {
+          inc = Math.max(eqStep, roundEquipLoad(baseW * 0.025, ex, exU));
+        }
+        const needsBridge = !ex.usesBW && baseW > 0 && (inc / baseW) > 0.075;
+        const effHi = needsBridge ? hi + 2 : hi;
+        if (needsBridge && prevR >= hi && prevR < effHi) bridged = true;
+
+        let nextW = baseW, nextR = prevR, act = 'consolidate';
+        if (h.layoffReturn) {
+          act = 'layoff_hold';
+        } else if (localFatigued || readySuppressed) {
+          nextR = Math.min(effHi, Math.max(lo, prevR));
+          act = 'recovery_hold';
+        } else if (prevR >= effHi && prevRpe <= targetRpe + 0.5) {
+          nextW = ex.usesBW ? roundBeltLoad(baseW + inc, exU) : roundEquipLoad(baseW + inc, ex, exU);
+          nextR = lo;
+          act = 'bump_load';
+          bumped++;
+          if (firstBumpW === null) firstBumpW = nextW;
+        } else if (prevR < effHi && prevRpe <= targetRpe + 0.5 && !h.consecOvershoot) {
+          nextR = Math.min(effHi, prevR + 1);
+          act = 'add_rep';
+          repClimbed++;
+        } else if (prevR < lo - 1 && ps2 && ps2.r < lo - 1 && !h.rushedRest) {
+          nextW = ex.usesBW ? clampBeltFloor(baseW - inc, sesBW, exU) : Math.max(eqStep, roundEquipLoad(baseW - inc, ex, exU));
+          nextR = lo;
+          act = 'step_down';
+          steppedDown++;
+        } else {
+          nextR = Math.max(lo, prevR);
+          act = 'consolidate';
+        }
+        if (i === 0) primaryAction = act;
+        return { w: nextW, r: nextR, e: targetEff, planW: nextW, planR: nextR, planE: targetEff, ddpAction: act };
+      });
+
+      let ddpNote = null;
+      if (h.layoffReturn) ddpNote = 'DDP · Returning after 14d+ gap — hold load';
+      else if (localFatigued) ddpNote = `DDP · Holding load (${ex.muscle} ${localRec.pct}% recovering)`;
+      else if (readySuppressed) ddpNote = `DDP · Holding load (${ready.status} readiness)`;
+      else if (bumped > 0) ddpNote = `DDP · +${fmtBeltWeight(firstBumpW, ex.usesBW, exU, true)} → Reset to ${lo} reps`;
+      else if (bridged) ddpNote = `DDP · Micro-rep bridge (+2 reps before next ${cfg.loadType === 'pin' ? 'pin' : 'load'} jump)`;
+      else if (repClimbed > 0) ddpNote = `DDP · Hold ${fmtBeltWeight(rows[0].w, ex.usesBW, exU, true)} · Aim +1 rep (${rows[0].r})`;
+      else if (steppedDown > 0) ddpNote = `DDP · Stepped load down to rebuild ${lo}–${hi} reps`;
+      else if (h.stalled) ddpNote = 'DDP · Stalled 3+ sessions — consider rep shift or swap';
+      else if (h.rushedRest) ddpNote = 'DDP · Hold load (short rest <60s last session)';
+      else if (h.consecOvershoot) ddpNote = 'DDP · Consolidate load & RIR';
+
+      return { rows, ddpNote, ddpAction: primaryAction, exU, cfg, stalled: h.stalled };
+    }
+
+
+    // =========================================================================
+    // v1.9 FULL AUTO ACCESSORY CONTROL (SPORT-SPECIFIC PRIORITY + TIME TRIAGE)
+    // =========================================================================
+    const SPORT_ACC_PRIORITY = {
+      pl: {
+        Quads: 40, Glutes: 40, Hamstrings: 40, Chest: 40, Triceps: 40, 'Upper Back': 40,
+        Adductors: 22, Lats: 22, Shoulders: 22,
+        Biceps: 8, 'Calves/Core': 8
+      },
+      sl: {
+        Lats: 40, Chest: 40, Triceps: 40, Quads: 40, 'Upper Back': 40,
+        Biceps: 24, Shoulders: 24, Glutes: 24, Adductors: 24,
+        Hamstrings: 8, 'Calves/Core': 8
+      },
+      hybrid: {
+        Quads: 40, Lats: 40, Chest: 40, Triceps: 40, Glutes: 40, 'Upper Back': 40,
+        Hamstrings: 24, Shoulders: 24, Biceps: 24, Adductors: 24,
+        'Calves/Core': 8
+      },
+      hyp: {
+        Quads: 30, Hamstrings: 30, Glutes: 30, Adductors: 30, Chest: 30, Lats: 30,
+        'Upper Back': 30, Shoulders: 30, Biceps: 30, Triceps: 30, 'Calves/Core': 30
+      }
+    };
+    const SPORT_ACC_POOL = {
+      squat:    ['ex_q4', 'ex_q3', 'ex_a1'],
+      bench:    ['ex_c1', 'tri_pd_bar', 'ex_u1'],
+      deadlift: ['ex_h3', 'ex_g2', 'ex_u1'],
+      muscleup: ['ex_l2', 'tri_pd_bar', 'ex_u1'],
+      pullup:   ['ex_l2', 'ex_b3', 'ex_u1'],
+      dip:      ['ex_c1', 'tri_oh_cab', 'ex_s3']
+    };
+    function jointMatchesAcc(jointName, ex) {
+      if (!jointName || !ex) return false;
+      const jl = String(jointName).toLowerCase(), m = ex.muscle;
+      if (/(elbow|wrist|tricep)/.test(jl) && ['Chest', 'Triceps', 'Biceps', 'Lats', 'Upper Back'].includes(m)) return true;
+      if (/(shoulder|pec)/.test(jl) && ['Chest', 'Shoulders', 'Lats', 'Triceps'].includes(m)) return true;
+      if (/(knee|quad)/.test(jl) && m === 'Quads') return true;
+      if (/(back|hip|lumbar|ham|groin|glute)/.test(jl) && (['Hamstrings', 'Glutes', 'Adductors'].includes(m) || (ex.overlap === 'hinge' || ex.overlap === 'squat'))) return true;
+      return false;
+    }
+    function estimateSbdSlotMin(sl) {
+      if (!sl || sl.restOnly) return 3;
+      const ts = (Array.isArray(sl.setPlan) && sl.setPlan.length)
+        ? sl.setPlan.length
+        : (slotTopReps(sl) > 0 ? 1 : 0) + Math.max(0, Number(sl.sets) || 2);
+      const restMin = (Number(sl.rest) || 120) / 60;
+      const clusExtra = slotProgStyle(sl) === 'cluster' ? 0.6 : 0;
+      return +(5.5 + ts * (restMin + 0.6 + clusExtra)).toFixed(1);
+    }
+    function estimateAccItemMin(it, setsOverride = null) {
+      const sc = setsOverride != null
+        ? Math.max(1, Number(setsOverride))
+        : (Array.isArray(it.setPlan) && it.setPlan.length ? it.setPlan.length : Math.max(1, Number(it.sets) || 1));
+      const base = it.superset ? sc * 1.5 : sc * 2.5 + 1.1;
+      return +(base + (it.unilateral ? sc * 0.5 : 0)).toFixed(1);
+    }
+    function scoreAccessoryPriority(it, ex, mode, todayCompMuscles, recMap, ready) {
+      const tierMap = SPORT_ACC_PRIORITY[mode] || SPORT_ACC_PRIORITY.hyp;
+      const sportTier = tierMap[ex.muscle] ?? 20;
+      let sc = sportTier;
+      if (it.pinned) sc += 100;
+      // Same-day main-lift consolidation bonus (evidence-based practice + tissue pairing)
+      const mw = getMuscleWeights(ex);
+      let synHit = false;
+      Object.entries(mw).forEach(([m, w]) => { if (w >= 0.5 && todayCompMuscles.has(m)) synHit = true; });
+      if (synHit) sc += 12;
+      // High stimulus-to-fatigue efficiency (braced machine/cable)
+      if ((Number(ex.cenMult) || 0.75) <= 0.85) sc += 6;
+      else if ((Number(ex.cenMult) || 0.75) >= 1.2) sc -= 8;
+      // Local muscle recovery guard
+      const rec = recMap[ex.muscle];
+      if (rec && rec.pct < 55) sc -= 35;
+      else if (rec && rec.pct < 70) sc -= 12;
+      // Red readiness favors lower EIMD
+      if (ready?.status === 'red' && ex.eimdTier === 'High') sc -= 16;
+      return { score: sc, sportTier };
+    }
+
+    function evaluateAutoAccessories(day, adaptedSbdSlots, ready, ovr, userObj = U, fullAutoOverride = false, availMinOverride = null, keepAccOverride = false) {
+      const mode = getTrainMode(userObj?.profile);
+      const isFull = effectiveCoachStyle(userObj, fullAutoOverride) === 'full';
+      const aiActive = !!(isFull && !ovr && userObj?.profile?.fullAutoAcc !== 'keep' && !keepAccOverride);
+      const taper = hasCompMode(userObj?.profile) ? getMeetTaperState(userObj) : { active: false, taperHighEimd: false };
+      const rawItems = (day?.items || []).map((it, idx) => ({ it, idx, ex: findEx(it.liftId) })).filter(x => !!x.ex);
+      const availMin = Number(availMinOverride) >= 15
+        ? Number(availMinOverride)
+        : ((userObj === U && Number(state.ci?.time) >= 15) ? Number(state.ci.time) : (Number(userObj?.profile?.timeCap) || 60));
+      const mainMin = (adaptedSbdSlots || []).reduce((a, sl) => a + estimateSbdSlotMin(sl), 0);
+      const remMin = Math.max(0, +(availMin - mainMin).toFixed(1));
+
+      // Apply optional Meet-Prep high-EIMD taper first so Preview & Launch always match
+      const taperCut = [], eligible = [];
+      rawItems.forEach(entry => {
+        if (taper.taperHighEimd && !state.includeTaperAcc && entry.ex.eimdTier === 'High' && !entry.ex.isComp) {
+          taperCut.push({ liftId: entry.ex.id, name: entry.ex.name, reason: 'Meet taper (High EIMD)' });
+        } else {
+          eligible.push(entry);
+        }
+      });
+
+      if (!aiActive) {
+        const kept = eligible.map(e => ({ ...e.it, aiAccNote: null }));
+        const estMin = Math.round(mainMin + kept.reduce((a, it) => a + estimateAccItemMin(it), 0));
+        return { active: false, kept, cut: taperCut, trimmed: [], autoAdded: false, estMin, availMin, remMin };
+      }
+
+      const recMap = (userObj === U) ? computeMuscleRecovery() : {};
+      const hotJoints = Object.entries((userObj === U ? state.ci?.joints : null) || {}).filter(([, v]) => Number(v) >= 5.0).map(([jn]) => jn);
+      const todayCompKeys = [], todayCompMuscles = new Set();
+      (adaptedSbdSlots || []).forEach(sl => {
+        const cex = findEx(sl.liftId);
+        if (!cex) return;
+        if (cex.compKey && !todayCompKeys.includes(cex.compKey)) todayCompKeys.push(cex.compKey);
+        Object.entries(getMuscleWeights(cex)).forEach(([m, w]) => { if (w >= 0.5) todayCompMuscles.add(m); });
+      });
+
+      // Empty comp day + AI Curated -> auto-pick 1-3 high-priority sport accessories fitting today's clock
+      if (!eligible.length && todayCompKeys.length && remMin >= 10 && ready?.status !== 'red') {
+        const pickedIds = new Set(), autoKept = [];
+        let used = 0;
+        const setDef = (ready?.status === 'amber' || remMin < 20) ? 1 : 2;
+        todayCompKeys.forEach(ck => {
+          (SPORT_ACC_POOL[ck] || []).forEach(aid => {
+            if (autoKept.length >= 3 || pickedIds.has(aid)) return;
+            const aex = findEx(aid);
+            if (!aex) return;
+            if (hotJoints.some(jn => jointMatchesAcc(jn, aex))) return;
+            const rec = recMap[aex.muscle];
+            if (rec && rec.pct < 55) return;
+            const candIt = { liftId: aex.id, sets: setDef, repRange: '8-12', effortType: 'RIR', effort: 1, superset: null, unilateral: isDefaultUnilateral(aex), aiAccNote: `Full Auto · Sport accessory (${COMP_META[ck]?.short || ck})` };
+            const cost = estimateAccItemMin(candIt);
+            if (used + cost <= remMin + 1.5) {
+              pickedIds.add(aid);
+              autoKept.push(candIt);
+              used += cost;
+            }
+          });
+        });
+        return { active: true, kept: autoKept, cut: taperCut, trimmed: [], autoAdded: autoKept.length > 0, estMin: Math.round(mainMin + used), availMin, remMin };
+      }
+
+      const timeCap = Number(userObj?.profile?.timeCap) || 60;
+      const acwrState = computeCentralACWR(userObj, false);
+      const acwrHigh = !!(acwrState.ready && acwrState.acwr >= 1.35);
+      const fastMode = !!userObj?.sbdPrefs?.fastSessions;
+      const fullAccMin = eligible.reduce((a, e) => a + estimateAccItemMin(e.it), 0);
+      const overClock = (mainMin + fullAccMin) > availMin + 2;
+      const shortOnTime = availMin < timeCap - 5 || overClock;
+      const fatiguePressure = ready?.status === 'amber' || ready?.status === 'red' || acwrHigh;
+
+      const totalAccSets = eligible.reduce((a, e) => a + (Array.isArray(e.it.setPlan) && e.it.setPlan.length ? e.it.setPlan.length : Math.max(1, Number(e.it.sets) || 1)), 0);
+      const cut = [...taperCut], trimmed = [], candidates = [];
+      eligible.forEach(entry => {
+        const { it, ex, idx } = entry;
+        // 1) Acute Joint-Watch protection (>= 5.0)
+        if (hotJoints.some(jn => jointMatchesAcc(jn, ex))) {
+          cut.push({ liftId: ex.id, name: ex.name, reason: 'Joint protection' });
+          return;
+        }
+        const scored = scoreAccessoryPriority(it, ex, mode, todayCompMuscles, recMap, ready);
+        // 2) Severe local muscle fatigue (<50%) on unpinned accessory
+        const rec = recMap[ex.muscle];
+        if (!it.pinned && rec && rec.pct < 50 && (hasCompMode(userObj?.profile) || fatiguePressure || shortOnTime)) {
+          cut.push({ liftId: ex.id, name: ex.name, reason: `${ex.muscle} fatigued (${rec.pct}%)` });
+          return;
+        }
+        // 3) Low sport-transfer pruning when short on time, fast mode, fatigued, or genuinely high accessory volume (>16 sets)
+        if (!it.pinned && hasCompMode(userObj?.profile) && scored.sportTier <= 10 && (shortOnTime || fatiguePressure || fastMode || totalAccSets > 16)) {
+          cut.push({ liftId: ex.id, name: ex.name, reason: `Low ${compModeLabel(mode)} transfer` });
+          return;
+        }
+        // Clone item & apply Red readiness volume trim if needed
+        const origSets = Array.isArray(it.setPlan) && it.setPlan.length ? it.setPlan.length : Math.max(1, Number(it.sets) || 1);
+        let curSets = origSets, note = null;
+        if (ready?.status === 'red' && !it.pinned && curSets > 1) {
+          curSets = Math.max(1, curSets - 1);
+          note = `Full Auto · Trimmed ${origSets}→${curSets} set${curSets === 1 ? '' : 's'} (Red readiness)`;
+        }
+        candidates.push({ it: { ...it }, ex, idx, origSets, curSets, score: scored.score, sportTier: scored.sportTier, note });
+      });
+
+      // Normalize orphan supersets BEFORE time-budget math so standalone lifts are timed accurately
+      const preSs = {};
+      candidates.forEach(c => { if (c.it.superset) preSs[c.it.superset] = (preSs[c.it.superset] || 0) + 1; });
+      candidates.forEach(c => { if (c.it.superset && preSs[c.it.superset] < 2) c.it.superset = null; });
+
+      // 4) Time-budget packing: protect main lifts first, pack highest-priority sport accessories into remMin
+      const curAccMin = candidates.reduce((a, c) => a + estimateAccItemMin(c.it, c.curSets), 0);
+      let chosen = candidates;
+      if (curAccMin > remMin + 1.5) {
+        const ranked = [...candidates].sort((a, b) => b.score - a.score || a.idx - b.idx);
+        const packed = [];
+        let used = 0;
+        ranked.forEach(c => {
+          const fullCost = estimateAccItemMin(c.it, c.curSets);
+          if (used + fullCost <= remMin + 1.5) {
+            packed.push(c);
+            used += fullCost;
+          } else if (c.curSets > 1 && (c.it.pinned || c.sportTier >= 22)) {
+            // Try trimming sets down to minimum effective dose (1-2 sets) so high-priority muscle still gets stimulated
+            let fitSets = 0;
+            for (let sTry = c.curSets - 1; sTry >= 1; sTry--) {
+              if (used + estimateAccItemMin(c.it, sTry) <= remMin + 1.5) { fitSets = sTry; break; }
+            }
+            if (fitSets >= 1) {
+              c.curSets = fitSets;
+              c.note = `Full Auto · Trimmed ${c.origSets}→${fitSets} set${fitSets === 1 ? '' : 's'} (Time cap)`;
+              packed.push(c);
+              used += estimateAccItemMin(c.it, fitSets);
+            } else {
+              cut.push({ liftId: c.ex.id, name: c.ex.name, reason: 'Short on time' });
+            }
+          } else {
+            cut.push({ liftId: c.ex.id, name: c.ex.name, reason: 'Short on time' });
+          }
+        });
+        chosen = packed.sort((a, b) => a.idx - b.idx);
+      }
+
+      // Preserve original day sequence, slice custom setPlan cleanly on trimmed items, and remove orphan superset badges
+      const ssCounts = {};
+      chosen.forEach(c => { if (c.it.superset) ssCounts[c.it.superset] = (ssCounts[c.it.superset] || 0) + 1; });
+      const kept = chosen.map(c => {
+        const clone = { ...c.it, sets: c.curSets, aiAccNote: c.note || null };
+        if (Array.isArray(c.it.setPlan) && c.it.setPlan.length) {
+          clone.setPlan = c.it.setPlan.slice(0, c.curSets).map(sp => ({ ...sp }));
+        }
+        if (clone.superset && (ssCounts[clone.superset] || 0) < 2) clone.superset = null;
+        if (c.curSets < c.origSets) trimmed.push({ liftId: c.ex.id, name: c.ex.name, from: c.origSets, to: c.curSets });
+        return clone;
+      });
+      const estMin = Math.round(mainMin + kept.reduce((a, it) => a + estimateAccItemMin(it), 0));
+      return { active: true, kept, cut, trimmed, autoAdded: false, estMin, availMin, remMin };
+    }
+
+    function setFullAutoAcc(val) {
+      U.profile.fullAutoAcc = val === 'keep' ? 'keep' : 'ai';
+      if (U.profile.fullAutoAcc === 'keep') state.keepAccToday = false;
+      save(); renderKeepScroll();
+      toast(U.profile.fullAutoAcc === 'ai' ? 'Full Auto Accessories: AI Curated' : 'Full Auto Accessories: Keep Mine', 'blue');
+    }
+
+    function aiBuildProgramAccessories(confirmed = false) {
+      if (!U?.days?.length) return;
+      const existingCnt = U.days.reduce((a, d) => a + (d.items || []).length, 0);
+      if (!confirmed && existingCnt > 0) {
+        return ask({
+          title: 'Replace Accessories with AI Picks?',
+          body: `Replaces your ${existingCnt} scheduled accessory lift${existingCnt === 1 ? '' : 's'} with sport-priority picks matched to your ${compModeLabel() || 'Hypertrophy'} days & ${U.profile.timeCap}m time cap. One-tap Undo is saved.`,
+          ok: 'AI Pick Accessories',
+          onOk: () => aiBuildProgramAccessories(true)
+        });
+      }
+      state.undoArrange = { days: JSON.parse(JSON.stringify(U.days)) };
+      const mode = getTrainMode(U.profile), cap = Number(U.profile.timeCap) || 60;
+      const volPref = U.sbdPrefs?.volPref || 'Moderate';
+      const defSets = volPref === 'High' ? 3 : volPref === 'Low' ? 1 : 2;
+      const defaultKeys = mode === 'sl' ? ['muscleup', 'pullup', 'dip', 'squat'] : mode === 'hybrid' ? ['squat', 'bench', 'deadlift', 'pullup', 'dip'] : ['squat', 'bench', 'deadlift'];
+      let totalAdded = 0;
+
+      U.days.forEach((day, dIdx) => {
+        const slots = hasCompMode() ? (day.sbdSlots || []) : [];
+        const mainMin = slots.reduce((a, sl) => a + estimateSbdSlotMin(sl), 0);
+        const remMin = Math.max(12, cap - mainMin);
+        const dayKeys = slots.map(sl => findEx(sl.liftId)?.compKey).filter(Boolean);
+        const useKeys = dayKeys.length ? dayKeys : [defaultKeys[dIdx % defaultKeys.length]];
+        const picked = new Set(), items = [];
+        let used = 0;
+        const maxAcc = cap <= 45 ? 3 : 4;
+        const addId = id => {
+          if (items.length >= maxAcc || picked.has(id)) return;
+          const ex = findEx(id); if (!ex) return;
+          const it = { liftId: ex.id, sets: defSets, repRange: '8-12', effortType: 'RIR', effort: 1, superset: null, unilateral: isDefaultUnilateral(ex) };
+          const c = estimateAccItemMin(it);
+          if (used + c <= remMin + 2) { picked.add(id); items.push(it); used += c; totalAdded++; }
+        };
+        useKeys.forEach(k => (SPORT_ACC_POOL[k] || []).forEach(addId));
+        if (items.length < 2) {
+          ['ex_u1', 'ex_c1', 'ex_q4', 'ex_h3'].forEach(addId);
+        }
+        day.items = items;
+      });
+      save(); renderKeepScroll();
+      toast(`AI built ${totalAdded} sport-priority accessories (Undo available)`, 'mint');
+    }
+
     function evaluateDynamicWeekGate(userObj = U) {
       const bs = userObj?.blockState || {}, wk = Math.max(1, Number(bs.weekNum) || 1);
       if (wk >= 7) return { shouldPivot: true, reason: '7-wk cap reached' };
@@ -2711,9 +3530,13 @@
         jointGuard || techSlips || grindSlips || missRebuild || h.rushedRest || h.overTimeCap || fastClock || bwShift || isSecondaryTouch
       );
 
+      const stratMem = plateauClean ? getLiftStrategySummary(liftKey, userObj) : null;
+      const bestStrat = (stratMem?.ready && stratMem.best && stratMem.best.score > 0) ? stratMem.best : null;
+
       // LEVER 1: Exercise / Variation Selection (Pause / High-Pull on Tech slips or clean off-meet plateau)
       const altId = SBD_ALT[liftKey];
-      if (altId && !taper.showAttempts && !localFatigued && (techSlips || (plateauClean && !isSecondaryTouch && o.liftId === SBD_MAIN[liftKey] && slotTopReps(o) > 0))) {
+      const allowPlatVar = plateauClean && !isSecondaryTouch && o.liftId === SBD_MAIN[liftKey] && slotTopReps(o) > 0 && (!bestStrat || bestStrat.usedVariation);
+      if (altId && !taper.showAttempts && !localFatigued && (techSlips || allowPlatVar)) {
         o.liftId = altId;
         const altNm = findEx(altId)?.name || 'Variation';
         activeTools.push(altNm);
@@ -2738,12 +3561,35 @@
         activeTools.push('Fatigued 1×1');
         mark('fatigued_single', 'Set-1 overshoot');
       } else if (plateauClean) {
-        const tR = slotTopReps(o);
-        const curBackRpe = o.mode === 'RPE' ? Number(o.val) : slotBackoffRpe(o);
-        if (tR === 0 && curBackRpe <= 6.5 || tR >= 3) {
-          o.topSingle = true; o.topReps = userObj?.sbdPrefs?.avoidSingles ? 2 : 1; o.topPos = 'fresh'; o.topRpe = 7.5;
-          activeTools.push(`Top 1×${o.topReps}`);
-          mark('plateau', 'plateau');
+        const strat = getLiftStrategySummary(liftKey, userObj);
+        const bestS = (strat.ready && strat.best && strat.best.score > 0) ? strat.best : null;
+        let usedStrat = false;
+        if (bestS) {
+          if (bestS.progStyle === 'ascending' && slotProgStyle(o) !== 'ascending') {
+            o.progStyle = 'ascending'; o.mode = 'RPE'; o.val = 6.0;
+            activeTools.push('Proven Ascending'); usedStrat = true;
+          } else if (bestS.progStyle === 'cluster' && !h.overTimeCap && !fastClock && slotProgStyle(o) !== 'cluster') {
+            o.progStyle = 'cluster'; o.mode = 'RPE'; o.val = isMU ? 6.0 : 6.5; o.reps = isMU ? '2' : '3';
+            o.clusterRest = liftKey === 'deadlift' ? 20 : 15;
+            activeTools.push('Proven Cluster'); usedStrat = true;
+          }
+          if (!isMU && bestS.topAnchor === 'fatigued_1' && slotTopPos(o) !== 'fatigued') {
+            o.topSingle = true; o.topReps = 1; o.topPos = 'fatigued'; o.topRpe = 7.5;
+            activeTools.push('Proven Fatigued 1×1'); usedStrat = true;
+          } else if (bestS.topAnchor === 'fresh_1' && slotTopReps(o) !== 1 && !userObj?.sbdPrefs?.avoidSingles) {
+            o.topSingle = true; o.topReps = 1; o.topPos = 'fresh'; o.topRpe = 7.5;
+            activeTools.push('Proven Top 1×1'); usedStrat = true;
+          }
+          if (usedStrat) mark('strat_mem', `best +${bestS.gainPctPerWeek.toFixed(2)}%/wk`);
+        }
+        if (!usedStrat) {
+          const tR = slotTopReps(o);
+          const curBackRpe = o.mode === 'RPE' ? Number(o.val) : slotBackoffRpe(o);
+          if (tR === 0 && curBackRpe <= 6.5 || tR >= 3) {
+            o.topSingle = true; o.topReps = userObj?.sbdPrefs?.avoidSingles ? 2 : 1; o.topPos = 'fresh'; o.topRpe = 7.5;
+            activeTools.push(`Top 1×${o.topReps}`);
+            mark('plateau', 'plateau');
+          }
         }
       } else if (momentumClean && !sysFatigue && !acwrSpike && !effortDrift && !ctx.hasPriorHeavy && !bwShift) {
         const cap = isMU ? 8.0 : 8.5;
@@ -3364,8 +4210,9 @@
         U.days = Array.from({ length: cnt }, (_, i) => ({ id: uid('d'), name: `Day ${i + 1}`, weekday: null, sbdSlots: [], items: [] }));
         state.dayId = U.days[0].id; state.dayManual = false; state.lastAddDayId = U.days[0].id; state.tab = 'program';
         if (hasCompMode()) applySbdMethod(recommendMethod(), true);
-      } else if (prevMode !== pr.trainMode && hasCompMode() && U.profile.sbdMode === 'auto') {
-        applySbdMethod(U.sbdPrefs.method || recommendMethod(), true);
+      } else if (hasCompMode() && U.profile.sbdMode === 'auto') {
+        if (normCoachStyle(U.profile.coachStyle) === 'full') applyAutoFreqIfNeeded(true);
+        else if (prevMode !== pr.trainMode) applySbdMethod(U.sbdPrefs.method || recommendMethod(), true);
       }
       seedBlockBaselines();
       if (!state.rpe1rm) state.rpe1rm = anchor1RM('squat') || anchor1RM('bench') || anchor1RM('deadlift') || 0;
@@ -3466,8 +4313,8 @@
           <div class="rb" style="flex-wrap:wrap">
             <span class="${tCls}" style="font-weight:900">${ready.status.toUpperCase()} READINESS · ${ready.score}</span>
             <div class="row s0" style="gap:5px">
-              ${canFullToday ? `<button class="bxs ${state.fullAutoToday ? 'b-blue' : 'b-white'}" onclick="state.fullAutoToday=!state.fullAutoToday;if(state.fullAutoToday)state.ovr=false;updateReadinessDOM()">${state.fullAutoToday ? '⚡ Full Auto: ON' : '⚡ Full Auto Today'}</button>` : ''}
-              ${sbd.length && (ready.status !== 'green' || ready.cappedPatterns.size || defStyle === 'full' || state.fullAutoToday) ? `<button class="bxs b-white" onclick="state.ovr=!state.ovr;if(state.ovr)state.fullAutoToday=false;updateReadinessDOM()">${state.ovr ? 'Override: ON ✓' : 'Override'}</button>` : ''}
+              ${canFullToday ? `<button class="bxs ${state.fullAutoToday ? 'b-blue' : 'b-white'}" onclick="state.fullAutoToday=!state.fullAutoToday;if(state.fullAutoToday)state.ovr=false;else state.keepAccToday=false;updateReadinessDOM()">${state.fullAutoToday ? '⚡ Full Auto: ON' : '⚡ Full Auto Today'}</button>` : ''}
+              ${sbd.length && (ready.status !== 'green' || ready.cappedPatterns.size || defStyle === 'full' || state.fullAutoToday) ? `<button class="bxs b-white" onclick="state.ovr=!state.ovr;if(state.ovr){state.fullAutoToday=false;state.keepAccToday=false;}updateReadinessDOM()">${state.ovr ? 'Override: ON ✓' : 'Override'}</button>` : ''}
             </div>
           </div>
           <div style="font-weight:600">${esc(ready.msg)}</div>
@@ -3476,24 +4323,55 @@
         </div>
         ${sbd.length ? `<div class="col" style="gap:7px;margin-top:8px">
           <div class="rb"><span class="lbl" style="margin:0">Planned vs. Adjusted ${esc(compLbl)}</span><button class="bxs b-blue-p" onclick="openBaseM()">Edit 1RMs</button></div>
-          ${sbd.map((sl, si) => {
-            const baseEx = findEx(sl.liftId), baseW = applyWaveToSlot(sl, 'green'), pl = fmtSlot(baseW);
-            const sCtx = getSlotSessionContext(day, si, baseEx?.compKey, U);
-            const ad = adjSlot(sl, ready, state.ovr, state.fullAutoToday, sCtx), ex = findEx(ad.liftId) || baseEx;
-            const adTxt = state.ovr ? `${pl} (Override)` : fmtSlot(ad);
-            return `<div class="sub-white col" style="gap:6px">
-              <div class="rb" style="align-items:flex-start">
-                <div class="mw0"><div class="h3 tr">${esc(ex?.name || 'Comp Lift')}</div><div class="dm">${esc(ex?.region || '')}</div></div>
-                ${baseW.waveTag ? `<span class="wave-pill ${baseW.waveTone}">${esc(baseW.waveTag)}</span>` : ''}
+          ${(() => {
+            const adaptedSlots = sbd.map((sl, si) => {
+              const baseEx = findEx(sl.liftId), sCtx = getSlotSessionContext(day, si, baseEx?.compKey, U);
+              return adjSlot(sl, ready, state.ovr, state.fullAutoToday, sCtx);
+            });
+            const sbdCards = sbd.map((sl, si) => {
+              const baseEx = findEx(sl.liftId), baseW = applyWaveToSlot(sl, 'green'), pl = fmtSlot(baseW);
+              const ad = adaptedSlots[si], ex = findEx(ad.liftId) || baseEx;
+              const adTxt = state.ovr ? `${pl} (Override)` : fmtSlot(ad);
+              return `<div class="sub-white col" style="gap:6px">
+                <div class="rb" style="align-items:flex-start">
+                  <div class="mw0"><div class="h3 tr">${esc(ex?.name || 'Comp Lift')}</div><div class="dm">${esc(ex?.region || '')}</div></div>
+                  ${baseW.waveTag ? `<span class="wave-pill ${baseW.waveTone}">${esc(baseW.waveTag)}</span>` : ''}
+                </div>
+                ${ad.coachNote ? `<div class="coach-note">✦ ${esc(ad.coachNote)}</div>` : ''}
+                <div class="g2" style="gap:6px">
+                  <div class="sub-flat" style="padding:6px 8px"><div class="dm" style="font-size:9.5px">PLANNED</div><div class="mono" style="font-size:10.5px;font-weight:700;color:var(--slate)">${esc(pl)}</div></div>
+                  <div class="sub-flat" style="padding:6px 8px;background:${ad.adj ? 'var(--amb-soft)' : 'var(--mint-soft)'};border-color:var(--ink)"><div class="dm" style="font-size:9.5px">${state.ovr ? 'OVERRIDE' : 'ADJUSTED'}</div><div class="mono ${ad.adj ? 'c-amb' : 'c-mint'}" style="font-size:10.5px;font-weight:900">${esc(adTxt)}</div></div>
+                </div>
+              </div>`;
+            }).join('');
+            const isFullNow = effectiveCoachStyle(U, state.fullAutoToday) === 'full' && !state.ovr;
+            const accEval = isFullNow ? evaluateAutoAccessories(day, adaptedSlots, ready, state.ovr, U, state.fullAutoToday, null, state.keepAccToday) : null;
+            const hasAccChanges = !!(accEval && (accEval.cut.length || accEval.trimmed.length || accEval.autoAdded || state.keepAccToday));
+            const accCard = (isFullNow && U.profile.fullAutoAcc !== 'keep' && hasAccChanges) ? `<div class="sub-white col" style="gap:6px;margin-top:2px">
+              <div class="rb">
+                <div class="mw0"><div class="h3">Full Auto Accessories</div><div class="dm mono">${state.keepAccToday ? `Keeping all ${accEval.kept.length} selected (~${accEval.estMin}m)` : `${accEval.kept.length} kept · ~${accEval.estMin}m / ${accEval.availMin}m`}</div></div>
+                <button class="bxs ${state.keepAccToday ? 'b-blue' : 'b-white'} s0" onclick="state.keepAccToday=!state.keepAccToday;updateReadinessDOM()">${state.keepAccToday ? 'Using Mine ✓' : 'Keep All Today'}</button>
               </div>
-              ${ad.coachNote ? `<div class="coach-note">✦ ${esc(ad.coachNote)}</div>` : ''}
-              <div class="g2" style="gap:6px">
-                <div class="sub-flat" style="padding:6px 8px"><div class="dm" style="font-size:9.5px">PLANNED</div><div class="mono" style="font-size:10.5px;font-weight:700;color:var(--slate)">${esc(pl)}</div></div>
-                <div class="sub-flat" style="padding:6px 8px;background:${ad.adj ? 'var(--amb-soft)' : 'var(--mint-soft)'};border-color:var(--ink)"><div class="dm" style="font-size:9.5px">${state.ovr ? 'OVERRIDE' : 'ADJUSTED'}</div><div class="mono ${ad.adj ? 'c-amb' : 'c-mint'}" style="font-size:10.5px;font-weight:900">${esc(adTxt)}</div></div>
-              </div>
-            </div>`;
-          }).join('')}
-        </div>` : ''}`;
+              ${accEval.autoAdded ? `<div class="coach-note">✦ AI picked ${accEval.kept.length} sport-matched accessor${accEval.kept.length === 1 ? 'y' : 'ies'}: ${esc(accEval.kept.map(x => findEx(x.liftId)?.name).filter(Boolean).join(', '))}</div>` : ''}
+              ${accEval.trimmed.length ? `<div class="dm" style="color:var(--amb);font-weight:800">• Trimmed sets: ${esc(accEval.trimmed.map(t => `${t.name} (${t.from}→${t.to})`).join(', '))}</div>` : ''}
+              ${accEval.cut.length ? `<div class="rw">${accEval.cut.map(c => `<span class="tag t-amb" style="border:1px solid var(--ink)">✕ ${esc(c.name)} · ${esc(c.reason)}</span>`).join('')}</div>` : ''}
+            </div>` : '';
+            return sbdCards + accCard;
+          })()}
+        </div>` : (() => {
+          const isFullNow = effectiveCoachStyle(U, state.fullAutoToday) === 'full' && !state.ovr && U.profile.fullAutoAcc !== 'keep';
+          if (!isFullNow || !(day?.items || []).length) return '';
+          const accEval = evaluateAutoAccessories(day, [], ready, state.ovr, U, state.fullAutoToday, null, state.keepAccToday);
+          if (!accEval.cut.length && !accEval.trimmed.length && !state.keepAccToday) return '';
+          return `<div class="sub-white col" style="gap:6px;margin-top:8px">
+            <div class="rb">
+              <div class="mw0"><div class="h3">Full Auto Accessories</div><div class="dm mono">${state.keepAccToday ? `Keeping all ${accEval.kept.length} selected (~${accEval.estMin}m)` : `${accEval.kept.length} kept · ~${accEval.estMin}m / ${accEval.availMin}m`}</div></div>
+              <button class="bxs ${state.keepAccToday ? 'b-blue' : 'b-white'} s0" onclick="state.keepAccToday=!state.keepAccToday;updateReadinessDOM()">${state.keepAccToday ? 'Using Mine ✓' : 'Keep All Today'}</button>
+            </div>
+            ${accEval.trimmed.length ? `<div class="dm" style="color:var(--amb);font-weight:800">• Trimmed sets: ${esc(accEval.trimmed.map(t => `${t.name} (${t.from}→${t.to})`).join(', '))}</div>` : ''}
+            ${accEval.cut.length ? `<div class="rw">${accEval.cut.map(c => `<span class="tag t-amb" style="border:1px solid var(--ink)">✕ ${esc(c.name)} · ${esc(c.reason)}</span>`).join('')}</div>` : ''}
+          </div>`;
+        })()}`;
     }
 
     // Silky-smooth continuous Joint-Watch slider handler (updates DOM directly without rebuilding slider)
@@ -3694,6 +4572,14 @@
             <span style="font-weight:800">Meet in ${taper.daysOut}d · ${hiEimdAccCount} high-EIMD accessor${hiEimdAccCount === 1 ? 'y' : 'ies'} ${state.includeTaperAcc ? 'included' : 'tapered'}</span>
             <button class="bxs b-white s0" onclick="state.includeTaperAcc=!state.includeTaperAcc;render()">${state.includeTaperAcc ? 'Taper Again' : 'Include Anyway'}</button>
           </div>` : ''}
+          ${(!show && effectiveCoachStyle(U, state.fullAutoToday) === 'full' && !state.ovr && U.profile.fullAutoAcc !== 'keep' && (day.items || []).length) ? (() => {
+            const ae = evaluateAutoAccessories(day, [], ready, false, U, state.fullAutoToday, null, state.keepAccToday);
+            if (!ae.cut.length && !ae.trimmed.length && !state.keepAccToday) return '';
+            return `<div class="ban-a rb" style="padding:8px 10px;font-size:11px;gap:6px">
+              <span style="font-weight:800">${state.keepAccToday ? `Keeping all ${ae.kept.length} selected accessories` : `Full Auto Accessories: ${ae.kept.length} kept${ae.cut.length ? `, ${ae.cut.length} cut` : ''}${ae.trimmed.length ? `, ${ae.trimmed.length} trimmed` : ''} (~${ae.estMin}m)`}</span>
+              <button class="bxs ${state.keepAccToday ? 'b-blue' : 'b-white'} s0" onclick="state.keepAccToday=!state.keepAccToday;render()">${state.keepAccToday ? 'Using Mine ✓' : 'Keep All'}</button>
+            </div>`;
+          })() : ''}
           ${!sbd.length && !day.items.length
             ? `<div class="empty">No exercises scheduled on ${esc(day.name)} yet.<br/><button class="btn bsm b-blue" style="margin-top:10px" onclick="goTab('program')">Build in Program</button></div>`
             : `<button class="btn b-blue bf" onclick="startSes('${day.id}')">Start ${esc(day.name)} Workout</button>`}
@@ -3750,36 +4636,14 @@
           ss: null, etype: 'RPE', spec: specTxt, warmW: warmTarget, warmOpen: false, autoSug: null, sets
         });
       });
-      (day.items || []).forEach(it => {
+      const adaptedSbdSlots = exs.filter(x => x.isSbd && x.slot).map(x => x.slot);
+      const accPlan = evaluateAutoAccessories(day, adaptedSbdSlots, ready, state.ovr, U, state.fullAutoToday, null, state.keepAccToday);
+      accPlan.kept.forEach(it => {
         const ex = findEx(it.liftId); if (!ex) return;
-        if (taper.taperHighEimd && !state.includeTaperAcc && ex.eimdTier === 'High' && !ex.isComp) return;
-        const last = lastLog(ex.id, true) || lastLog(ex.id);
-        const rn = parseInt(String(it.repRange), 10) || 6, et = it.effortType || 'RIR';
-        const targetRpe = et === 'RIR' ? snapHalf(10 - Number(it.effort ?? 1), 4.5, 10) : snapHalf(Number(it.effort ?? 8), 4.5, 10);
-        let sw = ex.usesBW ? 0 : (u === 'lb' ? 50 : 25);
-        if (last?.best) {
-          const lastBW = Number(last.bw) > 20 ? Number(last.bw) : sesBW;
-          const lastSysE1 = calcTotalSysE1RM(last.best.weight, last.best.reps, last.best.effort, last.etype, !!ex.usesBW, lastBW, ex.id);
-          if (lastSysE1 > 0) {
-            const rawTarget = lastSysE1 * (pct1RM(rn, targetRpe, ex.id) / 100);
-            sw = ex.usesBW ? roundBeltLoad(rawTarget - sesBW, u) : roundEquipLoad(rawTarget, ex, u);
-          } else if (last.best.weight != null) {
-            sw = last.best.weight;
-          }
-        }
+        const et = it.effortType || 'RIR';
         const isUni = !!(it.unilateral && supportsUnilateral(ex));
-        let baseRows;
-        if (Array.isArray(it.setPlan) && it.setPlan.length) {
-          baseRows = it.setPlan.map(sp => {
-            const w = (sp.w !== '' && sp.w != null) ? Number(sp.w) : sw;
-            const r = Math.max(1, Math.round(Number(sp.r) || rn));
-            const e = et === 'RIR' ? snapHalf(sp.eff ?? 1, 0, 6) : snapHalf(sp.eff ?? 8, 4.5, 10);
-            return { w, r, e, planW: w, planR: r, planE: e };
-          });
-        } else {
-          const eff = Number(it.effort ?? 1);
-          baseRows = Array.from({ length: Math.max(1, Number(it.sets) || 1) }, () => ({ w: sw, r: rn, e: eff, planW: sw, planR: rn, planE: eff }));
-        }
+        const ddp = computeAccessoryTargets(it, ex, ready, sesBW, U);
+        const baseRows = ddp.rows;
         const sets = isUni
           ? baseRows.flatMap(b => [
               { ...b, dn: false, top: false, pr: false, custom: false, ctxTag: null, side: 'L' },
@@ -3788,8 +4652,10 @@
           : baseRows.map(b => ({ ...b, dn: false, top: false, pr: false, custom: false, ctxTag: null, side: null }));
         const setCntLbl = baseRows.length;
         const specTxt = (Array.isArray(it.setPlan) && it.setPlan.length) ? `Custom ${setCntLbl} sets (${et})${isUni ? ' · L/R' : ''}` : `${setCntLbl}×${it.repRange} @ ${it.effort} ${et}${isUni ? ' · L/R' : ''}`;
+        const combinedNote = [it.aiAccNote, ddp.ddpNote].filter(Boolean).join(' · ') || null;
         exs.push({
           liftId: ex.id, name: ex.name, isSbd: false, isComp: false, compKey: null, usesBW: !!ex.usesBW, isBallistic: !!ex.isBallistic, unilateral: isUni,
+          unit: ddp.exU, loadType: ddp.cfg?.loadType || null, coachNote: combinedNote, ddpAction: ddp.ddpAction || null,
           muscle: ex.muscle, secMuscle: ex.secMuscle, region: ex.region, equip: ex.equip, cenMult: ex.cenMult || 0.75, eimdTier: ex.eimdTier || 'Mod',
           ss: it.superset || null, etype: et, spec: specTxt, autoSug: null, sets
         });
@@ -3872,9 +4738,11 @@
     }
 
     function renderLiveExerciseCard(ex, ei) {
-      const s = U.activeSession, u = U.profile.unit, sesBW = activeBW(s);
-      const isComp = !!(ex.isSbd || ex.isComp), meta = findEx(ex.liftId);
+      const s = U.activeSession, meta = findEx(ex.liftId), sesBW = activeBW(s);
+      const isComp = !!(ex.isSbd || ex.isComp);
       const usesBW = !!(ex.usesBW || meta?.usesBW);
+      const lCfg = !isComp ? getExLoadConfig(meta || ex) : { supported: false, loadType: null, unit: U.profile.unit };
+      const u = (!isComp && lCfg.supported && lCfg.loadType === 'pin') ? lCfg.unit : (ex.unit || U.profile.unit);
       const compKey = ex.compKey || meta?.compKey || null;
       const ctxList = isComp ? allowedCtxTagsForLift(compKey) : [];
       const canUni = !isComp && supportsUnilateral(meta || ex);
@@ -3894,7 +4762,8 @@
             <div class="dm" style="margin-top:2px">${esc(ex.region || ex.muscle)}</div>
             <div class="mono dm" style="font-size:10.5px;color:var(--blue-d);font-weight:800;margin-top:2px">${esc(ex.spec.split('(')[0].trim())}</div>
           </div>
-          <div class="row s0" style="gap:4px">
+          <div class="row s0" style="gap:4px;flex-wrap:wrap;justify-content:flex-end">
+            ${lCfg.supported ? `<button class="bxs ${lCfg.loadType === 'pin' ? 'b-blue-p' : 'b-white'} mono" data-live-act="load-cfg" data-ei="${ei}" title="Configure Plate vs Pin-Loaded & unit">${lCfg.loadType === 'pin' ? `Pin·${lCfg.unit.toUpperCase()}` : 'Plate'}</button>` : ''}
             ${canUni ? `<button class="bxs ${ex.unilateral ? 'b-blue' : 'b-white'}" data-live-act="uni-tog" data-ei="${ei}" title="Toggle separate Left & Right sets">${ex.unilateral ? 'L/R ✓' : 'L/R'}</button>` : ''}
             <button class="bxs b-white" data-live-act="swap" data-ei="${ei}" title="Swap exercise for today only">⇄ Swap</button>
           </div>
@@ -3910,7 +4779,7 @@
 
         <div class="sub-flat rb" style="padding:6px 10px;font-size:11.5px">
           <span class="dm">Last Time:</span>
-          ${last ? `<span class="mono" style="font-weight:800">${fmtBeltWeight(last.best.weight, usesBW, u, true)}×${last.best.reps} @ ${last.best.effort} ${last.etype} <span class="c-blue">(e1RM ${fmtBeltWeight(last.best.e1rm, usesBW, u, true)})</span></span>` : '<span class="dm">First session</span>'}
+          ${last ? `<span class="mono" style="font-weight:800">${fmtBeltWeight(last.best.weight, usesBW, last.unit || u, true)}×${last.best.reps} @ ${last.best.effort} ${last.etype} <span class="c-blue">(e1RM ${fmtBeltWeight(last.best.e1rm, usesBW, last.unit || u, true)})</span></span>` : '<span class="dm">First session</span>'}
         </div>
 
         ${isComp ? `<div class="sub-blue col" style="gap:7px;padding:9px 11px">
@@ -4035,6 +4904,7 @@
         else if (act === 'auto-apply') applyAutoSug(ei, btn.dataset.arg);
         else if (act === 'auto-dismiss') dismissAutoSug(ei);
         else if (act === 'uni-tog') togLiveUnilateral(ei);
+        else if (act === 'load-cfg') openExLoadConfigM(ei);
         else if (act === 'swap') openSwapM(ei);
         else if (act === 'note') { const ex = U.activeSession?.exercises?.[ei]; if (ex) openExNoteM(ex.liftId, ex.name); }
         else if (act === 'bw') openLiveBwM();
@@ -4050,6 +4920,50 @@
         if (act === 'ed') edS(ei, Number(inp.dataset.si), inp.dataset.f, inp.value);
         else if (act === 'warm-w') setWarm(ei, inp.value);
       });
+    }
+
+    function openExLoadConfigM(ei) {
+      const ex = U.activeSession?.exercises?.[ei]; if (!ex) return;
+      const meta = findEx(ex.liftId) || ex;
+      if (!supportsLoadConfig(meta)) return;
+      const cfg = getExLoadConfig(meta);
+      const isPin = cfg.loadType === 'pin';
+      openM(`<div class="mhead"><div class="mw0"><h3 class="h2 tr">Machine Loading</h3><div class="dm tr">${esc(ex.name)}</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <form onsubmit="saveExLoadConfigM(event,${ei})"><div class="mbody">
+          <div><label class="lbl">Loading Type</label><select class="sel ism" name="lt" onchange="const pr=document.getElementById('lcPinRow');if(pr)pr.style.display=this.value==='pin'?'':'none'"><option value="pin" ${isPin ? 'selected' : ''}>Pin-Loaded (Weight Stack)</option><option value="plate" ${!isPin ? 'selected' : ''}>Plate-Loaded (${U.profile.unit.toUpperCase()})</option></select></div>
+          <div id="lcPinRow" class="g2" style="${isPin ? '' : 'display:none'}">
+            <div><label class="lbl">Pin Stack Unit</label><select class="sel ism" name="pu" onchange="const ps=document.getElementById('lcPinStep');if(ps)ps.value=this.value==='lb'?'10':'5'"><option value="kg" ${cfg.unit === 'kg' ? 'selected' : ''}>KG</option><option value="lb" ${cfg.unit === 'lb' ? 'selected' : ''}>LB</option></select></div>
+            <div><label class="lbl">Stack Jump</label><input id="lcPinStep" class="inp ism mono" type="number" step="0.5" min="0.5" max="25" name="ps" value="${cfg.step}" /></div>
+          </div>
+          <div class="dm">Saved for this exercise across all future workouts, DDP progressions, and charts.</div>
+        </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Save</button></div></form>`);
+    }
+    function saveExLoadConfigM(ev, ei) {
+      ev.preventDefault();
+      const ex = U.activeSession?.exercises?.[ei]; if (!ex) return;
+      const fd = new FormData(ev.target), lt = fd.get('lt') === 'plate' ? 'plate' : 'pin';
+      const prevU = ex.unit || U.profile.unit;
+      if (!U.exConfig) U.exConfig = {};
+      if (lt === 'plate') {
+        U.exConfig[ex.liftId] = { loadType: 'plate', pinUnit: null, pinStep: null };
+      } else {
+        const pu = fd.get('pu') === 'lb' ? 'lb' : 'kg';
+        const ps = Math.max(0.5, Math.min(25, Number(fd.get('ps')) || (pu === 'lb' ? 10 : 5)));
+        U.exConfig[ex.liftId] = { loadType: 'pin', pinUnit: pu, pinStep: ps };
+      }
+      const nCfg = getExLoadConfig(ex.liftId);
+      ex.unit = nCfg.unit;
+      ex.loadType = nCfg.loadType;
+      if (prevU !== nCfg.unit) {
+        (ex.sets || []).forEach(st => {
+          if (!st.dn && Number(st.w) > 0) {
+            const conv = roundEquipLoad(convertUnitVal(st.w, prevU, nCfg.unit), ex, nCfg.unit);
+            st.w = conv; st.planW = conv;
+          }
+        });
+      }
+      save(); closeM(); patchLiveExercise(ei);
+      toast(nCfg.loadType === 'pin' ? `${ex.name}: Pin-Loaded (${nCfg.unit.toUpperCase()} · ${nCfg.step}${nCfg.unit})` : `${ex.name}: Plate-Loaded (${nCfg.unit.toUpperCase()})`, 'mint');
     }
 
     function togLiveUnilateral(ei) {
@@ -4132,7 +5046,7 @@
     function stpS(ei, si, f, d) {
       const e = U.activeSession?.exercises?.[ei], s = e?.sets?.[si]; if (!s) return;
       let v = +((Number(s[f]) || 0) + d).toFixed(2);
-      if (f === 'w') v = e.usesBW ? clampBeltFloor(v, activeBW(U.activeSession), U.profile.unit) : ((e.isSbd || e.isComp) ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, +v.toFixed(1)));
+      if (f === 'w') v = e.usesBW ? clampBeltFloor(v, activeBW(U.activeSession), U.profile.unit) : ((e.isSbd || e.isComp) ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, +v.toFixed(2)));
       if (f === 'r') v = Math.max(1, Math.round(v));
       if (f === 'e') v = e.etype === 'RIR' ? snapHalf(v, 0, 6) : snapHalf(v, 4.5, 10);
       applySetEdit(ei, si, f, v);
@@ -4140,7 +5054,7 @@
     function edS(ei, si, f, raw) {
       const e = U.activeSession?.exercises?.[ei], s = e?.sets?.[si]; let v = Number(raw);
       if (!s || Number.isNaN(v)) return;
-      if (f === 'w') v = e.usesBW ? clampBeltFloor(v, activeBW(U.activeSession), U.profile.unit) : ((e.isSbd || e.isComp) ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, +v.toFixed(1)));
+      if (f === 'w') v = e.usesBW ? clampBeltFloor(v, activeBW(U.activeSession), U.profile.unit) : ((e.isSbd || e.isComp) ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, +v.toFixed(2)));
       if (f === 'r') v = Math.max(1, Math.round(v));
       if (f === 'e') v = e.etype === 'RIR' ? snapHalf(v, 0, 6) : snapHalf(v, 4.5, 10);
       applySetEdit(ei, si, f, v);
@@ -4219,10 +5133,14 @@
       ex.region = nx.region; ex.equip = nx.equip; ex.cenMult = nx.cenMult || 0.75; ex.eimdTier = nx.eimdTier || 'Mod';
       ex.usesBW = !!nx.usesBW; ex.isBallistic = !!nx.isBallistic; ex.compKey = nx.compKey || null;
       ex.isSbd = !!((ex.isSbd || ex.isComp) && nx.compKey); ex.isComp = ex.isSbd;
-      ex.swapped = true; ex.autoSug = null;
+      const nxCfg = !ex.isSbd ? getExLoadConfig(nx) : { loadType: null, unit: U.profile.unit };
+      ex.unit = !ex.isSbd ? nxCfg.unit : U.profile.unit;
+      ex.loadType = !ex.isSbd ? nxCfg.loadType : null;
+      ex.coachNote = null; ex.swapped = true; ex.autoSug = null;
       if (last?.best?.weight != null) {
-        ex.sets.forEach(st => { if (!st.dn) { st.w = last.best.weight; st.planW = last.best.weight; st.custom = false; } });
-        if (ex.isSbd) ex.warmW = ex.usesBW ? roundBeltLoad(last.best.weight, U.profile.unit) : roundLoad(last.best.weight, U.profile.unit);
+        const seedW = (!ex.isSbd && !ex.usesBW) ? roundEquipLoad(convertUnitVal(last.best.weight, last.unit || U.profile.unit, ex.unit), nx, ex.unit) : last.best.weight;
+        ex.sets.forEach(st => { if (!st.dn) { st.w = seedW; st.planW = seedW; st.custom = false; } });
+        if (ex.isSbd) ex.warmW = ex.usesBW ? roundBeltLoad(seedW, U.profile.unit) : roundLoad(seedW, U.profile.unit);
       }
       save(); closeM(); renderKeepScroll(null); toast(`Swapped to ${nx.name} for today`, 'mint');
     }
@@ -4235,7 +5153,7 @@
       const loggedSys = bw + (Number(s.w) || 0);
       if (loggedSys <= 0) return;
       e.autoSug = null;
-      const u = U.profile.unit, step = equipStepW(e, u);
+      const u = (!e.isSbd && !e.isComp && e.unit) ? e.unit : exUnit(e, U.profile.unit), step = equipStepW(e, u);
       const nextIdx = e.sets.findIndex((x, idx) => idx > si && !x.dn && !x.custom && !(s.side === 'L' && idx === si + 1 && x.side === 'R'));
       if (nextIdx < 0) return;
 
@@ -4341,7 +5259,7 @@
     }
 
     function recalcRemainingAutoSets(e, sug, isDrop5 = false) {
-      const ses = U.activeSession, u = U.profile.unit, usesBW = !!e.usesBW, bw = usesBW ? activeBW(ses) : 0;
+      const ses = U.activeSession, u = (!e.isSbd && !e.isComp && e.unit) ? e.unit : exUnit(e, U.profile.unit), usesBW = !!e.usesBW, bw = usesBW ? activeBW(ses) : 0;
       const step = equipStepW(e, u);
       const toRpe = v => e.etype === 'RIR' ? snapHalf(10 - Number(v), 4.5, 10) : snapHalf(Number(v), 4.5, 10);
       const prev = [];
@@ -4371,7 +5289,8 @@
       e.autoSug = null;
       if (prev.length) {
         state.lastAutoUndo = { ei, prev };
-        toast(`Auto-adjusted Set ${sug.targetSi + 1}+ → ${fmtBeltWeight(e.sets[sug.targetSi]?.w ?? sug.newW, !!e.usesBW, U.profile.unit, true)}`, sug.type === 'bump' ? 'mint' : 'amb', { lbl: 'Undo', fn: 'undoAutoReg()' });
+        const eu = (!e.isSbd && !e.isComp && e.unit) ? e.unit : U.profile.unit;
+        toast(`Auto-adjusted Set ${sug.targetSi + 1}+ → ${fmtBeltWeight(e.sets[sug.targetSi]?.w ?? sug.newW, !!e.usesBW, eu, true)}`, sug.type === 'bump' ? 'mint' : 'amb', { lbl: 'Undo', fn: 'undoAutoReg()' });
       }
     }
     function undoAutoReg() {
@@ -4393,8 +5312,9 @@
       e.autoSug = null;
       if (prev.length) state.lastAutoUndo = { ei, prev };
       save(); patchLiveExercise(ei);
+      const eu = (!e.isSbd && !e.isComp && e.unit) ? e.unit : U.profile.unit;
       const firstW = e.sets[sug.targetSi]?.w ?? (isDrop5 ? sug.drop5W : sug.newW);
-      toast(`Updated Set ${sug.targetSi + 1}+ → ${fmtBeltWeight(firstW, !!e.usesBW, U.profile.unit, true)}`, sug.type === 'bump' ? 'mint' : 'amb', { lbl: 'Undo', fn: 'undoAutoReg()' });
+      toast(`Updated Set ${sug.targetSi + 1}+ → ${fmtBeltWeight(firstW, !!e.usesBW, eu, true)}`, sug.type === 'bump' ? 'mint' : 'amb', { lbl: 'Undo', fn: 'undoAutoReg()' });
     }
     function dismissAutoSug(ei) {
       const e = U.activeSession?.exercises?.[ei];
@@ -4405,7 +5325,7 @@
       unlockAudio();
       const ses = U.activeSession, e = ses?.exercises?.[ei], s = e?.sets?.[si]; if (!s) return;
       s.dn = !s.dn;
-      const u = U.profile.unit, isComp = !!(e.isSbd || e.isComp), usesBW = !!e.usesBW, bw = usesBW ? activeBW(ses) : 0;
+      const isComp = !!(e.isSbd || e.isComp), u = (!isComp && e.unit) ? e.unit : U.profile.unit, usesBW = !!e.usesBW, bw = usesBW ? activeBW(ses) : 0;
       if (s.dn) {
         s.loggedAt = Date.now();
         if (s.ctxTag === 'miss' || s.ctxTag === 'grind' || s.ctxTag === 'tech') {
@@ -4499,6 +5419,7 @@
             weight: Number(x.w) || 0, planW: x.planW != null ? Number(x.planW) : (Number(x.w) || 0),
             reps: Number(x.r) || 1, effort: Number(x.e), targetRpe: planRpe, loggedAt: x.loggedAt || null,
             top: !!x.top, topPos: x.top ? (x.topPos || 'fresh') : null, cluster: !!x.cluster, asc: !!x.asc,
+            ddpAction: x.ddpAction || null,
             side: isUniSide(x) ? x.side : null, pr: (isMiss || cTag === 'grind' || cTag === 'tech') ? false : !!x.pr, ctxTag: cTag,
             e1rm: isMiss ? 0 : calcE1RM(x.w, x.r, x.e, ex.etype, isComp, usesBW, sesBW, ex.liftId),
             localLoad: +(ld.local * wf).toFixed(2), centralLoad: +(ld.central * wf).toFixed(2)
@@ -4506,7 +5427,8 @@
         });
         if (sets.length) logged.push({
           liftId: ex.liftId, name: ex.name, isSbd: isComp, isComp, compKey: ex.compKey || findEx(ex.liftId)?.compKey || null,
-          usesBW, unilateral: !!ex.unilateral, muscle: ex.muscle, secMuscle: ex.secMuscle || null, equip: ex.equip,
+          usesBW, unilateral: !!ex.unilateral, unit: (!isComp && ex.unit) ? ex.unit : U.profile.unit, loadType: ex.loadType || null,
+          ddpAction: ex.ddpAction || null, muscle: ex.muscle, secMuscle: ex.secMuscle || null, equip: ex.equip,
           cenMult: ex.cenMult, eimdTier: ex.eimdTier || 'Mod', effortType: ex.etype, sets
         });
       });
@@ -4519,13 +5441,14 @@
         durationSec: durSec, durationMin: Math.max(1, Math.round(durSec / 60)),
         readiness: s.readiness, totalSets: savedSets, totalLocal: tot.loc, totalCentral: tot.cen, exercises: logged
       };
-      U.history.unshift(rec); U.activeSession = null; clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; tm.open = false; state.ovr = false; state.fullAutoToday = false;
+      U.history.unshift(rec); U.activeSession = null; clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; tm.open = false; state.ovr = false; state.fullAutoToday = false; state.keepAccToday = false;
       state.dayManual = false; state.dayId = pickAutoDay().id;
 
       let rolledBlockNum = null;
       if (isAutoBlock()) {
         if (!U.blockState) U.blockState = defBlockState(U.sbdBaselines, U.profile.coachStyle);
         recordBlockPeaks(rec, U);
+        recordBlockExecution(rec, U);
         const bs = U.blockState, target = Math.max(1, Number(U.profile.weeklyDays) || 3), bWks = Math.max(1, Number(bs.blockWeeks) || 4);
         const cMode = effectiveCycleMode(U);
         bs.weekSessionsDone = (Number(bs.weekSessionsDone) || 0) + 1;
@@ -4534,6 +5457,7 @@
           const finishBlockRoll = () => {
             rolledBlockNum = bs.blockNum || 1;
             recordTtpHistoryFromBlock(bs, U);
+            archiveCompletedBlock(rolledBlockNum, bs, U);
             const prevStarts = { ...(bs.startBaselines || {}) };
             const prevPeaks = { ...(bs.peakWeekByLift || {}) };
             const nxStarts = {};
@@ -4541,9 +5465,10 @@
             U.blockState = {
               blockNum: rolledBlockNum + 1, weekNum: 1, blockWeeks: bWks, weekSessionsDone: 0,
               cycleMode: bs.cycleMode || cMode, phase: 'intro',
-              peakWeekByLift: {}, peakSysByLift: {},
+              peakWeekByLift: {}, peakSysByLift: {}, liftTools: {},
               startBaselines: nxStarts, lastCompletedStarts: prevStarts, lastCompletedPeaks: prevPeaks
             };
+            applyAutoFreqIfNeeded(true);
           };
           if (cMode === 'fixed') {
             if ((bs.weekNum || 1) < bWks) {
@@ -4580,7 +5505,7 @@
       save(); state.tab = 'progress'; render(); window.scrollTo({ top: 0, behavior: 'instant' }); toast(`Saved ${rec.dayName}${rec.durationSec ? ` · Finished in ${fmtDuration(rec.durationSec)}` : ''}`, 'mint');
       if (rolledBlockNum != null) setTimeout(() => openBlockSummaryM(rolledBlockNum, false), 220);
     }
-    const discSes = () => ask({ title: 'Discard Session?', body: 'Unsaved sets will be lost.', ok: 'Discard', danger: true, onOk: () => { U.activeSession = null; clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; tm.open = false; state.fullAutoToday = false; save(); render(); } });
+    const discSes = () => ask({ title: 'Discard Session?', body: 'Unsaved sets will be lost.', ok: 'Discard', danger: true, onOk: () => { U.activeSession = null; clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; tm.open = false; state.fullAutoToday = false; state.keepAccToday = false; save(); render(); } });
 
     /* =====================================================================
        7B. END-OF-BLOCK COACHING REVIEW MODAL & FLEXIBLE TRAINING CALENDAR
@@ -4634,7 +5559,11 @@
         if (pkWk) ttpParts.push(`Peaked Wk ${pkWk}`);
         if (avgT !== null) ttpParts.push(`Avg TTP ${avgT} wks`);
         const ttpTxt = ttpParts.join(' · ');
-        if (!coachTip && h.driftCount >= 2 && h.avgRpeDrift >= 0.75) {
+        const strat = getLiftStrategySummary(k, U);
+        const bestTxt = (strat.ready && strat.best) ? `Best Responder: ${strat.best.label} (${strat.best.gainPctPerWeek >= 0 ? '+' : ''}${strat.best.gainPctPerWeek.toFixed(2)}%/wk)` : '';
+        if (!coachTip && strat.ready && strat.best && strat.best.score > 0 && strat.consecStalls >= 1 && strat.best.method && strat.best.method !== U.sbdPrefs?.method) {
+          coachTip = { lbl: `${cm.short} Best Responder: ${strat.best.label}`, method: strat.best.method };
+        } else if (!coachTip && h.driftCount >= 2 && h.avgRpeDrift >= 0.75) {
           coachTip = { lbl: `Switch next block to Polarized (${cm.short} overshot RPE)`, method: 'polarized' };
         } else if (!coachTip && diff !== null && diff <= 0 && U.sbdPrefs?.method === 'skill') {
           coachTip = { lbl: `Try Heavy Single + Back-Offs next block (${cm.short} stalled)`, method: 'anchor' };
@@ -4644,6 +5573,7 @@
             <div class="h3">${cm.name}</div>
             <div class="dm mono">Start: ${st !== null ? fmtBeltWeight(st, cm.usesBW, u, true) : '—'} · ${rpeTxt}</div>
             ${ttpTxt ? `<div class="dm mono c-blue" style="font-size:10px;margin-top:2px">${esc(ttpTxt)}</div>` : ''}
+            ${bestTxt ? `<div class="dm mono c-mint" style="font-size:10px;font-weight:800;margin-top:2px">✦ ${esc(bestTxt)}</div>` : ''}
           </div>
           <div style="text-align:right" class="mono s0">
             <div class="h3 c-blue">Best: ${hi !== null ? fmtBeltWeight(hi, cm.usesBW, u, true) : 'No logs'}</div>
@@ -4671,7 +5601,10 @@
     }
     function rollToBlock(nextNum, updateRms, isManual = false) {
       const completedNum = Math.max(1, nextNum - 1), u = U.profile.unit;
-      if (isManual && U.blockState) recordTtpHistoryFromBlock(U.blockState, U);
+      if (isManual && U.blockState) {
+        recordTtpHistoryFromBlock(U.blockState, U);
+        archiveCompletedBlock(completedNum, U.blockState, U);
+      }
       const { best } = computeBlockBestSbd(completedNum);
       if (updateRms) {
         activeCompKeys().forEach(k => {
@@ -4683,9 +5616,10 @@
       const prevMode = U.blockState?.cycleMode || effectiveCycleMode(U);
       U.blockState = {
         blockNum: nextNum, weekNum: 1, blockWeeks: U.blockState?.blockWeeks || 4, weekSessionsDone: 0,
-        cycleMode: prevMode, phase: 'intro', peakWeekByLift: {}, peakSysByLift: {},
+        cycleMode: prevMode, phase: 'intro', peakWeekByLift: {}, peakSysByLift: {}, liftTools: {},
         startBaselines: nxStarts
       };
+      applyAutoFreqIfNeeded(true);
       save(); closeM(); render();
       toast(updateRms ? `Updated 1RMs & started Block ${nextNum} · Wk 1` : `Started Block ${nextNum} · Wk 1`, 'mint');
     }
@@ -4781,7 +5715,7 @@
               return `<div class="sub-white col" style="gap:5px;padding:9px 10px">
                 <div class="rb"><div class="row mw0" style="gap:5px;flex-wrap:wrap"><span class="h3 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.blockTag || 'Block 1')}</span>${s.durationSec ? `<span class="tag mono">⏱ ${fmtDurationShort(s.durationSec)}</span>` : ''}</div>${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()} ${s.readiness.score}</span>` : `<span class="tag t-blue mono">${s.totalSets} sets</span>`}</div>
                 ${(s.exercises || []).map(ex => {
-                  const meta = findEx(ex.liftId), usesBW = !!(ex.usesBW || meta?.usesBW), su = s.unit || u;
+                  const meta = findEx(ex.liftId), usesBW = !!(ex.usesBW || meta?.usesBW), su = ex.unit || s.unit || u;
                   return `<div class="sub-flat" style="padding:5px 8px">
                   <div style="font-size:11.5px;font-weight:800">${esc(ex.name)}</div>
                   ${(ex.sets || []).map((st, si) => `<div class="rb mono" style="font-size:10.5px;padding-top:2px"><span>${histSetLabel(ex.sets, si)}: <strong>${fmtBeltWeight(st.weight, usesBW, su, true)}×${st.reps}</strong> @ ${st.effort} ${ex.effortType || 'RIR'}${ctxBadgeHTML(st.ctxTag)}</span>${st.ctxTag === 'miss' ? '<span class="c-red" style="font-weight:900">MISSED</span>' : `<span class="c-blue">e1RM ${fmtBeltWeight(st.e1rm, usesBW, su, true)}</span>`}</div>`).join('')}
@@ -5067,7 +6001,7 @@
                       <div class="row" style="gap:5px;flex-wrap:wrap">${it.pinned ? '<span class="pin-tag">PIN #1</span>' : ''}${it.superset ? `<span class="tag t-amb">SS-${esc(it.superset)}</span>` : `<span class="mono dm">${idx + 1}.</span>`}<span class="h3 tr">${esc(ex.name)}</span></div>
                       <div class="dm" style="margin-top:2px">${esc(ex.region)}</div>
                       <div class="row" style="gap:6px;margin-top:3px;flex-wrap:wrap">
-                        <button class="mono c-blue" style="font-size:11px;font-weight:800;text-decoration:underline" onclick="openEditIt('${day.id}',${idx})">${hasP ? `Custom ${it.setPlan.length} sets (${it.effortType})` : `${it.sets}×${esc(it.repRange)} @ ${it.effort} ${it.effortType}`}</button>${it.unilateral && supportsUnilateral(ex) ? '<span class="tag t-blue" style="padding:1.5px 6px;font-size:9px;border:1px solid var(--ink)">L/R</span>' : ''}
+                        <button class="mono c-blue" style="font-size:11px;font-weight:800;text-decoration:underline" onclick="openEditIt('${day.id}',${idx})">${hasP ? `Custom ${it.setPlan.length} sets (${it.effortType})` : `${it.sets}×${esc(it.repRange)} @ ${it.effort} ${it.effortType}`}</button>${supportsLoadConfig(ex) ? (() => { const lc = getExLoadConfig(ex); return `<span class="tag" style="padding:1.5px 6px;font-size:9px;border:1px solid #94A3B8">${lc.loadType === 'pin' ? `Pin·${lc.unit.toUpperCase()}` : 'Plate'}</span>`; })() : ''}${it.unilateral && supportsUnilateral(ex) ? '<span class="tag t-blue" style="padding:1.5px 6px;font-size:9px;border:1px solid var(--ink)">L/R</span>' : ''}
                         <button class="bxs ${hasP || state.openSetPlan.has('acc_' + day.id + '_' + idx) ? 'b-blue-p' : 'b-white'}" style="min-height:22px;padding:0 7px;font-size:9.5px" onclick="togSetPlan('${day.id}','acc',${idx})">Per-Set</button>
                       </div>
                     </div>
@@ -5113,6 +6047,7 @@
             </div>
             ${renderModeSelector(mode, 'setTrainMode')}
           </div>
+          ${!showComp ? `<div class="sub-flat rb" style="gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Accessory Dynamic Double Progression</div><div class="dm" style="font-size:10.5px">Auto-scales accessory reps &amp; load from past telemetry, local recovery &amp; machine steps</div></div><button type="button" class="bxs ${isAccDdpActive(U) ? 'b-blue' : 'b-white'} s0" onclick="togHypAccDdp()">${isAccDdpActive(U) ? 'DDP: ON ✓' : 'DDP: OFF'}</button></div>` : ''}
 
           ${showComp ? `
             <div class="sub-blue rb">
@@ -5128,7 +6063,24 @@
               <button class="sb ${p.sbdMode === 'manual' ? 'on' : ''}" onclick="U.profile.sbdMode='manual';save();renderKeepScroll()">Manual</button>
             </div>
 
-            <div class="sub col" style="gap:8px">
+            ${p.sbdMode === 'auto' && coachStyle === 'full' ? (() => {
+              const af = computeAutoCompFreq(U), exMap = pr.autoExcluded || {};
+              return `<div class="sub col" style="gap:8px">
+                <div class="rb"><div class="row mw0" style="gap:6px"><span class="h3">${compModeLabel(mode)} Frequency</span><span class="tag t-ink">⚡ AI Auto</span></div><span class="dm">${U.days.length}d · telemetry-driven</span></div>
+                <div class="${keys.length === 4 ? 'freq-grid-2' : 'freq-grid'}">
+                  ${keys.map(k => {
+                    const cm = COMP_META[k], isEx = !!exMap[k], fVal = isEx ? 0 : (af.freq[k] ?? Number(freq[k] ?? 1));
+                    return `<div class="freq-card" style="align-items:center;gap:4px">
+                      <div class="freq-lbl">${cm.short}</div>
+                      <div class="mono ${isEx ? 'dm' : 'c-blue'}" style="font-size:15px;font-weight:900">${isEx ? '0× Off' : `${fVal}× / wk`}</div>
+                      <div class="dm tr" style="font-size:9.5px;max-width:100%">${esc(af.reasons[k] || 'Base')}</div>
+                      <button type="button" class="bxs ${isEx ? 'b-blue-p' : 'b-white'}" style="min-height:22px;padding:0 7px;font-size:9.5px;width:100%" onclick="togAutoExcludeLift('${k}')">${isEx ? 'Include' : 'Exclude'}</button>
+                    </div>`;
+                  }).join('')}
+                </div>
+                <div class="dm" style="font-size:10px">Full Auto sets evidence-based lift frequency from your schedule, recovery, ACWR, plateaus &amp; Strategy Memory. Switch to Strict or Guided to edit manually.</div>
+              </div>`;
+            })() : `<div class="sub col" style="gap:8px">
               <div class="rb"><span class="h3">${compModeLabel(mode)} Frequency</span><span class="dm">${U.days.length} training days · 0× disables lift</span></div>
               <div class="${keys.length === 4 ? 'freq-grid-2' : 'freq-grid'}">
                 ${keys.map(k => {
@@ -5145,7 +6097,7 @@
                 }).join('')}
               </div>
               ${freqFlags.length ? `<div class="rw" style="margin-top:2px">${freqFlags.map(f => `<span class="tag ${f.tone === 'r' ? 't-red' : 't-amb'}" style="border:1.5px solid var(--ink);border-radius:9px">${esc(f.txt)}</span>`).join('')}</div>` : ''}
-            </div>
+            </div>`}
 
             ${p.sbdMode === 'auto' ? `
               <div class="sub-white col" style="gap:7px;padding:9px 11px">
@@ -5179,14 +6131,18 @@
                   <button class="sb ${coachStyle === 'guided' ? 'on' : ''}" onclick="setCoachStyle('guided')">Guided</button>
                   <button class="sb ${coachStyle === 'full' ? 'on' : ''}" onclick="setCoachStyle('full')">Full Auto</button>
                 </div>
-                <div class="dm">${coachStyle === 'full' ? 'Skill-first AI owns levers per lift (Polarized, Ascending, Cluster, Fatigued 1×1, Top 1–5) from live telemetry. Holds steady when progressing cleanly.' : coachStyle === 'guided' ? 'Respects your chosen method &amp; levers as anchor while micro-tuning waves, recovery, and effort drift.' : 'Executes your exact method &amp; stacked levers on a fixed 4-week wave with safety caps only.'}</div>
+                <div class="dm">${coachStyle === 'full' ? 'Skill-first AI owns levers &amp; weekly frequency per lift from live telemetry &amp; Strategy Memory. Holds steady when progressing cleanly.' : coachStyle === 'guided' ? 'Respects your chosen method, frequency &amp; levers while micro-tuning waves, recovery, effort drift &amp; Accessory DDP.' : 'Executes your exact method, frequency &amp; stacked levers on a fixed 4-week wave with safety caps only.'}</div>
+                ${coachStyle === 'strict' ? `<div class="rb" style="padding-top:6px;border-top:1px dashed #CBD5E1;gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Accessory DDP</div><div class="dm" style="font-size:10px">Auto-progress accessory reps &amp; loads from telemetry while keeping main lifts Strict</div></div><button type="button" class="bxs ${p.strictAccDdp ? 'b-blue' : 'b-white'} s0" onclick="togStrictAccDdp()">${p.strictAccDdp ? 'DDP: ON ✓' : 'DDP: OFF'}</button></div>` : coachStyle === 'full' ? `<div class="col" style="gap:6px;padding-top:6px;border-top:1px dashed #CBD5E1">
+                  <div class="rb" style="gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Full Auto Accessories</div><div class="dm" style="font-size:10px">${p.fullAutoAcc === 'keep' ? 'Runs your exact selected accessories with DDP' : 'AI curates sport-priority accessories &amp; trims low-priority work when short on time'}</div></div><div class="row s0" style="gap:4px"><button type="button" class="bxs ${p.fullAutoAcc !== 'keep' ? 'b-blue' : 'b-white'}" style="min-height:26px;font-size:10px" onclick="setFullAutoAcc('ai')">AI Curated</button><button type="button" class="bxs ${p.fullAutoAcc === 'keep' ? 'b-blue' : 'b-white'}" style="min-height:26px;font-size:10px" onclick="setFullAutoAcc('keep')">Keep Mine</button></div></div>
+                  ${p.fullAutoAcc !== 'keep' ? `<div class="rb" style="gap:6px"><span class="dm" style="font-size:10px;color:var(--mint);font-weight:800">✓ Accessory DDP &amp; Time Triage active</span><button type="button" class="bxs b-blue-p s0" style="min-height:25px;font-size:10px" onclick="aiBuildProgramAccessories()">✨ AI Pick Accessories</button></div>` : `<div class="dm" style="font-size:10px;color:var(--mint);font-weight:800">✓ Accessory Dynamic Double Progression (DDP) active</div>`}
+                </div>` : `<div class="dm" style="font-size:10px;color:var(--mint);font-weight:800">✓ Accessory Dynamic Double Progression (DDP) active</div>`}
               </div>
 
               <div class="sub-flat col" style="gap:8px">
                 <div class="rb"><span class="h3">Preferences</span>${coachStyle !== 'full' ? `<button class="bxs b-blue-p" onclick="applySbdMethod(recommendMethod())">Auto-Pick</button>` : '<span class="tag t-blue">Constraints</span>'}</div>
                 <div class="g2" style="gap:6px">
                   <button class="btn bsm ${pr.avoidSingles ? 'b-blue' : 'b-white'}" onclick="U.sbdPrefs.avoidSingles=!U.sbdPrefs.avoidSingles;applySbdMethod(U.sbdPrefs.method,true);renderKeepScroll()">Avoid Singles: ${pr.avoidSingles ? 'ON' : 'OFF'}</button>
-                  <button class="btn bsm ${pr.fastSessions ? 'b-blue' : 'b-white'}" onclick="U.sbdPrefs.fastSessions=!U.sbdPrefs.fastSessions;applySbdMethod(U.sbdPrefs.method,true);renderKeepScroll()">Fast Sessions: ${pr.fastSessions ? 'ON' : 'OFF'}</button>
+                  <button class="btn bsm ${pr.fastSessions ? 'b-blue' : 'b-white'}" onclick="U.sbdPrefs.fastSessions=!U.sbdPrefs.fastSessions;if(normCoachStyle(U.profile.coachStyle)==='full')applyAutoFreqIfNeeded(true);else applySbdMethod(U.sbdPrefs.method,true);renderKeepScroll()">Fast Sessions: ${pr.fastSessions ? 'ON' : 'OFF'}</button>
                 </div>
                 <div>
                   <div class="dm" style="margin-bottom:4px">Volume Preference</div>
@@ -5336,9 +6292,21 @@
         U.blockState.phase = U.blockState.weekNum === 1 ? 'intro' : U.blockState.weekNum === 2 ? 'build' : U.blockState.weekNum === 3 ? 'peak' : 'pivot';
       } else {
         if (!U.blockState.cycleMode || norm === 'full') U.blockState.cycleMode = 'dynamic';
+        if (norm === 'full') applyAutoFreqIfNeeded(true);
       }
       save(); renderKeepScroll();
-      toast(norm === 'strict' ? 'Coach Control: Strict (Exact Blueprint)' : norm === 'full' ? 'Coach Control: Full Auto (AI Owns Levers)' : 'Coach Control: Guided (Co-Pilot)', 'blue');
+      toast(norm === 'strict' ? 'Coach Control: Strict (Exact Blueprint)' : norm === 'full' ? 'Coach Control: Full Auto (AI Owns Levers & Freq)' : 'Coach Control: Guided (Co-Pilot)', 'blue');
+    }
+    function togStrictAccDdp() {
+      U.profile.strictAccDdp = !U.profile.strictAccDdp;
+      save(); renderKeepScroll();
+      toast(`Strict Accessory DDP ${U.profile.strictAccDdp ? 'ON' : 'OFF'}`, U.profile.strictAccDdp ? 'mint' : 'blue');
+    }
+    function togHypAccDdp() {
+      if (isAccDdpActive(U)) { U.profile.coachStyle = 'strict'; U.profile.strictAccDdp = false; }
+      else { U.profile.strictAccDdp = true; }
+      save(); renderKeepScroll();
+      toast(`Accessory DDP ${isAccDdpActive(U) ? 'ON' : 'OFF'}`, isAccDdpActive(U) ? 'mint' : 'blue');
     }
     function setLeverPref(k, v) {
       if (!U.sbdPrefs.levers) U.sbdPrefs.levers = { topReps: 1, topPos: 'fresh', progStyle: 'straight' };
@@ -5375,7 +6343,8 @@
         }
         const hasB = keys.some(k => isValidBaseline(k, U.sbdBaselines?.[k]));
         save(); renderKeepScroll();
-        const nm = TRAIN_MODES.find(x => x.id === modeId)?.lbl || modeId;
+        if (normCoachStyle(U.profile.coachStyle) === 'full' && U.profile.sbdMode === 'auto') applyAutoFreqIfNeeded(true);
+      const nm = TRAIN_MODES.find(x => x.id === modeId)?.lbl || modeId;
         if (!hasB) openBaseM(); else toast(`${nm} Mode active`, 'mint');
         return;
       }
@@ -5447,24 +6416,39 @@
     const delSbdSlot = (dId, si) => { const d = U.days.find(x => x.id === dId); if (d) { d.sbdSlots.splice(si, 1); syncFreqFromSlots(); save(); renderKeepScroll(); } };
 
     function openAddDay() { openM(`<div class="mhead"><h3 class="h2">Add Training Day</h3><button class="bxs b-white" onclick="closeM()">✕</button></div><form onsubmit="addDay(event)"><div class="mbody"><div><label class="lbl">Day Name</label><input class="inp" name="n" required placeholder="e.g. Day 4, Upper, Lower" /></div><div><label class="lbl">Weekday (Optional · for Auto-Arrange spacing)</label><select class="sel ism" name="wd"><option value="">Any (Sequential)</option>${WEEKDAYS.map((w, wi) => `<option value="${wi}">${w}</option>`).join('')}</select></div></div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Add Day</button></div></form>`); }
-    function addDay(e) { e.preventDefault(); const fd = new FormData(e.target), n = String(fd.get('n') || '').trim(); if (!n) return; U.days.push({ id: uid('d'), name: n, weekday: normWeekday(fd.get('wd')), sbdSlots: [], items: [] }); save(); closeM(); renderKeepScroll(); }
+    function addDay(e) { e.preventDefault(); const fd = new FormData(e.target), n = String(fd.get('n') || '').trim(); if (!n) return; U.days.push({ id: uid('d'), name: n, weekday: normWeekday(fd.get('wd')), sbdSlots: [], items: [] }); applyAutoFreqIfNeeded(true); save(); closeM(); renderKeepScroll(); }
     function openRenDay(id) { const d = U.days.find(x => x.id === id); if (!d) return; openM(`<div class="mhead"><h3 class="h2">Rename Day</h3><button class="bxs b-white" onclick="closeM()">✕</button></div><form onsubmit="renDay(event,'${id}')"><div class="mbody"><div><label class="lbl">Day Name</label><input class="inp" name="n" required value="${esc(d.name)}" /></div><div><label class="lbl">Weekday (Optional)</label><select class="sel ism" name="wd"><option value="" ${d.weekday == null ? 'selected' : ''}>Any (Sequential)</option>${WEEKDAYS.map((w, wi) => `<option value="${wi}" ${d.weekday === wi ? 'selected' : ''}>${w}</option>`).join('')}</select></div></div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Save</button></div></form>`); }
     function renDay(e, id) { e.preventDefault(); const fd = new FormData(e.target), d = U.days.find(x => x.id === id), v = String(fd.get('n') || '').trim(); if (d && v) { d.name = v; d.weekday = normWeekday(fd.get('wd')); } save(); closeM(); renderKeepScroll(); }
-    function delDay(id) { const d = U.days.find(x => x.id === id); if (!d) return; ask({ title: `Delete "${d.name}"?`, body: 'Clears scheduled lifts on this day.', ok: 'Delete', danger: true, onOk: () => { U.days = U.days.filter(x => x.id !== id); if (state.dayId === id) state.dayId = U.days[0]?.id || null; syncFreqFromSlots(); save(); renderKeepScroll(); } }); }
+    function delDay(id) { const d = U.days.find(x => x.id === id); if (!d) return; ask({ title: `Delete "${d.name}"?`, body: 'Clears scheduled lifts on this day.', ok: 'Delete', danger: true, onOk: () => { U.days = U.days.filter(x => x.id !== id); if (state.dayId === id) state.dayId = U.days[0]?.id || null; if (normCoachStyle(U.profile.coachStyle) === 'full' && U.profile.sbdMode === 'auto') applyAutoFreqIfNeeded(true); else syncFreqFromSlots(); save(); renderKeepScroll(); } }); }
     const cycSS = (dId, i) => { const d = U.days.find(x => x.id === dId); if (!d?.items[i]) return; const q = [null, 'A', 'B', 'C']; d.items[i].superset = q[(q.indexOf(d.items[i].superset || null) + 1) % 4]; save(); renderKeepScroll(); };
     const movIt = (dId, i, dir) => { const d = U.days.find(x => x.id === dId), n = i + dir; if (!d || n < 0 || n >= d.items.length) return; [d.items[i], d.items[n]] = [d.items[n], d.items[i]]; save(); renderKeepScroll(); };
     const rmIt = (dId, i) => { const d = U.days.find(x => x.id === dId); if (d) { d.items.splice(i, 1); save(); renderKeepScroll(); } };
     function openEditIt(dId, i) {
       const it = U.days.find(x => x.id === dId)?.items?.[i], ex = it ? findEx(it.liftId) : null; if (!it || !ex) return;
-      const canUni = supportsUnilateral(ex);
+      const canUni = supportsUnilateral(ex), lCfg = getExLoadConfig(ex);
       openM(`<div class="mhead"><h3 class="h2 tr">${esc(ex.name)}</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <form onsubmit="saveEdIt(event,'${dId}',${i})"><div class="mbody">
           <div class="g2"><div><label class="lbl">Sets${canUni ? ' (per side if L/R)' : ''}</label><input class="inp ism mono" type="number" name="s" min="1" max="12" value="${it.sets}" /></div><div><label class="lbl">Rep Range</label><input class="inp ism mono" name="r" value="${esc(it.repRange)}" /></div></div>
           <div class="g2"><div><label class="lbl">Metric</label><select class="sel ism" name="t"><option value="RIR" ${it.effortType === 'RIR' ? 'selected' : ''}>RIR</option><option value="RPE" ${it.effortType === 'RPE' ? 'selected' : ''}>RPE</option></select></div><div><label class="lbl">Target (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="10" name="e" value="${it.effort}" /></div></div>
+          ${lCfg.supported ? `<div class="sub-flat col" style="gap:6px;padding:8px 10px">
+            <div><label class="lbl">Machine Loading</label><select class="sel ism" name="lt" onchange="const pr=document.getElementById('edPinRow');if(pr)pr.style.display=this.value==='pin'?'':'none'"><option value="pin" ${lCfg.loadType === 'pin' ? 'selected' : ''}>Pin-Loaded (Stack)</option><option value="plate" ${lCfg.loadType === 'plate' ? 'selected' : ''}>Plate-Loaded (${U.profile.unit.toUpperCase()})</option></select></div>
+            <div id="edPinRow" class="g2" style="${lCfg.loadType === 'pin' ? '' : 'display:none'}"><div><label class="lbl">Pin Unit</label><select class="sel ism" name="pu" onchange="const ps=document.getElementById('edPinStep');if(ps)ps.value=this.value==='lb'?'10':'5'"><option value="kg" ${lCfg.unit === 'kg' ? 'selected' : ''}>KG</option><option value="lb" ${lCfg.unit === 'lb' ? 'selected' : ''}>LB</option></select></div><div><label class="lbl">Stack Jump</label><input id="edPinStep" class="inp ism mono" type="number" step="0.5" min="0.5" max="25" name="ps" value="${lCfg.step}" /></div></div>
+          </div>` : ''}
           ${canUni ? `<label class="sub-flat row" style="gap:8px;cursor:pointer;padding:8px 10px"><input type="checkbox" name="uni" value="1" ${it.unilateral ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--blue);flex-shrink:0" /><div class="mw0"><div class="h3" style="font-size:12px">Unilateral (Separate L &amp; R)</div><div class="dm" style="font-size:10.5px">Logs separate Left &amp; Right rows per set with quick side-switch rest</div></div></label>` : ''}
         </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Save</button></div></form>`);
     }
-    function saveEdIt(e, dId, i) { e.preventDefault(); const fd = new FormData(e.target), it = U.days.find(x => x.id === dId)?.items?.[i]; if (!it) return; it.sets = Math.max(1, Number(fd.get('s')) || 1); it.repRange = String(fd.get('r') || '4-6').trim(); it.effortType = String(fd.get('t')); it.effort = snapHalf(fd.get('e'), 0, 10); const ex = findEx(it.liftId); it.unilateral = !!(supportsUnilateral(ex) && fd.get('uni') === '1'); delete it.setPlan; save(); closeM(); renderKeepScroll(); }
+    function saveEdIt(e, dId, i) {
+      e.preventDefault(); const fd = new FormData(e.target), it = U.days.find(x => x.id === dId)?.items?.[i]; if (!it) return;
+      it.sets = Math.max(1, Number(fd.get('s')) || 1); it.repRange = String(fd.get('r') || '4-6').trim(); it.effortType = String(fd.get('t')); it.effort = snapHalf(fd.get('e'), 0, 10);
+      const ex = findEx(it.liftId); it.unilateral = !!(supportsUnilateral(ex) && fd.get('uni') === '1');
+      if (supportsLoadConfig(ex) && fd.has('lt')) {
+        if (!U.exConfig) U.exConfig = {};
+        const lt = fd.get('lt') === 'plate' ? 'plate' : 'pin';
+        if (lt === 'plate') U.exConfig[it.liftId] = { loadType: 'plate', pinUnit: null, pinStep: null };
+        else { const pu = fd.get('pu') === 'lb' ? 'lb' : 'kg'; U.exConfig[it.liftId] = { loadType: 'pin', pinUnit: pu, pinStep: Math.max(0.5, Math.min(25, Number(fd.get('ps')) || (pu === 'lb' ? 10 : 5))) }; }
+      }
+      delete it.setPlan; save(); closeM(); renderKeepScroll();
+    }
 
     /* =====================================================================
        8B. EVIDENCE-BASED AUTO-ARRANGE ENGINE (v1.3.1 DIRECTIONAL SOLVER)
@@ -6312,11 +7296,15 @@
       const ex = findEx(id); if (!ex) return;
       savedModalScroll = { winY: window.scrollY, boxY: document.getElementById('lib-list')?.scrollTop || 0 };
       const preDay = (state.lastAddDayId && U.days.some(d => d.id === state.lastAddDayId)) ? state.lastAddDayId : U.days[0]?.id;
-      const canUni = supportsUnilateral(ex), defUni = isDefaultUnilateral(ex);
+      const canUni = supportsUnilateral(ex), defUni = isDefaultUnilateral(ex), lCfg = getExLoadConfig(ex);
       openM(`<div class="mhead"><div class="mw0"><h3 class="h2 tr">Add "${esc(ex.name)}"</h3><div class="dm">${esc(ex.region)}</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <form onsubmit="doAsg(event,'${id}')"><div class="mbody">
           <div><label class="lbl">Training Day</label><select class="sel" name="d">${U.days.map(d => `<option value="${d.id}" ${d.id === preDay ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
           <div class="g3"><div><label class="lbl">Sets</label><input class="inp ism mono" type="number" name="s" min="1" max="12" value="1" /></div><div><label class="lbl">Reps</label><input class="inp ism mono" name="r" value="4-6" /></div><div><label class="lbl">RIR (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="5" name="e" value="1" /></div></div>
+          ${lCfg.supported ? `<div class="sub-flat col" style="gap:6px;padding:8px 10px">
+            <div><label class="lbl">Machine Loading</label><select class="sel ism" name="lt" onchange="const pr=document.getElementById('asgPinRow');if(pr)pr.style.display=this.value==='pin'?'':'none'"><option value="pin" ${lCfg.loadType === 'pin' ? 'selected' : ''}>Pin-Loaded (Stack)</option><option value="plate" ${lCfg.loadType === 'plate' ? 'selected' : ''}>Plate-Loaded (${U.profile.unit.toUpperCase()})</option></select></div>
+            <div id="asgPinRow" class="g2" style="${lCfg.loadType === 'pin' ? '' : 'display:none'}"><div><label class="lbl">Pin Unit</label><select class="sel ism" name="pu" onchange="const ps=document.getElementById('asgPinStep');if(ps)ps.value=this.value==='lb'?'10':'5'"><option value="kg" ${lCfg.unit === 'kg' ? 'selected' : ''}>KG</option><option value="lb" ${lCfg.unit === 'lb' ? 'selected' : ''}>LB</option></select></div><div><label class="lbl">Stack Jump</label><input id="asgPinStep" class="inp ism mono" type="number" step="0.5" min="0.5" max="25" name="ps" value="${lCfg.step}" /></div></div>
+          </div>` : ''}
           ${canUni ? `<label class="sub-flat row" style="gap:8px;cursor:pointer;padding:8px 10px"><input type="checkbox" name="uni" value="1" ${defUni ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--blue);flex-shrink:0" /><div class="mw0"><div class="h3" style="font-size:12px">Unilateral (Separate L &amp; R)</div><div class="dm" style="font-size:10.5px">Optional · logs separate Left &amp; Right rows per set</div></div></label>` : ''}
         </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Add to Day</button></div></form>`);
     }
@@ -6327,6 +7315,12 @@
       if (!d) return;
       state.lastAddDayId = d.id;
       const ex = findEx(id);
+      if (supportsLoadConfig(ex) && fd.has('lt')) {
+        if (!U.exConfig) U.exConfig = {};
+        const lt = fd.get('lt') === 'plate' ? 'plate' : 'pin';
+        if (lt === 'plate') U.exConfig[id] = { loadType: 'plate', pinUnit: null, pinStep: null };
+        else { const pu = fd.get('pu') === 'lb' ? 'lb' : 'kg'; U.exConfig[id] = { loadType: 'pin', pinUnit: pu, pinStep: Math.max(0.5, Math.min(25, Number(fd.get('ps')) || (pu === 'lb' ? 10 : 5))) }; }
+      }
       d.items.push({ liftId: id, sets: Math.max(1, Number(fd.get('s')) || 1), repRange: String(fd.get('r') || '4-6').trim(), effortType: 'RIR', effort: snapHalf(fd.get('e'), 0, 6), superset: null, unilateral: !!(supportsUnilateral(ex) && fd.get('uni') === '1') });
       save();
       closeM();
@@ -6408,27 +7402,29 @@
       return [...m.values()];
     }
     function liftSeries(id) {
-      const meta = findEx(id), usesBW = !!meta?.usesBW;
+      const meta = findEx(id), usesBW = !!meta?.usesBW, targetU = exUnit(meta || id, U.profile.unit);
       const all = [], sorted = [...(U.history || [])].sort((a, b) => new Date(a.date) - new Date(b.date));
       sorted.forEach(s => {
         const ex = (s.exercises || []).find(x => x.liftId === id && (x.sets || []).length); if (!ex) return;
         const validSets = ex.sets.filter(st => st.ctxTag !== 'miss');
         if (!validSets.length) return;
+        const logU = ex.unit || s.unit || U.profile.unit;
         const sesBW = Number(s.bw) > 20 ? Number(s.bw) : activeBW();
         const exUsesBW = !!(usesBW || ex.usesBW);
-        let bE = validSets[0], tW = validSets[0], lS = 0, ton = 0, reps = 0;
+        const normW = v => exUsesBW ? (Number(v) || 0) : convertUnitVal(v, logU, targetU);
+        let bE = null, tW = null, bEVal = -9999, tWVal = -9999, lS = 0, ton = 0, reps = 0;
         validSets.forEach(st => {
-          const w = Number(st.weight) || 0, r = Number(st.reps) || 0;
+          const w = normW(st.weight), e1v = normW(st.e1rm), r = Number(st.reps) || 0;
           const sysW = (exUsesBW ? sesBW : 0) + w;
           lS += Number(st.localLoad) || 0;
           ton += Math.max(0, sysW) * r; reps += r;
-          if ((st.e1rm ?? -9999) > (bE.e1rm ?? -9999)) bE = st;
-          if (w > (tW.weight ?? -9999)) tW = st;
+          if (e1v > bEVal) { bEVal = e1v; bE = { ...st, weight: +w.toFixed(1), e1rm: +e1v.toFixed(1) }; }
+          if (w > tWVal) { tWVal = w; tW = { ...st, weight: +w.toFixed(1), e1rm: +e1v.toFixed(1) }; }
         });
         const avgLoad = reps > 0 ? +(ton / reps).toFixed(1) : 0;
         const e1 = +(Number(bE.e1rm) || 0).toFixed(1);
         all.push({
-          date: s.date, ts: new Date(s.date).getTime(), blk: s.blockTag || 'Block 1', bw: sesBW, usesBW: exUsesBW,
+          date: s.date, ts: new Date(s.date).getTime(), blk: s.blockTag || 'Block 1', bw: sesBW, usesBW: exUsesBW, unit: targetU,
           rs: s.readiness?.status || 'none', et: ex.effortType || ((ex.isSbd || ex.isComp) ? 'RPE' : 'RIR'),
           e1rm: e1, sysE1rm: exUsesBW ? +(sesBW + e1).toFixed(1) : e1, topWeight: Number(tW.weight) || 0,
           tonnage: Math.round(ton), totalReps: reps, setsCount: ex.sets.length, avgLoad,
@@ -6444,7 +7440,7 @@
         const k = (usesBW && state.pMetric === 'e1rm') ? 'sysE1rm' : state.pMetric;
         if (win[0][k] > 0) dlt = +(((win[win.length - 1][k] - win[0][k]) / win[0][k]) * 100).toFixed(1);
       }
-      return { win, pr, b1, dlt, usesBW };
+      return { win, pr, b1, dlt, usesBW, unit: targetU };
     }
 
     function fmtAxisVal(v, isBig) {
@@ -6654,6 +7650,7 @@
       const selPt = ser?.win?.length ? ser.win[(state.pNode != null && state.pNode < ser.win.length) ? state.pNode : ser.win.length - 1] : null;
       const showTonKpi = isCompLift && state.pMetric === 'tonnage';
       const usesBW = !!ser?.usesBW;
+      const lu = ser?.unit || u;
       const varNote = act ? fmtVariationRatioNote(act.id) : '';
       return `
         ${filt.length ? `<select class="sel ism" style="font-weight:800" onchange="state.pLift=this.value;state.pNode=null;refreshProgBody()">${filt.map(l => `<option value="${l.id}" ${l.id === state.pLift ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>` : '<div class="empty">No matching lifts.</div>'}
@@ -6671,12 +7668,12 @@
             </div>
           ` : `
             <div class="kpi-grid">
-              <div class="kpi kpi-blue" style="padding:9px 5px"><div class="mono c-blue" style="font-size:13px;font-weight:900">${ser.pr ? `${fmtBeltWeight(ser.pr.weight, usesBW, u, true)}×${ser.pr.reps}` : '—'}</div><div class="kpi-lbl">PR</div></div>
-              <div class="kpi kpi-mint" style="padding:9px 5px"><div class="mono c-mint" style="font-size:13px;font-weight:900">${ser.b1 !== null ? fmtBeltWeight(ser.b1, usesBW, u, true) : '—'}</div><div class="kpi-lbl">${usesBW ? 'Best Belt e1RM' : 'Best e1RM'}</div></div>
+              <div class="kpi kpi-blue" style="padding:9px 5px"><div class="mono c-blue" style="font-size:13px;font-weight:900">${ser.pr ? `${fmtBeltWeight(ser.pr.weight, usesBW, lu, true)}×${ser.pr.reps}` : '—'}</div><div class="kpi-lbl">PR</div></div>
+              <div class="kpi kpi-mint" style="padding:9px 5px"><div class="mono c-mint" style="font-size:13px;font-weight:900">${ser.b1 !== null ? fmtBeltWeight(ser.b1, usesBW, lu, true) : '—'}</div><div class="kpi-lbl">${usesBW ? 'Best Belt e1RM' : 'Best e1RM'}</div></div>
               <div class="kpi kpi-amb" style="padding:9px 5px"><div class="mono ${ser.dlt == null ? '' : ser.dlt >= 0 ? 'c-mint' : 'c-red'}" style="font-size:13px;font-weight:900">${ser.dlt == null ? '—' : `${ser.dlt >= 0 ? '+' : ''}${ser.dlt}%`}</div><div class="kpi-lbl">Trend</div></div>
             </div>
           `}
-          ${svgLiftChart(ser.win, state.pMetric, u, usesBW)}` : ''}`;
+          ${svgLiftChart(ser.win, state.pMetric, lu, usesBW)}` : ''}`;
     }
     function refreshProgBody() {
       const box = document.getElementById('prog-lift-body');
@@ -6761,6 +7758,27 @@
         </svg>
       </div>`;
     }
+    function renderStrategyMemoryCard() {
+      const bh = Array.isArray(U?.blockHistory) ? U.blockHistory : [];
+      if (!bh.length || !hasCompMode()) return '';
+      const keys = activeCompKeys(getTrainMode());
+      const rows = keys.map(k => {
+        const cm = COMP_META[k], st = getLiftStrategySummary(k, U);
+        if (!st.totalBlocks) return '';
+        return `<div class="sub-white col" style="gap:4px;padding:9px 11px">
+          <div class="rb"><span class="h3">${esc(cm.name)}</span><span class="tag ${st.ready ? 't-mint' : 't-blue'} mono">${st.ready ? `${st.qualifyingCount} blocks` : `Learning (${st.qualifyingCount}/2)`}</span></div>
+          ${st.best ? `<div class="mono c-blue" style="font-size:11px;font-weight:900">✦ Best: ${esc(st.best.label)}</div>
+            <div class="rb dm mono" style="font-size:10px"><span>+${st.best.gainPctPerWeek.toFixed(2)}%/wk · Peak Wk ${st.best.peakWeek}</span><span>Score ${st.best.score.toFixed(1)}</span></div>`
+            : `<div class="dm" style="font-size:10.5px">Latest Block ${st.latest.blockNum}: ${esc(st.latest.label)} (${st.latest.gainPct >= 0 ? '+' : ''}${st.latest.gainPct}%)</div>`}
+        </div>`;
+      }).filter(Boolean).join('');
+      if (!rows) return '';
+      return `<section class="card col" style="gap:9px">
+        <div class="rb"><div><h2 class="h2">Block Strategy Memory</h2><div class="dm">Passive Emerging Strategies · ranks your cleanest high-gain recipes</div></div><span class="tag t-blue mono">${bh.length} blk${bh.length === 1 ? '' : 's'}</span></div>
+        <div class="col" style="gap:7px">${rows}</div>
+      </section>`;
+    }
+
     function renderProgress() {
       const hist = U.history || [], u = U.profile.unit, wkSets = weekSetsCount();
       const mode = getTrainMode();
@@ -6812,6 +7830,8 @@
           ${renderWeeklyCardInner()}
         </section>
 
+        ${renderStrategyMemoryCard()}
+
         ${showBwCard ? `<section class="card col">
           <div class="rb"><div><h2 class="h2">Bodyweight Trend (7d Rolling)</h2><div class="dm">Smooths daily water shifts · live belt math still uses today's exact weigh-in.</div></div><span class="tag t-blue mono">${u.toUpperCase()}</span></div>
           <div class="kpi-grid">
@@ -6836,10 +7856,10 @@
               </div>
               ${op ? `<div class="div"></div><div class="col" style="gap:7px">
                 ${(s.exercises || []).map((ex, ei) => {
-                  const meta = findEx(ex.liftId), usesBW = !!(ex.usesBW || meta?.usesBW);
+                  const meta = findEx(ex.liftId), usesBW = !!(ex.usesBW || meta?.usesBW), eu = ex.unit || s.unit || u;
                   return `<div class="sub-flat">
-                    <div class="h3" style="margin-bottom:4px">${esc(ex.name)}</div>
-                    ${ex.sets.map((st, si) => `<div class="rb mono" style="font-size:11px;padding:2px 0"><span>${histSetLabel(ex.sets, si)}: <strong>${fmtBeltWeight(st.weight, usesBW, s.unit || u, true)}×${st.reps}</strong> @ ${st.effort} ${ex.effortType || 'RIR'}${ctxBadgeHTML(st.ctxTag)}</span><div class="row" style="gap:5px">${st.ctxTag === 'miss' ? '<span class="c-red" style="font-weight:900">MISSED</span>' : `<span class="c-blue">e1RM ${fmtBeltWeight(st.e1rm, usesBW, s.unit || u, true)}</span>`}<button class="bxs b-white" style="min-height:22px;font-size:9.5px" onclick="edHist('${s.id}',${ei},${si})">Edit</button></div></div>`).join('')}
+                    <div class="h3" style="margin-bottom:4px">${esc(ex.name)}${ex.loadType === 'pin' ? ` <span class="tag" style="font-size:9px;padding:1px 5px">Pin·${eu.toUpperCase()}</span>` : ''}</div>
+                    ${ex.sets.map((st, si) => `<div class="rb mono" style="font-size:11px;padding:2px 0"><span>${histSetLabel(ex.sets, si)}: <strong>${fmtBeltWeight(st.weight, usesBW, eu, true)}×${st.reps}</strong> @ ${st.effort} ${ex.effortType || 'RIR'}${ctxBadgeHTML(st.ctxTag)}</span><div class="row" style="gap:5px">${st.ctxTag === 'miss' ? '<span class="c-red" style="font-weight:900">MISSED</span>' : `<span class="c-blue">e1RM ${fmtBeltWeight(st.e1rm, usesBW, eu, true)}</span>`}<button class="bxs b-white" style="min-height:22px;font-size:9.5px" onclick="edHist('${s.id}',${ei},${si})">Edit</button></div></div>`).join('')}
                   </div>`;
                 }).join('')}
                 <div class="rb"><span class="dm">${s.readiness ? `Readiness ${s.readiness.score}${s.readiness.ovr ? ' (Override)' : ''}` : 'Standard session'}</span><button class="bxs b-red-p" onclick="delHist('${s.id}')">Delete</button></div>
@@ -6852,7 +7872,7 @@
     function edHist(sid, ei, si) {
       const s = U.history.find(x => x.id === sid), ex = s?.exercises?.[ei], st = ex?.sets?.[si]; if (!st) return;
       const meta = findEx(ex.liftId), usesBW = !!(ex.usesBW || meta?.usesBW), isComp = !!(ex.isSbd || ex.isComp || meta?.isComp);
-      const wStep = usesBW ? stepBeltW(s.unit || U.profile.unit) : stepW(s.unit || U.profile.unit);
+      const eu = ex.unit || s.unit || U.profile.unit, wStep = equipStepW({ ...ex, usesBW }, eu);
       openM(`<div class="mhead"><h3 class="h2 tr">Edit — ${esc(ex.name)}</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <form onsubmit="svHist(event,'${sid}',${ei},${si})"><div class="mbody"><div class="g3">
           <div><label class="lbl">${usesBW ? 'Belt Wt' : 'Weight'}</label><input class="inp ism mono" type="number" step="${wStep}" name="w" value="${st.weight}" required /></div>
@@ -6865,7 +7885,7 @@
     function svHist(ev, sid, ei, si) {
       ev.preventDefault(); const fd = new FormData(ev.target), s = U.history.find(x => x.id === sid), ex = s?.exercises?.[ei], st = ex?.sets?.[si]; if (!st) return;
       const meta = findEx(ex.liftId), usesBW = !!(ex.usesBW || meta?.usesBW), isComp = !!(ex.isSbd || ex.isComp || meta?.isComp);
-      const su = s.unit || U.profile.unit, sesBW = Number(s.bw) > 20 ? Number(s.bw) : activeBW();
+      const su = ex.unit || s.unit || U.profile.unit, sesBW = Number(s.bw) > 20 ? Number(s.bw) : activeBW();
       st.weight = usesBW ? roundBeltLoad(fd.get('w'), su) : (isComp ? roundLoad(fd.get('w'), su) : Math.max(0, Number(fd.get('w')) || 0));
       st.reps = Math.max(1, Math.round(Number(fd.get('r')) || 1));
       st.effort = snapHalf(fd.get('e'), 0, 10);
@@ -7133,11 +8153,13 @@
           U = {
             ...b, ...imp, id: activeId, username: U.username, onboarded: true,
             profile: impProf,
-            sbdPrefs: { ...b.sbdPrefs, ...(imp.sbdPrefs || {}), levers: { ...b.sbdPrefs.levers, ...(imp.sbdPrefs?.levers || {}) }, freq: { ...b.sbdPrefs.freq, ...(imp.sbdPrefs?.freq || {}) } },
+            sbdPrefs: { ...b.sbdPrefs, ...(imp.sbdPrefs || {}), levers: { ...b.sbdPrefs.levers, ...(imp.sbdPrefs?.levers || {}) }, autoExcluded: { ...(imp.sbdPrefs?.autoExcluded || {}) }, freq: { ...b.sbdPrefs.freq, ...(imp.sbdPrefs?.freq || {}) } },
             sbdBaselines: sb,
             blockState: migrateBlockState(imp.blockState, sb, impProf.coachStyle),
+            blockHistory: Array.isArray(imp.blockHistory) ? imp.blockHistory.slice(-16) : [],
             schedule: (imp.schedule && typeof imp.schedule === 'object') ? imp.schedule : {},
             exNotes: (imp.exNotes && typeof imp.exNotes === 'object') ? imp.exNotes : {},
+            exConfig: (imp.exConfig && typeof imp.exConfig === 'object') ? imp.exConfig : {},
             rpeTables: migrateRpeTables(imp.rpeTables, imp.rpeTable),
             days: imp.days.map(d => ({ weekday: null, sbdSlots: [], items: [], ...d, weekday: normWeekday(d.weekday), name: DAY_MIG[d.name] || d.name }))
           };

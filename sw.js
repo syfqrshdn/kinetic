@@ -1,4 +1,5 @@
-const CACHE_NAME = 'kinetic-v1.8.1';
+// KINETIC Service Worker — v1.9
+const CACHE_NAME = 'kinetic-v1.9';
 const CORE_ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', event => {
