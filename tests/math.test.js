@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.9.1 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.9.1');
+test('APP_VERSION is v1.9.2 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.9.2');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -93,7 +93,7 @@ test('Per-lift context tags match exact lift rules', () => {
   const dp = vm.runInContext("allowedCtxTagsForLift('dip').map(x => x[0])", sandbox);
   const mu = vm.runInContext("allowedCtxTagsForLift('muscleup').map(x => x[0])", sandbox);
   assert.deepStrictEqual(Array.from(sq), ['raw', 'sleeves', 'grind', 'tech', 'miss']);
-  assert.deepStrictEqual(Array.from(dl), ['raw', 'grind', 'tech', 'miss']);
+  assert.deepStrictEqual(Array.from(dl), ['raw', 'straps', 'grind', 'tech', 'miss']);
   assert.deepStrictEqual(Array.from(bp), ['grind', 'tech', 'miss']);
   assert.deepStrictEqual(Array.from(pu), ['grind', 'tech', 'miss']);
   assert.deepStrictEqual(Array.from(dp), ['grind', 'tech', 'miss']);
@@ -750,4 +750,68 @@ test('v1.9.1 Full Auto Accessory Rep/Range Choice: Auto Mechanics, Custom Single
   vm.runInContext("U.profile.fullAutoAccReps = 'auto';", sandbox);
 });
 
-console.log(`\nAll ${passed} KINETIC v1.9.1 math & coaching tests passed!`);
+
+test('v1.9.2 Separate Gear & Execution Tags: Dual Selection (Sleeves/Straps + Grind/Tech/Miss), Raw Meet Pref & Legacy Compat', () => {
+  // 1) Separate Gear vs Execution maps per lift
+  assert.deepStrictEqual(Array.from(vm.runInContext("allowedEquipTagsForLift('squat').map(x => x[0])", sandbox)), ['raw', 'sleeves']);
+  assert.deepStrictEqual(Array.from(vm.runInContext("allowedEquipTagsForLift('deadlift').map(x => x[0])", sandbox)), ['raw', 'straps']);
+  assert.deepStrictEqual(Array.from(vm.runInContext("allowedEquipTagsForLift('bench').map(x => x[0])", sandbox)), []);
+  assert.deepStrictEqual(Array.from(vm.runInContext("allowedExecTagsForLift('deadlift').map(x => x[0])", sandbox)), ['grind', 'tech', 'miss']);
+  assert.deepStrictEqual(Array.from(vm.runInContext("allowedExecTagsForLift('muscleup').map(x => x[0])", sandbox)), ['tech', 'miss']);
+
+  // 2) Dual selection on live session: toggling Gear (Sleeves / Straps) & Execution (Grind / Tech / Miss) independently
+  vm.runInContext(`(() => {
+    U.activeSession = {
+      dayName: 'Day 1', block: 'Block 1', bw: 74, readiness: { status: 'green', score: 90 },
+      exercises: [
+        { liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', etype: 'RPE', spec: '1×1 @ RPE 8.0', warmW: 160, sets: [{ w: 160, r: 1, e: 8.5, dn: false, equipTag: null, ctxTag: null }] },
+        { liftId: 'sbd_dl', name: 'Comp Deadlift', isSbd: true, isComp: true, compKey: 'deadlift', etype: 'RPE', spec: '3×3 @ RPE 8.0', warmW: 190, sets: [{ w: 190, r: 3, e: 8.0, dn: false, equipTag: null, ctxTag: null }] }
+      ]
+    };
+    togSetEquip(0, 0, 'sleeves');
+    togSetCtx(0, 0, 'grind');
+    togSetEquip(1, 0, 'straps');
+    togSetCtx(1, 0, 'tech');
+  })();`, sandbox);
+  const sqSet = vm.runInContext("U.activeSession.exercises[0].sets[0]", sandbox);
+  const dlSet = vm.runInContext("U.activeSession.exercises[1].sets[0]", sandbox);
+  assert.strictEqual(sqSet.equipTag, 'sleeves');
+  assert.strictEqual(sqSet.ctxTag, 'grind');
+  assert.strictEqual(dlSet.equipTag, 'straps');
+  assert.strictEqual(dlSet.ctxTag, 'tech');
+  // Turning off Execution preserves Gear
+  vm.runInContext("togSetCtx(1, 0, 'tech');", sandbox);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[1].sets[0].equipTag", sandbox), 'straps');
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[1].sets[0].ctxTag", sandbox), null);
+  vm.runInContext("U.activeSession = null;", sandbox);
+
+  // 3) Legacy backward compatibility: old set with only ctxTag: 'sleeves' reads equipCtx === 'sleeves' & execTag === null
+  assert.strictEqual(vm.runInContext("setEquipCtx({ ctxTag: 'sleeves' })", sandbox), 'sleeves');
+  assert.strictEqual(vm.runInContext("getSetExecTag({ ctxTag: 'sleeves' })", sandbox), null);
+  assert.strictEqual(vm.runInContext("setEquipCtx({ equipTag: 'straps', ctxTag: 'grind' })", sandbox), 'straps');
+  assert.strictEqual(vm.runInContext("getSetExecTag({ equipTag: 'straps', ctxTag: 'grind' })", sandbox), 'grind');
+
+  // 4) Deadlift Meet Attempt Projection prioritizes comp-legal Raw over heavier Straps pulls
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history = [
+      { id: 'dl_str', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', exercises: [
+        { liftId: 'sbd_dl', isSbd: true, effortType: 'RPE', sets: [{ weight: 215, reps: 1, effort: 8.0, equipTag: 'straps', ctxTag: null }] }
+      ] },
+      { id: 'dl_raw', date: new Date(now - 6*864e5).toISOString(), bw: 74, unit: 'kg', exercises: [
+        { liftId: 'sbd_dl', isSbd: true, effortType: 'RPE', sets: [{ weight: 190, reps: 1, effort: 8.0, equipTag: 'raw', ctxTag: null }] }
+      ] }
+    ];
+  })();`, sandbox);
+  const dlProj = vm.runInContext("projectMeetAttempts('deadlift', U)", sandbox);
+  assert.strictEqual(dlProj.ctx, 'raw', 'Deadlift meet attempt projection must prefer Raw over Straps when Raw logs exist');
+  assert(dlProj.third <= 212.5, `Expected Raw DL 3rd ~205kg instead of strapped ~232.5kg, got ${dlProj.third}`);
+
+  // 5) When ONLY Straps logs exist for Deadlift, projection falls back cleanly with ctx === 'straps'
+  vm.runInContext("U.history = [U.history[0]];", sandbox);
+  const dlStrProj = vm.runInContext("projectMeetAttempts('deadlift', U)", sandbox);
+  assert.strictEqual(dlStrProj.ctx, 'straps');
+  assert(dlStrProj.third >= 225, `Expected Straps-only DL 3rd ~232.5kg, got ${dlStrProj.third}`);
+});
+
+console.log(`\nAll ${passed} KINETIC v1.9.2 math & coaching tests passed!`);
