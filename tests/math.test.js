@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.10 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.10');
+test('APP_VERSION is v1.12 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.12');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -936,4 +936,169 @@ test('v1.10 Mesocycle & Macrocycle Rollups: Start-to-Peak Deltas, Time-to-Peak &
   });
 });
 
-console.log(`\nAll ${passed} KINETIC v1.10 math & coaching tests passed!`);
+
+test('v1.11 Comp Lift Variations & Last-Resort AI Gate (Polarized First) + Auto-Arrange Button Removed', () => {
+  // 1) Auto-Arrange button is removed from Program UI while internal gap helper remains intact
+  assert(!html.includes('onclick="openAutoArrangeM()"'), 'Auto-Arrange button should be removed from UI');
+
+  // 2) New SBD & MPDS variations exist with proper compKey/usesBW/isBallistic and are excluded from main-lift tonnage
+  ['sbd_tsq', 'sbd_pinsq', 'sbd_spoto', 'sbd_larsen', 'sbd_tbp', 'sbd_defdl', 'sbd_blkdl', 'sbd_tdl', 'sl_smu', 'sl_cbmu', 'sl_tpu', 'sl_ipu', 'sl_tdip', 'sl_pindip'].forEach(id => {
+    const ex = vm.runInContext(`findEx('${id}')`, sandbox);
+    assert(ex && ex.isComp && ex.compKey, `Expected variation ${id} to be registered as comp variation`);
+    assert.strictEqual(vm.runInContext(`isMainCompLift('${id}')`, sandbox), false, `Variation ${id} must not pollute main-lift-only tonnage`);
+  });
+  assert.strictEqual(vm.runInContext("findEx('sl_smu').isBallistic && findEx('sl_smu').usesBW", sandbox), true);
+  assert.strictEqual(vm.runInContext("findEx('sl_tpu').usesBW", sandbox), true);
+
+  // 3) Standard 22-day plateau with 0 stalled blocks stays on Main Lift (Polarized + Hypertrophy stays king)
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.timeCap = 60;
+    U.blockHistory = [];
+    U.history = [
+      { id: 'pl3', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 92.5, planW: 92.5, reps: 1, effort: 8.0, targetRpe: 8.0, top: true }] }] },
+      { id: 'pl2', date: new Date(now - 12*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 92.5, planW: 92.5, reps: 1, effort: 8.0, targetRpe: 8.0, top: true }] }] },
+      { id: 'pl1', date: new Date(now - 24*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 92.5, planW: 92.5, reps: 1, effort: 8.0, targetRpe: 8.0, top: true }] }] }
+    ];
+  })();`, sandbox);
+  const earlyPlat = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 5.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(earlyPlat.liftId, 'sbd_bp', '22-day plateau without exhausted approaches must NOT swap off Comp Bench');
+
+  // 4) True last-resort stall (completed stalled block in Strategy Memory) deploys variation, and rotates to Spoto if already on Pause Bench
+  vm.runInContext(`(() => {
+    U.blockHistory = [{
+      blockNum: 1, weeks: 4, mode: 'pl', method: 'polarized', coachStyle: 'full',
+      lifts: { bench: { freq: 2, method: 'polarized', progStyle: 'straight', topAnchor: 'fresh_1', usedVariation: false, startSys: 100, peakSys: 100, gainPct: 0, gainPctPerWeek: 0, peakWeek: 4, avgRpeDrift: 0, missCount: 0, techCount: 0, jointFlareCount: 0, avgReady: 90, exposures: 6, score: 0, qualifying: true } }
+    }];
+  })();`, sandbox);
+  const lastResortMain = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 5.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(lastResortMain.liftId, 'sbd_pbp', 'Last-resort stall on Comp Bench deploys Pause Bench');
+  assert.strictEqual(lastResortMain.coachRule, 'plateau_var');
+  const lastResortNext = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_pbp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 5.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(lastResortNext.liftId, 'sbd_spoto', 'Last-resort stall while already on Pause Bench rotates cleanly to Spoto Press');
+  vm.runInContext("U.blockHistory = [];", sandbox);
+});
+
+
+test('v1.12 Technical Breakdown Sub-Tags: Targeted AI Variation Selection, Live Toggle & Retroactive Edit/Summary', () => {
+  // 1) Breakdown fault maps exist for all 6 comp lifts and target exact variations
+  assert.strictEqual(vm.runInContext("pickCompVariation('deadlift', 'sbd_dl', 'tech', 'floor')", sandbox), 'sbd_defdl');
+  assert.strictEqual(vm.runInContext("pickCompVariation('deadlift', 'sbd_dl', 'tech', 'lockout')", sandbox), 'sbd_blkdl');
+  assert.strictEqual(vm.runInContext("pickCompVariation('bench', 'sbd_bp', 'tech', 'lockout')", sandbox), 'ex_cgb');
+  assert.strictEqual(vm.runInContext("pickCompVariation('bench', 'sbd_bp', 'tech', 'chest')", sandbox), 'sbd_spoto');
+  assert.strictEqual(vm.runInContext("pickCompVariation('squat', 'sbd_sq', 'tech', 'descent')", sandbox), 'sbd_tsq');
+  assert.strictEqual(vm.runInContext("pickCompVariation('muscleup', 'sl_mu', 'tech', 'transition')", sandbox), 'sl_smu');
+  // Fallback when no sub-tag selected stays safe Pause / High-Pull default
+  assert.strictEqual(vm.runInContext("pickCompVariation('deadlift', 'sbd_dl', 'tech', null)", sandbox), 'sbd_pdl');
+
+  // 2) Live toggling: fault attaches to Tech/Miss and auto-clears when Tech/Miss is turned off or changed to Grind
+  vm.runInContext(`(() => {
+    U.activeSession = {
+      dayName: 'Day 1', block: 'Block 1', bw: 74, readiness: { status: 'green', score: 90 },
+      exercises: [{ liftId: 'sbd_dl', name: 'Comp Deadlift', isSbd: true, isComp: true, compKey: 'deadlift', etype: 'RPE', spec: '1×1 @ RPE 8.0', warmW: 190, sets: [{ w: 190, r: 1, e: 8.5, dn: false, equipTag: 'raw', ctxTag: null, techFault: null }] }]
+    };
+    togSetCtx(0, 0, 'tech');
+    togSetFault(0, 0, 'floor');
+  })();`, sandbox);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[0].sets[0].techFault", sandbox), 'floor');
+  vm.runInContext("togSetCtx(0, 0, 'grind');", sandbox);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[0].sets[0].techFault", sandbox), null, 'Switching to Grind must clear techFault');
+  vm.runInContext("U.activeSession = null;", sandbox);
+
+  // 3) Repeated Off Floor tech slips on Deadlift -> Full Auto deploys Deficit Deadlift & Session Summary names it
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.timeCap = 60;
+    U.blockHistory = [];
+    U.history = [
+      { id: 'f2', date: new Date(now - 2*864e5).toISOString(), dayName: 'Day 2', blockTag: 'Block 1', bw: 74, unit: 'kg', totalSets: 2, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_dl', name: 'Comp Deadlift', compKey: 'deadlift', isSbd: true, effortType: 'RPE', sets: [{ weight: 185, planW: 185, reps: 2, effort: 7.5, targetRpe: 7.5, ctxTag: 'tech', techFault: 'floor', e1rm: 205 }] }] },
+      { id: 'f1', date: new Date(now - 6*864e5).toISOString(), dayName: 'Day 1', blockTag: 'Block 1', bw: 74, unit: 'kg', totalSets: 2, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_dl', name: 'Comp Deadlift', compKey: 'deadlift', isSbd: true, effortType: 'RPE', sets: [{ weight: 185, planW: 185, reps: 2, effort: 7.5, targetRpe: 7.5, ctxTag: 'tech', techFault: 'floor', e1rm: 205 }] }] }
+    ];
+  })();`, sandbox);
+  const dlTel = vm.runInContext("analyzeLiftHistory('deadlift', U)", sandbox);
+  assert.strictEqual(dlTel.dominantFault, 'floor');
+  const dlSlot = vm.runInContext("evaluateAdaptiveSlot('deadlift', { liftId: 'sbd_dl', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(dlSlot.liftId, 'sbd_defdl', `Expected Deficit Deadlift for Off Floor slips, got ${dlSlot.liftId}`);
+  assert(dlSlot.coachNote && dlSlot.coachNote.includes('Off Floor'), `Expected Off Floor in coachNote, got ${dlSlot.coachNote}`);
+  const sSum = vm.runInContext("summarizeSession(U.history[0], U)", sandbox);
+  assert(sSum.tips.some(t => t.includes('Off Floor') && t.includes('Deficit Deadlift')), `Expected targeted fault tip, got ${JSON.stringify(sSum.tips)}`);
+  assert(vm.runInContext("setTagBadgesHTML({ equipTag: 'raw', ctxTag: 'tech', techFault: 'floor' }, 'deadlift')", sandbox).includes('Tech · Off Floor'));
+});
+
+test('v1.12 AI Curated Accessories Audit Fixes: Round-Robin Multi-Lift Balance, Meet-Taper Guard & Pinned 1-Set Protection', () => {
+  vm.runInContext(`(() => {
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.fullAutoAcc = 'ai';
+    U.profile.fullAutoAccReps = 'auto';
+    U.profile.timeCap = 60;
+    U.profile.compDate = null;
+    U.sbdPrefs.volPref = 'Moderate';
+    U.history = [];
+    state.ci.joints = {};
+    state.keepAccToday = false;
+  })();`, sandbox);
+
+  // 1) Empty Squat + Bench day auto-pick must round-robin across BOTH lifts (not 3 Squat accessories & 0 Bench)
+  const rrEmpty = vm.runInContext(`(() => {
+    const d = {
+      id: 'd_rr', name: 'Day 1',
+      sbdSlots: [
+        { liftId: 'sbd_sq', topSingle: true, topReps: 1, topRpe: 7.5, sets: 2, reps: '3', mode: 'RPE', val: 5.5, rest: 120 },
+        { liftId: 'sbd_bp', topSingle: true, topReps: 1, topRpe: 7.5, sets: 2, reps: '3', mode: 'RPE', val: 5.5, rest: 120 }
+      ],
+      items: []
+    };
+    return evaluateAutoAccessories(d, d.sbdSlots, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, 65, false);
+  })()`, sandbox);
+  const rrMuscles = Array.from(rrEmpty.kept).map(it => vm.runInContext(`findEx('${it.liftId}').muscle`, sandbox));
+  assert(rrMuscles.includes('Quads') && rrMuscles.includes('Chest'), `Expected round-robin Squat+Bench picks to cover both Quads & Chest, got ${JSON.stringify(rrMuscles)}`);
+
+  // 2) Meet-week High-EIMD taper must NOT trigger empty-day auto-pick re-injection
+  vm.runInContext(`(() => {
+    const in5d = new Date(Date.now() + 5*864e5).toISOString().slice(0, 10);
+    U.profile.compDate = in5d;
+    state.includeTaperAcc = false;
+  })();`, sandbox);
+  const taperRes = vm.runInContext(`(() => {
+    const d = {
+      id: 'd_tp', name: 'Day 1',
+      sbdSlots: [{ liftId: 'sbd_sq', topSingle: true, topReps: 1, topRpe: 7.0, sets: 1, reps: '2', mode: 'RPE', val: 5.0, rest: 120 }],
+      items: [{ liftId: 'ex_c1', sets: 2, repRange: '8-12', effortType: 'RIR', effort: 1 }]
+    };
+    return evaluateAutoAccessories(d, d.sbdSlots, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, 60, false);
+  })()`, sandbox);
+  assert.strictEqual(taperRes.autoAdded, false, 'Meet taper removing High-EIMD accessories must NEVER trigger auto-add re-injection');
+  assert.strictEqual(taperRes.kept.length, 0);
+  vm.runInContext("U.profile.compDate = null;", sandbox);
+
+  // 3) Pinned 1-set accessory stays protected even when remaining time budget is very tight
+  const pinRes = vm.runInContext(`(() => {
+    const d = {
+      id: 'd_pin', name: 'Day 1',
+      sbdSlots: [
+        { liftId: 'sbd_sq', topSingle: true, topReps: 1, topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0, rest: 120 },
+        { liftId: 'sbd_bp', topSingle: true, topReps: 1, topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0, rest: 120 }
+      ],
+      items: [
+        { liftId: 'ex_k3', sets: 1, repRange: '10-15', effortType: 'RIR', effort: 1, pinned: true },
+        { liftId: 'ex_b1', sets: 3, repRange: '8-12', effortType: 'RIR', effort: 1, pinned: false }
+      ]
+    };
+    return evaluateAutoAccessories(d, d.sbdSlots, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, 35, false);
+  })()`, sandbox);
+  assert(Array.from(pinRes.kept).some(x => x.liftId === 'ex_k3'), 'Pinned 1-set accessory must stay protected even under extreme time crunch');
+});
+
+console.log(`\nAll ${passed} KINETIC v1.12 math & coaching tests passed!`);
