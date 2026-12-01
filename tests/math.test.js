@@ -43,7 +43,7 @@ const sandbox = {
     location: { href: 'file:///index.html', replace: () => {}, reload: () => {} }
   },
   document: {
-    getElementById: () => null,
+    getElementById: id => (id === 'app' ? { innerHTML: '' } : null),
     querySelector: () => null,
     querySelectorAll: () => [],
     addEventListener: () => {},
