@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.9 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.9');
+test('APP_VERSION is v1.9.1 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.9.1');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -480,7 +480,7 @@ test('v1.9 Full Auto Evidence-Based Lift Frequency Allocation & Hybrid Slot Budg
     U.profile.sysSens = 1.0;
     U.profile.jointFlags = [];
     U.sbdPrefs.fastSessions = false;
-    U.sbdPrefs.autoExcluded = {};
+    U.sbdPrefs.autoExcluded = {}; U.sbdPrefs.autoFreqLock = {};
     U.blockHistory = [];
     U.history = [];
     U.days = [
@@ -498,10 +498,10 @@ test('v1.9 Full Auto Evidence-Based Lift Frequency Allocation & Hybrid Slot Budg
   vm.runInContext("U.profile.trainMode = 'hybrid';", sandbox);
   const hybFreq = vm.runInContext("computeAutoCompFreq(U)", sandbox);
   assert(hybFreq.total <= 6, `Expected Hybrid 3d comp slot budget <= 6, got ${hybFreq.total}`);
-  vm.runInContext("U.sbdPrefs.autoExcluded = { deadlift: true };", sandbox);
+  vm.runInContext("U.sbdPrefs.autoExcluded = { deadlift: true }; U.sbdPrefs.autoFreqLock = {};", sandbox);
   const exFreq = vm.runInContext("computeAutoCompFreq(U)", sandbox);
   assert.strictEqual(exFreq.freq.deadlift, 0);
-  vm.runInContext("U.sbdPrefs.autoExcluded = {}; U.profile.trainMode = 'hybrid';", sandbox);
+  vm.runInContext("U.sbdPrefs.autoExcluded = {}; U.sbdPrefs.autoFreqLock = {}; U.profile.trainMode = 'hybrid';", sandbox);
 });
 
 test('v1.9 Passive Block Strategy Memory: Scoring, Cold-Start Protection & Full Auto Plateau Responder', () => {
@@ -678,4 +678,76 @@ test('v1.9 Full Auto Accessories: Empty Comp Day Auto-Pick, Acute Joint Guard & 
   vm.runInContext("state.ci.joints = {};", sandbox);
 });
 
-console.log(`\nAll ${passed} KINETIC v1.9 math & coaching tests passed!`);
+
+test('v1.9.1 Full Auto Frequency Pins: Pinned Lifts Stay Locked While Unlocked Lifts Stay AI Auto', () => {
+  vm.runInContext(`(() => {
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.timeCap = 45;
+    U.sbdPrefs.fastSessions = true;
+    U.sbdPrefs.autoExcluded = {};
+    U.sbdPrefs.autoFreqLock = { bench: 3, deadlift: 0 };
+    U.history = [];
+    U.blockHistory = [];
+    U.days = [
+      { id: 'd1', name: 'Day 1', sbdSlots: [], items: [] },
+      { id: 'd2', name: 'Day 2', sbdSlots: [], items: [] },
+      { id: 'd3', name: 'Day 3', sbdSlots: [], items: [] }
+    ];
+  })();`, sandbox);
+  const af = vm.runInContext("computeAutoCompFreq(U)", sandbox);
+  assert.strictEqual(af.freq.bench, 3, 'User-pinned Bench 3x must never be trimmed by fast-session clock cap');
+  assert.strictEqual(af.freq.deadlift, 0, 'User-pinned Deadlift 0x must stay Off');
+  assert.strictEqual(af.freq.squat, 1, 'Unlocked Squat stays AI-computed (1x on fastSessions)');
+  assert.strictEqual(af.reasons.bench, 'Pinned');
+  assert.strictEqual(af.reasons.deadlift, 'Off (Pinned)');
+  // Resetting bench back to auto returns control to AI
+  vm.runInContext("setAutoLiftFreq('bench', 'auto');", sandbox);
+  assert.strictEqual(vm.runInContext("U.sbdPrefs.autoFreqLock.bench", sandbox), undefined);
+  vm.runInContext("U.sbdPrefs.autoFreqLock = {}; U.sbdPrefs.autoExcluded = {};", sandbox);
+});
+
+test('v1.9.1 Full Auto Accessory Rep/Range Choice: Auto Mechanics, Custom Single-Rep DDP & Clean Bump Note', () => {
+  vm.runInContext(`(() => {
+    U.profile.unit = 'kg';
+    U.profile.coachStyle = 'full';
+    U.profile.fullAutoAcc = 'ai';
+    U.profile.fullAutoAccReps = 'auto';
+    U.exConfig = { ex_q1: { loadType: 'plate' } };
+  })();`, sandbox);
+  // 1) Auto rep range adapts by exercise mechanics (Compound -> 6-10, Isolation -> 8-12, Calves/Core -> 10-15)
+  assert.strictEqual(vm.runInContext("resolveAutoAccRepRange(findEx('ex_u1'), U)", sandbox), '6-10');
+  assert.strictEqual(vm.runInContext("resolveAutoAccRepRange(findEx('ex_c1'), U)", sandbox), '8-12');
+  assert.strictEqual(vm.runInContext("resolveAutoAccRepRange(findEx('ex_k1'), U)", sandbox), '10-15');
+
+  // 2) User sets custom rep range '5-8' -> AI auto-pick honors '5-8'
+  vm.runInContext("U.profile.fullAutoAccReps = '5-8'; U.history = []; state.ci.joints = {};", sandbox);
+  const auto58 = vm.runInContext(`(() => {
+    const d = { id: 'd_r', name: 'Day 1', sbdSlots: [{ liftId: 'sbd_bp', topSingle: true, topReps: 1, topRpe: 7.5, sets: 2, reps: '3', mode: 'RPE', val: 6.0, rest: 120 }], items: [] };
+    return evaluateAutoAccessories(d, d.sbdSlots, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, 60, false);
+  })()`, sandbox);
+  assert(auto58.kept.length >= 1 && auto58.kept[0].repRange === '5-8', `Expected AI-picked accessory repRange '5-8', got ${auto58.kept[0]?.repRange}`);
+
+  // 3) Single-rep target ('6') bumps cleanly with '× 6' note & no double '++' on weighted BW accessories
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history = [{
+      id: 'sr1', date: new Date(now - 3*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+      exercises: [
+        { liftId: 'ex_q1', name: 'Hack Squat', unit: 'kg', loadType: 'plate', effortType: 'RIR', sets: [{ weight: 100, reps: 6, effort: 1.0, targetRpe: 9.0 }] },
+        { liftId: 'ex_c5', name: 'Weighted Dip (Accessory)', unit: 'kg', usesBW: true, effortType: 'RIR', sets: [{ weight: 20, reps: 6, effort: 1.0, targetRpe: 9.0 }] }
+      ]
+    }];
+  })();`, sandbox);
+  const singleRep = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_q1', sets: 1, repRange: '6', effortType: 'RIR', effort: 1 }, findEx('ex_q1'), { status: 'green', score: 92 }, 74, U)", sandbox);
+  assert.strictEqual(singleRep.rows[0].w, 102.5);
+  assert.strictEqual(singleRep.rows[0].r, 6);
+  assert(singleRep.ddpNote && singleRep.ddpNote.includes('× 6'), `Expected single-rep bump note, got ${singleRep.ddpNote}`);
+
+  const bwDipAcc = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_c5', sets: 1, repRange: '6', effortType: 'RIR', effort: 1 }, findEx('ex_c5'), { status: 'green', score: 92 }, 74, U)", sandbox);
+  assert(bwDipAcc.ddpNote && !bwDipAcc.ddpNote.includes('++'), `Must never print double '++' on weighted BW accessory: ${bwDipAcc.ddpNote}`);
+  vm.runInContext("U.profile.fullAutoAccReps = 'auto';", sandbox);
+});
+
+console.log(`\nAll ${passed} KINETIC v1.9.1 math & coaching tests passed!`);
