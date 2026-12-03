@@ -530,11 +530,13 @@
     }
     .bw-pill:active { transform: translateY(1.5px); box-shadow: none; }
     .coach-note {
-      display: inline-flex; align-items: center; gap: 5px;
-      padding: 4px 8px; border-radius: 10px;
+      display: inline-flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 4px 8px; border-radius: 10px; text-align: left;
       background: var(--blue-bg); border: 1.5px solid var(--ink);
       font-size: 10.5px; font-weight: 800; color: var(--blue-d); line-height: 1.25;
     }
+    .coach-note-btn { width: 100%; cursor: pointer; touch-action: manipulation; transition: transform 0.08s; }
+    .coach-note-btn:active { transform: translateY(1px); }
     .belt-tag { font-size: 8.5px; font-weight: 900; padding: 1px 4px; border-radius: 5px; background: var(--amb-bg); color: var(--amb); border: 1px solid var(--ink); margin-left: 3px; }
     /* v1.6 Enhancements: 1-Tap Context Tags, Weekday Pill Select, Meet Attempt Grid */
     .ctx-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
@@ -597,7 +599,7 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.12';
+    const APP_VERSION = 'v1.13';
     const LOAD_CFG_EQUIPS = new Set(['Machine', 'Cable']);
     const PLATE_MACHINE_IDS = new Set(['ex_q1', 'ex_q2', 'ex_q3', 'ex_q6', 'ex_u1', 'ex_g2', 'ex_g5', 'ex_k1', 'ex_k2']);
     function supportsLoadConfig(ex) {
@@ -638,6 +640,31 @@
       const st = normCoachStyle(userObj?.profile?.coachStyle);
       return st !== 'strict' || !!userObj?.profile?.strictAccDdp;
     }
+    function isAccAutoTuneOn(userObj = U, fullAutoOverride = false, keepAccOverride = false) {
+      if (keepAccOverride) return false;
+      const cs = effectiveCoachStyle(userObj, fullAutoOverride);
+      if (cs === 'full') return userObj?.profile?.fullAutoAcc !== 'keep';
+      if (cs === 'strict') return false;
+      return !!userObj?.profile?.autoTuneAcc;
+    }
+    function isBadCircumstanceSession(ses) {
+      if (!ses) return { shielded: false, reasons: [], manual: false };
+      if (ses.badContext === false) return { shielded: false, reasons: [], manual: false };
+      const reasons = [];
+      if (ses.badContext === true) reasons.push('Off-day / Recovery');
+      const r = ses.readiness;
+      if (r) {
+        if (r.status === 'red') reasons.push('Red readiness');
+        else if (r.status === 'amber' && Number(r.score) < 68) reasons.push('Low readiness');
+        const ci = r.ci || {};
+        if (ci.sleep != null && Number(ci.sleep) < 5.5) reasons.push('Short sleep');
+        if (ci.fatigue != null && Number(ci.fatigue) >= 5) reasons.push('Peak fatigue');
+        if (ci.energy != null && Number(ci.energy) <= 1) reasons.push('Depleted energy');
+        if (ci.joints && Object.values(ci.joints).some(v => Number(v) >= 5.0)) reasons.push('Joint flare');
+      }
+      return { shielded: reasons.length > 0, reasons, manual: ses.badContext === true };
+    }
+
     const FATIGUED_SINGLE_DISCOUNT = 0.96;
     const UNI_EQUIPS = new Set(['Machine', 'Cable', 'Dumbbell']);
     const INHERENT_UNI_IDS = new Set(['ex_l3', 'tri_sa_cab', 'ex_g3', 'ex_a2']);
@@ -1008,7 +1035,7 @@
       libSearch: '', lMuscle: 'All', lEquip: 'All', lastAddDayId: null,
       pSearch: '', pMuscle: 'All', pEquip: 'All', pLift: null, pMetric: 'e1rm', pWin: 'all', pNode: null, pWeekMetric: 'sets',
       volOpen: true, openSetPlan: new Set(),
-      arrScope: 'both', arrDay: 'all', arrTarget: 'both', undoArrange: null, lastAutoUndo: null,
+      arrScope: 'both', arrDay: 'all', arrTarget: 'both', undoArrange: null, lastAutoUndo: null, lastCrossUndo: null,
       rpe1rm: 0, rpeEditPct: false, rpeLift: null, pWeekSel: null, openHist: new Set(),
       calYear: new Date().getFullYear(), calMonth: new Date().getMonth(), calSel: null, swapQ: '',
       revTab: 'micro', revIdx: { micro: null, meso: null, macro: null }
@@ -1248,7 +1275,7 @@
       const days = ['1','2','3'].map(l => ({ id: uid('d'), name: `Day ${l}`, weekday: null, sbdSlots: [], items: [] }));
       return {
         v: 8, id, username: name, onboarded: false,
-        profile: { displayName: name, unit: 'kg', bw: 74, weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], trainMode: 'hyp', isPowerlifter: false, sbdMode: 'auto', coachStyle: 'guided', fullAutoAcc: 'ai', fullAutoAccReps: 'auto', strictAccDdp: false, sysSens: 1.0, autoRegLoad: false, restMode: 'auto', manualRestSec: 180, compDate: null, compName: '', ttpHistory: defTtpHistory() },
+        profile: { displayName: name, unit: 'kg', bw: 74, weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], trainMode: 'hyp', isPowerlifter: false, sbdMode: 'auto', coachStyle: 'guided', fullAutoAcc: 'ai', fullAutoAccReps: 'auto', autoTuneAcc: false, strictAccDdp: false, sysSens: 1.0, autoRegLoad: false, restMode: 'auto', manualRestSec: 180, compDate: null, compName: '', ttpHistory: defTtpHistory() },
         sbdPrefs: { avoidSingles: false, fastSessions: false, volPref: 'Moderate', method: 'anchor', levers: { topReps: 1, topPos: 'fresh', progStyle: 'straight' }, autoExcluded: {}, autoFreqLock: {}, freq: { squat: 1, bench: 2, deadlift: 1, muscleup: 2, pullup: 2, dip: 2 } },
         sbdBaselines: defBase(),
         blockState: defBlockState(null, 'adaptive'),
@@ -1270,6 +1297,7 @@
       merged.coachStyle = normCoachStyle(rawProf?.coachStyle);
       merged.fullAutoAcc = rawProf?.fullAutoAcc === 'keep' ? 'keep' : 'ai';
       merged.fullAutoAccReps = (typeof rawProf?.fullAutoAccReps === 'string' && rawProf.fullAutoAccReps.trim()) ? rawProf.fullAutoAccReps.trim() : 'auto';
+      merged.autoTuneAcc = !!rawProf?.autoTuneAcc;
       merged.strictAccDdp = !!rawProf?.strictAccDdp;
       merged.bw = (Number(rawProf?.bw) > 20) ? +Number(rawProf.bw).toFixed(1) : defaultBW(u);
       merged.autoRegLoad = !!rawProf?.autoRegLoad;
@@ -2021,6 +2049,9 @@
       const keys = activeCompKeys(getTrainMode(userObj.profile));
       const weeks = Math.max(1, Number(bs.weekNum) || 1);
       const { best } = computeBlockBestSbd(completedNum);
+      const blkSes = (userObj.history || []).filter(s => !s.isSample && (Number(s.blockNum) === completedNum || String(s.blockTag || '').startsWith(`Block ${completedNum}`)));
+      const shieldedBlkSes = blkSes.filter(s => isBadCircumstanceSession(s).shielded).length;
+      const badCtxRatio = blkSes.length ? (shieldedBlkSes / blkSes.length) : 0;
       const lifts = {};
       let hasAnyLiftData = false;
 
@@ -2050,12 +2081,13 @@
         const topAnchor = dominantMapKey(lt.topCounts, 'fresh_1');
         const usedVariation = (Number(lt.varUses) || 0) >= Math.max(1, Math.ceil(exposures * 0.4));
         const score = +((gainPctPerWeek * 10) - Math.max(0, avgRpeDrift - 0.4) * 3 - (missCount * 1.5) - (jointFlareCount * 3.0)).toFixed(2);
-        const qualifying = weeks >= 2 && exposures >= 3 && startSys > 0 && peakSys > 0;
+        const badContext = avgReady < 72 || badCtxRatio >= 0.5;
+        const qualifying = !badContext && weeks >= 2 && exposures >= 3 && startSys > 0 && peakSys > 0;
         lifts[k] = {
           freq, method, progStyle, topAnchor, usedVariation,
           startSys: +startSys.toFixed(1), peakSys: +peakSys.toFixed(1),
           gainPct, gainPctPerWeek, peakWeek, avgRpeDrift, missCount, techCount,
-          jointFlareCount, avgReady, exposures, score, qualifying
+          jointFlareCount, avgReady, exposures, score, qualifying, badContext
         };
       });
 
@@ -2343,7 +2375,7 @@
       return { count: exposures.length, latest, prev, daysSinceLatest, layoffReturn, medRestSec, rushedRest, avgDrift, consecOvershoot, gainPct, stalled };
     }
 
-    function computeAccessoryTargets(it, ex, ready, sesBW, userObj = U) {
+    function computeAccessoryTargets(it, ex, ready, sesBW, userObj = U, tuneOn = false) {
       const cfg = getExLoadConfig(ex, userObj);
       const exU = exUnit(ex, userObj?.profile?.unit || 'kg', userObj);
       const { lo, hi } = parseRepRange(it.repRange);
@@ -2370,10 +2402,14 @@
         return { rows, ddpNote: null, ddpAction: 'manual', exU, cfg, stalled: false };
       }
 
-      // First exposure: seed defaults
+      // First exposure: seed defaults (still honor optional Auto-Tune effort cushion on Amber/Red)
       if (!last || !last.sets.length) {
-        const rows = Array.from({ length: nSets }, () => ({ w: defW, r: lo, e: targetEff, planW: defW, planR: lo, planE: targetEff, ddpAction: 'seed' }));
-        return { rows, ddpNote: null, ddpAction: 'seed', exU, cfg, stalled: false };
+        const seedSup = !!(tuneOn && ready && ready.status !== 'green');
+        const rDelta = seedSup ? ((ready.status === 'red' || Number(ready.score) < 62) ? 1.0 : 0.5) : 0;
+        const seedEff = seedSup ? (et === 'RIR' ? snapHalf(Math.min(4.0, targetEff + rDelta), 0, 6) : snapHalf(Math.max(5.5, targetEff - rDelta), 4.5, 10)) : targetEff;
+        const rows = Array.from({ length: nSets }, () => ({ w: defW, r: lo, e: seedEff, planW: defW, planR: lo, planE: seedEff, ddpAction: seedSup ? 'tune_seed' : 'seed' }));
+        const seedNote = seedSup ? `Auto-Tune · Eased ${et === 'RIR' ? `+${rDelta} RIR` : `−${rDelta} RPE`} (${ready.status} readiness)` : null;
+        return { rows, ddpNote: seedNote, ddpAction: seedSup ? 'tune_seed' : 'seed', exU, cfg, stalled: false };
       }
 
       // Strict mode with DDP toggled OFF: reproduce last session's exact weight & reps with zero nudges
@@ -2422,6 +2458,16 @@
         } else if (localFatigued || readySuppressed) {
           nextR = Math.min(effHi, Math.max(lo, prevR));
           act = 'recovery_hold';
+          if (tuneOn && readySuppressed) {
+            const isRedR = ready.status === 'red', isLowAmb = ready.status === 'amber' && Number(ready.score) < 62;
+            if (isRedR) {
+              if (ex.usesBW) nextW = clampBeltFloor(roundBeltLoad((sesBW + baseW) * 0.95 - sesBW, exU), sesBW, exU);
+              else if (baseW > eqStep) nextW = Math.max(eqStep, roundEquipLoad(baseW * 0.95, ex, exU));
+              act = 'tune_red';
+            } else {
+              act = isLowAmb ? 'tune_amb_hi' : 'tune_amb';
+            }
+          }
         } else if (prevR >= effHi && prevRpe <= targetRpe + 0.5) {
           nextW = ex.usesBW ? roundBeltLoad(baseW + inc, exU) : roundEquipLoad(baseW + inc, ex, exU);
           nextR = lo;
@@ -2442,13 +2488,22 @@
           act = 'consolidate';
         }
         if (i === 0) primaryAction = act;
-        return { w: nextW, r: nextR, e: targetEff, planW: nextW, planR: nextR, planE: targetEff, ddpAction: act };
+        let rowEff = targetEff;
+        if (tuneOn && readySuppressed && !h.layoffReturn) {
+          const rDelta = (ready.status === 'red' || Number(ready.score) < 62) ? 1.0 : 0.5;
+          rowEff = et === 'RIR' ? snapHalf(Math.min(4.0, targetEff + rDelta), 0, 6) : snapHalf(Math.max(5.5, targetEff - rDelta), 4.5, 10);
+        }
+        return { w: nextW, r: nextR, e: rowEff, planW: nextW, planR: nextR, planE: rowEff, ddpAction: act };
       });
 
       let ddpNote = null;
       if (h.layoffReturn) ddpNote = 'DDP · Returning after 14d+ gap — hold load';
       else if (localFatigued) ddpNote = `DDP · Holding load (${ex.muscle} ${localRec.pct}% recovering)`;
-      else if (readySuppressed) ddpNote = `DDP · Holding load (${ready.status} readiness)`;
+      else if (readySuppressed && tuneOn) {
+        const rDelta = (ready.status === 'red' || Number(ready.score) < 62) ? 1.0 : 0.5;
+        const effStr = et === 'RIR' ? `+${rDelta} RIR` : `−${rDelta} RPE`;
+        ddpNote = ready.status === 'red' ? `Auto-Tune · Eased ${effStr} & −5% (Red readiness)` : `Auto-Tune · Eased ${effStr} & held load (Amber readiness)`;
+      } else if (readySuppressed) ddpNote = `DDP · Holding load (${ready.status} readiness)`;
       else if (bumped > 0) ddpNote = lo === hi ? `DDP · Bump to ${fmtBeltWeight(firstBumpW, ex.usesBW, exU, true)} × ${lo}` : `DDP · Bump to ${fmtBeltWeight(firstBumpW, ex.usesBW, exU, true)} → Reset to ${lo} reps`;
       else if (bridged) ddpNote = `DDP · Micro-rep bridge (+2 reps before next ${cfg.loadType === 'pin' ? 'pin' : 'load'} jump)`;
       else if (repClimbed > 0) ddpNote = `DDP · Hold ${fmtBeltWeight(rows[0].w, ex.usesBW, exU, true)} · Aim +1 rep (${rows[0].r})`;
@@ -2563,9 +2618,22 @@
       });
 
       if (!aiActive) {
-        const kept = eligible.map(e => ({ ...e.it, aiAccNote: null }));
+        const tuneOnly = isAccAutoTuneOn(userObj, fullAutoOverride, keepAccOverride) && !ovr && !!(ready && ready.status !== 'green');
+        const trimmed = [];
+        const kept = eligible.map(e => {
+          const it = e.it, origSets = Array.isArray(it.setPlan) && it.setPlan.length ? it.setPlan.length : Math.max(1, Number(it.sets) || 1);
+          let curSets = origSets, note = null;
+          if (tuneOnly && !it.pinned && ((ready.status === 'red' && curSets >= 2) || (ready.status === 'amber' && Number(ready.score) < 62 && curSets >= 3))) {
+            curSets = Math.max(1, curSets - 1);
+            note = `Auto-Tune · Trimmed ${origSets}→${curSets} set${curSets === 1 ? '' : 's'} (${ready.status} readiness)`;
+            trimmed.push({ liftId: e.ex.id, name: e.ex.name, from: origSets, to: curSets });
+          }
+          const clone = { ...it, sets: curSets, aiAccNote: note };
+          if (curSets < origSets && Array.isArray(it.setPlan) && it.setPlan.length) clone.setPlan = it.setPlan.slice(0, curSets).map(sp => ({ ...sp }));
+          return clone;
+        });
         const estMin = Math.round(mainMin + kept.reduce((a, it) => a + estimateAccItemMin(it), 0));
-        return { active: false, kept, cut: taperCut, trimmed: [], autoAdded: false, estMin, availMin, remMin };
+        return { active: false, tuned: tuneOnly, kept, cut: taperCut, trimmed, autoAdded: false, estMin, availMin, remMin };
       }
 
       const recMap = (userObj === U) ? computeMuscleRecovery() : {};
@@ -2961,15 +3029,17 @@
       return parts.length ? `${parts.join(' + ')} on pin` : 'Bodyweight (no belt)';
     }
 
-    // Returns most recent real session's best e1RM for compKey (always drives next session's load selection)
+    // v1.13 Noise-Filtered, Gear-Aware Strength Anchor (segregates Raw/Sleeves/Straps & discounts sluggish Amber/Red/Grind days)
     function lastSessionCompE1RM(compKey, userObj = U) {
       if (!compKey || !userObj?.history?.length) return null;
       const meta = COMP_META[compKey], u = userObj?.profile?.unit || 'kg', mainId = SBD_MAIN[compKey];
-      const sorted = [...userObj.history].filter(s => !s.isSample).sort((a, b) => new Date(b.date) - new Date(a.date));
-      const scan = (onlyMain) => {
+      const curBW = userObj === U ? activeBW() : (Number(userObj?.profile?.bw) > 20 ? Number(userObj.profile.bw) : defaultBW(u));
+      const sorted = [...userObj.history].filter(s => !s.isSample && Number.isFinite(new Date(s.date).getTime())).sort((a, b) => new Date(b.date) - new Date(a.date));
+      const collect = (onlyMain) => {
+        const recs = [];
         for (const s of sorted) {
-          const sesBW = Number(s.bw) > 20 ? Number(s.bw) : (Number(userObj?.profile?.bw) > 20 ? Number(userObj.profile.bw) : defaultBW(u));
-          let bestVal = null, bestSys = null;
+          const sesBW = Number(s.bw) > 20 ? Number(s.bw) : curBW;
+          const byCtx = {};
           (s.exercises || []).forEach(ex => {
             const exMeta = findEx(ex.liftId);
             if (onlyMain ? ex.liftId !== mainId : exMeta?.compKey !== compKey) return;
@@ -2981,17 +3051,71 @@
             useSets.forEach(st => {
               const fatAdj = st.topPos === 'fatigued' ? (1 / FATIGUED_SINGLE_DISCOUNT) : 1.0;
               const sysE1 = (calcTotalSysE1RM(st.weight, st.reps, st.effort, ex.effortType || 'RPE', !!meta?.usesBW, sesBW, ex.liftId) * fatAdj) / vRatio;
-              if (sysE1 > 0 && (bestSys === null || sysE1 > bestSys)) {
-                bestSys = sysE1;
-                bestVal = meta?.usesBW ? roundBeltLoad(sysE1 - sesBW, u) : roundLoad(sysE1, u);
+              if (sysE1 <= 0) return;
+              const ec = setEquipCtx(st);
+              const badTag = st.ctxTag === 'grind' || st.ctxTag === 'tech';
+              if (!byCtx[ec] || sysE1 > byCtx[ec].sys) {
+                byCtx[ec] = { sys: sysE1, badTag, sesBW };
               }
             });
           });
-          if (bestVal !== null) return { val: bestVal, sys: bestSys, ts: new Date(s.date).getTime(), date: s.date };
+          const ctxKeys = Object.keys(byCtx);
+          if (!ctxKeys.length) continue;
+          const badReady = s.readiness?.status === 'amber' || s.readiness?.status === 'red';
+          const ts = new Date(s.date).getTime();
+          ctxKeys.forEach(ec => {
+            const c = byCtx[ec];
+            recs.push({
+              ts, date: s.date, equipCtx: ec, sys: c.sys, sesBW: c.sesBW,
+              isNoisy: !!(badReady || c.badTag), badReady, badTag: c.badTag
+            });
+          });
         }
-        return null;
+        if (!recs.length) return null;
+
+        // Gear preference: Deadlift prefers comp-legal Raw if present recently (within 42d of latest); others match latest gear
+        const newestTs = recs[0].ts;
+        const recentAll = recs.filter(r => (newestTs - r.ts) <= 42 * 864e5);
+        let targetCtx = recs[0].equipCtx;
+        if (compKey === 'deadlift' && recentAll.some(r => r.equipCtx === 'raw')) {
+          targetCtx = 'raw';
+        }
+        const ctxList = recs.filter(r => r.equipCtx === targetCtx);
+        const latest = ctxList[0];
+        const win = ctxList.filter(r => (latest.ts - r.ts) <= 42 * 864e5).slice(0, 4);
+        const fmtAnchor = sys => meta?.usesBW ? roundBeltLoad(sys - latest.sesBW, u) : roundLoad(sys, u);
+        const rawLatestVal = fmtAnchor(latest.sys);
+
+        if (win.length === 1) {
+          return { val: rawLatestVal, sys: +latest.sys.toFixed(2), ts: latest.ts, date: latest.date, equipCtx: targetCtx, filtered: false, rawLatestVal, samples: 1 };
+        }
+        const prev = win.slice(1);
+        const prevMaxSys = Math.max(...prev.map(x => x.sys));
+        // Clean Green PR / upward trend updates immediately at full weight
+        if (!latest.isNoisy && latest.sys >= prevMaxSys) {
+          return { val: rawLatestVal, sys: +latest.sys.toFixed(2), ts: latest.ts, date: latest.date, equipCtx: targetCtx, filtered: false, rawLatestVal, samples: win.length };
+        }
+        // Recency-weighted blend discounting Amber/Red/Grind noise
+        const dec = [1.0, 0.75, 0.55, 0.40];
+        let wSum = 0, vSum = 0;
+        win.forEach((r, idx) => {
+          const wt = (dec[idx] || 0.35) * (r.isNoisy ? 0.35 : 1.0);
+          wSum += wt; vSum += r.sys * wt;
+        });
+        let effSys = wSum > 0 ? (vSum / wSum) : latest.sys;
+        // Floor a noisy bad-day dip to max -3% below recent clean performance within 28d
+        const recentClean = prev.find(r => !r.isNoisy && (latest.ts - r.ts) <= 28 * 864e5);
+        if (latest.isNoisy && recentClean) {
+          effSys = Math.max(effSys, recentClean.sys * 0.97);
+        }
+        const val = fmtAnchor(effSys);
+        return {
+          val, sys: +effSys.toFixed(2), ts: latest.ts, date: latest.date,
+          equipCtx: targetCtx, filtered: val !== rawLatestVal, rawLatestVal,
+          latestNoisy: latest.isNoisy, samples: win.length
+        };
       };
-      return scan(true) || scan(false);
+      return collect(true) || collect(false);
     }
     // Returns working 1RM: always prioritizes last session's e1RM unless user manually edited baseline more recently
     function anchor1RM(compKey, userObj = U) {
@@ -3469,6 +3593,120 @@
       return { slotIdx: Number(slotIdx) || 0, occIdx: found ? occIdx : 0, totalFreq: Math.max(1, totalFreq), hasPriorHeavy };
     }
 
+
+    // =========================================================================
+    // v1.13 HEAD COACH ENGINE: PASSIVE RPE BIAS, INTERFERENCE & RULE GRADING
+    // =========================================================================
+    function computeLiftRpeBias(compKey, userObj = U) {
+      const def = { ready: false, type: 'calibrated', rpeShift: 0, label: 'Calibrated', samples: 0, under: 0, over: 0 };
+      if (!compKey || !userObj?.history?.length) return def;
+      const cut = Date.now() - 90 * 864e5;
+      const hist = (userObj.history || []).filter(s => !s.isSample && Number.isFinite(new Date(s.date).getTime()) && new Date(s.date).getTime() >= cut)
+        .sort((a, b) => new Date(a.date) - new Date(b.date));
+      let expCnt = 0, under = 0, over = 0;
+      const profU = userObj?.profile?.unit || 'kg';
+      hist.forEach(s => {
+        const bw = Number(s.bw) > 20 ? Number(s.bw) : (Number(userObj?.profile?.bw) > 20 ? Number(userObj.profile.bw) : defaultBW(profU));
+        (s.exercises || []).forEach(ex => {
+          const meta = findEx(ex.liftId);
+          if (meta?.compKey !== compKey || !(ex.sets || []).length) return;
+          expCnt++;
+          const et = ex.effortType || 'RPE';
+          const sets = ex.sets || [];
+          const workE1s = [], workRpes = [];
+          sets.forEach((st, idx) => {
+            const logRpe = et === 'RIR' ? (10 - Number(st.effort)) : Number(st.effort);
+            if (st.ctxTag === 'grind' && logRpe <= 8.0) under += 1.0;
+            if (st.ctxTag === 'miss' && idx > 0) {
+              const pSt = sets[idx - 1];
+              const pRpe = et === 'RIR' ? (10 - Number(pSt.effort)) : Number(pSt.effort);
+              if (pSt.ctxTag !== 'miss' && pRpe <= 8.5) under += 1.5;
+            }
+            if (st.ctxTag !== 'miss') {
+              const e1 = calcTotalSysE1RM(st.weight, st.reps, st.effort, et, !!meta.usesBW, bw, ex.liftId);
+              if (!st.top && e1 > 0) { workE1s.push(e1); workRpes.push(logRpe); }
+              const cleanSet = !st.ctxTag;
+              const pSys = (st.planW != null && Number(st.planW) > 0) ? ((meta.usesBW ? bw : 0) + Number(st.planW)) : 0;
+              const aSys = (meta.usesBW ? bw : 0) + (Number(st.weight) || 0);
+              const beatPlan = pSys > 0 && aSys >= pSys * 1.02;
+              if (cleanSet && logRpe >= 8.0 && beatPlan) over += 1.0;
+            }
+          });
+          if (workE1s.length >= 2 && workE1s[0] > 0) {
+            const dropPct = ((workE1s[0] - workE1s[workE1s.length - 1]) / workE1s[0]) * 100;
+            const creep = workRpes[workRpes.length - 1] - workRpes[0];
+            if (dropPct >= 5.0 && workRpes[0] <= 7.0) under += 1.0;
+            if (workRpes[0] >= 8.0 && creep <= -0.5 && dropPct <= 0.5 && !sets.some(x => x.ctxTag)) over += 1.0;
+          }
+        });
+      });
+      if (expCnt < 4) return { ...def, samples: expCnt };
+      const score = (under - over) / expCnt;
+      if (under >= 2 && score >= 0.40) {
+        return { ready: true, type: 'optimist', rpeShift: -0.5, label: 'Rates Light (−0.5 RPE ceiling)', samples: expCnt, under: +under.toFixed(1), over: +over.toFixed(1) };
+      }
+      if (over >= 2 && score <= -0.40) {
+        return { ready: true, type: 'sandbagger', rpeShift: 0.5, label: 'Rates Heavy (+0.5 RPE nudge)', samples: expCnt, under: +under.toFixed(1), over: +over.toFixed(1) };
+      }
+      return { ready: true, type: 'calibrated', rpeShift: 0, label: 'Calibrated', samples: expCnt, under: +under.toFixed(1), over: +over.toFixed(1) };
+    }
+
+    function analyzeLiftAccessoryContext(compKey, userObj = U) {
+      const mainId = SBD_MAIN[compKey], ex = findEx(mainId);
+      const primeMuscle = ex?.muscle || 'Quads';
+      let weeklyAccDirectSets = 0;
+      (userObj?.days || []).forEach(d => {
+        (d.items || []).forEach(it => {
+          const mw = getMuscleWeights(findEx(it.liftId));
+          if ((mw[primeMuscle] || 0) >= 0.99) {
+            const sc = Array.isArray(it.setPlan) && it.setPlan.length ? it.setPlan.length : Math.max(1, Number(it.sets) || 1);
+            weeklyAccDirectSets += sc;
+          }
+        });
+      });
+      const recMap = (userObj === U) ? computeMuscleRecovery() : {};
+      const primeRec = recMap[primeMuscle] || { pct: 100, status: 'Ready', stacked: false, driver: '' };
+      const chronicInterference = !!(hasCompMode(userObj?.profile) && (
+        (primeRec.stacked && weeklyAccDirectSets >= 4) ||
+        (primeRec.pct < 75 && weeklyAccDirectSets >= 6)
+      ));
+      const volPref = userObj?.sbdPrefs?.volPref || 'Moderate';
+      const zeroAccessorySupport = weeklyAccDirectSets === 0 && primeRec.pct >= 90 && volPref !== 'Low';
+      return { primeMuscle, weeklyAccDirectSets, primeRec, chronicInterference, zeroAccessorySupport };
+    }
+
+    const GRADABLE_COACH_RULES = new Set(['fatigued_single', 'cluster', 'time_asc', 'plateau_var', 'tech_var', 'plateau', 'strat_mem']);
+    function gradeCoachInterventions(exposures) {
+      const cooldownRules = [];
+      const recent = (exposures || []).slice(-6);
+      if (recent.length < 2) return { cooldownRules, activeGrade: null };
+      const last = recent[recent.length - 1];
+      const rule = last.coachRule;
+      if (!rule || !GRADABLE_COACH_RULES.has(rule)) return { cooldownRules, activeGrade: null };
+      const run = [];
+      for (let i = recent.length - 1; i >= 0; i--) {
+        if (recent[i].coachRule === rule) run.unshift(recent[i]);
+        else break;
+      }
+      if (run.length < 2) return { cooldownRules, activeGrade: { rule, count: run.length, status: 'testing', reason: 'Evaluating after 1 session' } };
+      const preIdx = recent.length - run.length - 1;
+      const baseExp = (preIdx >= 0 && recent[preIdx].bestSys > 0) ? recent[preIdx] : run[0];
+      const endExp = run[run.length - 1];
+      const gainPct = (baseExp.bestSys > 0 && endExp.bestSys > 0) ? +(((endExp.bestSys - baseExp.bestSys) / baseExp.bestSys) * 100).toFixed(2) : 0;
+      const symptomPersists =
+        (rule === 'tech_var' && endExp.hasTech) ||
+        (rule === 'cluster' && ((endExp.intraDropPct != null && endExp.intraDropPct >= 4.0) || (endExp.avgEffErr != null && endExp.avgEffErr >= 0.6))) ||
+        (rule === 'fatigued_single' && ((endExp.avgEffErr != null && endExp.avgEffErr >= 0.75) || endExp.hasMiss)) ||
+        (endExp.hasMiss);
+      const improved = gainPct >= 0.75 || (!symptomPersists && ((rule === 'tech_var' && !endExp.hasTech) || (endExp.avgEffErr != null && endExp.avgEffErr <= 0.25 && gainPct >= 0)));
+      const stalledLong = run.length >= 3 && gainPct <= 0.3;
+      if (!improved && (symptomPersists || stalledLong)) {
+        cooldownRules.push(rule);
+        return { cooldownRules, activeGrade: { rule, count: run.length, status: 'stalled', gainPct, reason: `${rule} didn't resolve trend after ${run.length} sessions — rotating approach` } };
+      }
+      return { cooldownRules, activeGrade: { rule, count: run.length, status: 'working', gainPct, reason: `Responding well (${gainPct >= 0 ? '+' : ''}${gainPct}% e1RM)` } };
+    }
+
     // v1.8.1 Closed-Loop Telemetry Engine (5 passive signals + Miss/Tech/Grind + Raw vs Sleeves + Rolling BW)
     function analyzeLiftHistory(compKey, userObj = U) {
       const hist = (userObj?.history || []).filter(s => !s.isSample).slice().sort((a, b) => new Date(a.date) - new Date(b.date));
@@ -3547,8 +3785,9 @@
             ? (bestRaw > 0 ? 'raw' : (bestStr > 0 ? 'straps' : 'raw'))
             : (bestSlv > 0 ? 'sleeves' : 'raw');
           const bestSys = equipCtx === 'sleeves' ? bestSlv : equipCtx === 'straps' ? bestStr : bestRaw;
+          const badCtx = isBadCircumstanceSession(s);
           exposures.push({
-            ts, bestSys, equipCtx, hasGrind, hasTech, hasMiss, faults: exFaults,
+            ts, bestSys, equipCtx, hasGrind, hasTech, hasMiss, faults: exFaults, coachRule: ex.coachRule || null, shielded: badCtx.shielded,
             avgDrift: driftN ? +(driftSum / driftN).toFixed(2) : null,
             avgEffErr: effErrN ? +(effErrSum / effErrN).toFixed(2) : null,
             loadReal: loadRealN ? +(loadRealSum / loadRealN).toFixed(3) : null,
@@ -3612,11 +3851,15 @@
       const layoffReturn = (daysSincePrev !== null && daysSincePrev >= 10) || (daysSinceLatest !== null && daysSinceLatest >= 12);
       const latestValid = validExps[validExps.length - 1] || null;
       const sameCtxExps = latestValid ? validExps.filter(e => e.equipCtx === latestValid.equipCtx) : [];
-      const spanDays = sameCtxExps.length >= 2 ? (sameCtxExps[sameCtxExps.length - 1].ts - sameCtxExps[0].ts) / 864e5 : 0;
-      const threeWkCut = latestValid ? latestValid.ts - 21 * 864e5 : 0;
-      const anchorExp = sameCtxExps.find(e => e.ts >= threeWkCut) || sameCtxExps[0];
-      const gainPct = (anchorExp && latestValid && anchorExp.bestSys > 0 && sameCtxExps.length >= 3)
-        ? +(((latestValid.bestSys - anchorExp.bestSys) / anchorExp.bestSys) * 100).toFixed(2) : null;
+      const cleanSameCtx = sameCtxExps.filter(e => !e.shielded);
+      const evalExps = cleanSameCtx.length >= 2 ? cleanSameCtx : sameCtxExps;
+      const evalLatest = evalExps[evalExps.length - 1] || latestValid;
+      const spanDays = evalExps.length >= 2 ? (evalExps[evalExps.length - 1].ts - evalExps[0].ts) / 864e5 : 0;
+      const threeWkCut = evalLatest ? evalLatest.ts - 21 * 864e5 : 0;
+      const anchorExp = evalExps.find(e => e.ts >= threeWkCut) || evalExps[0];
+      const gainPct = (anchorExp && evalLatest && anchorExp.bestSys > 0 && evalExps.length >= 3)
+        ? +(((evalLatest.bestSys - anchorExp.bestSys) / anchorExp.bestSys) * 100).toFixed(2) : null;
+      const shieldedRecentCount = recent.filter(e => e.shielded).length;
       const twoWkCut = latestValid ? latestValid.ts - 16 * 864e5 : 0;
       const last2WkExps = sameCtxExps.filter(e => e.ts >= twoWkCut);
       const recent2WkGainPct = (last2WkExps.length >= 2 && last2WkExps[0].bestSys > 0)
@@ -3629,13 +3872,17 @@
       const overTimeCap = avgSessionMin !== null && avgSessionMin > cap + 10;
       const slopeDelta = getLiftRpeSlopeDelta(SBD_MAIN[compKey], userObj);
       const bwDeltaKg = rollingBwDeltaKg(userObj);
+      const rpeBias = computeLiftRpeBias(compKey, userObj);
+      const accCtx = analyzeLiftAccessoryContext(compKey, userObj);
+      const { cooldownRules, activeGrade: ruleGrade } = gradeCoachInterventions(exposures);
       return {
         count: sameCtxExps.length, spanDays, gainPct, recent2WkGainPct, avgRpeDrift, avgEffError, avgLoadRealization,
         driftCount: drifts.length, effErrCount: effErrs.length, recentBadReady, hasRecentGrind, hasRecentMiss,
         recentGrindCount, recentTechCount, recentMissCount, dominantFault, dominantFaultLabel,
         avgSet1Drift, avgBackoffDrift, set1OvershootPattern, avgIntraDropPct, avgIntraRpeCreep,
         medianRestSec, rushedRest, daysSincePrev, daysSinceLatest, layoffReturn,
-        delayedJointDelta, delayedJointFlare: delayedJointDelta >= 1.5, avgSessionMin, overTimeCap, slopeDelta, bwDeltaKg
+        delayedJointDelta, delayedJointFlare: delayedJointDelta >= 1.5, avgSessionMin, overTimeCap, slopeDelta, bwDeltaKg,
+        rpeBias, accCtx, cooldownRules, ruleGrade, shieldedRecentCount
       };
     }
 
@@ -3694,7 +3941,7 @@
       const grindSlips = h.recentGrindCount >= 2;
       const jointGuard = h.delayedJointFlare || mildJoint;
       const effortDrift = h.effErrCount >= 2 && h.avgEffError >= 0.75;
-      const plateauClean = ready?.status === 'green' && !h.hasRecentMiss && h.count >= 3 && h.spanDays >= 21 && h.gainPct !== null && h.gainPct <= 0.5 && h.avgEffError <= 0.35;
+      const plateauClean = ready?.status === 'green' && !h.hasRecentMiss && (h.shieldedRecentCount || 0) === 0 && h.count >= 3 && h.spanDays >= 21 && h.gainPct !== null && h.gainPct <= 0.5 && h.avgEffError <= 0.35;
       const momentumClean = ready?.status === 'green' && !h.hasRecentGrind && !h.hasRecentMiss && h.recentTechCount === 0 && h.effErrCount >= 2 && h.avgEffError <= -0.75 && (h.gainPct === null || h.gainPct > 0.5);
 
       // GUIDED MODE (Co-Pilot): Respects user's chosen method/levers, applies protective & effort micro-tunes only
@@ -3772,6 +4019,18 @@
           o.coachNote = 'Guided · Progressed target on clean momentum';
           return enforceLiftGuardrails(o);
         }
+        if (ready?.status === 'green' && h.rpeBias?.ready && h.rpeBias.rpeShift !== 0) {
+          const cap = isMU ? 8.0 : 8.5;
+          if (h.rpeBias.rpeShift < 0 && slotTopReps(o) > 0) {
+            o.topRpe = snapHalf(Math.max(6.0, (Number(o.topRpe) || 7.5) - 0.5), 5, cap);
+            o.adj = true; o.coachRule = 'rpe_bias';
+            o.coachNote = 'Guided · −0.5 RPE ceiling (personal RPE calibration)';
+          } else if (h.rpeBias.rpeShift > 0 && slotTopReps(o) > 0 && Number(o.topRpe || 7.5) < cap) {
+            o.topRpe = snapHalf(Math.min(cap, (Number(o.topRpe) || 7.5) + 0.5), 5, cap);
+            o.adj = true; o.coachRule = 'rpe_bias';
+            o.coachNote = 'Guided · +0.5 RPE nudge (personal RPE calibration)';
+          }
+        }
         return enforceLiftGuardrails(o);
       }
 
@@ -3782,24 +4041,28 @@
       let primaryRule = null, changed = false;
       const mark = (rule, why) => { changed = true; if (!primaryRule) primaryRule = rule; if (why && !whyTags.includes(why)) whyTags.push(why); };
 
+      const cooled = new Set(h.cooldownRules || []);
       const protectiveBlock = localFatigued || sysFatigue || acwrSpike || missRebuild || techSlips || grindSlips || jointGuard;
-      const wantFatiguedSingle = !isMU && h.set1OvershootPattern && !protectiveBlock && !isSecondaryTouch;
-      const wantCluster = !sysFatigue && !acwrSpike && !localFatigued && !h.overTimeCap && !fastClock && !h.rushedRest && !jointGuard && (
+      const wantFatiguedSingle = !cooled.has('fatigued_single') && !isMU && h.set1OvershootPattern && !protectiveBlock && !isSecondaryTouch;
+      const wantCluster = !cooled.has('cluster') && !sysFatigue && !acwrSpike && !localFatigued && !h.overTimeCap && !fastClock && !h.rushedRest && !jointGuard && (
         h.avgIntraDropPct >= 4.0 || h.avgIntraRpeCreep >= 1.5 || h.slopeDelta <= -0.35 || (liftKey === 'deadlift' && ctx.hasPriorHeavy)
       );
       const wantAscending = !wantCluster && !localFatigued && (
-        jointGuard || techSlips || grindSlips || missRebuild || h.rushedRest || h.overTimeCap || fastClock || bwShift || isSecondaryTouch
+        jointGuard || techSlips || grindSlips || missRebuild ||
+        (!cooled.has('time_asc') && (h.rushedRest || h.overTimeCap || fastClock)) ||
+        bwShift || isSecondaryTouch ||
+        (cooled.has('cluster') && (h.avgIntraDropPct >= 4.0 || h.avgIntraRpeCreep >= 1.5))
       );
 
       const stratMem = plateauClean ? getLiftStrategySummary(liftKey, userObj) : null;
       const bestStrat = (stratMem?.ready && stratMem.best && stratMem.best.score > 0) ? stratMem.best : null;
 
       // LEVER 1: Exercise / Variation Selection (Last-Resort Plateau OR Repeated Tech Slips — Polarized + Hypertrophy stays primary)
-      const lastResortStall = !!(plateauClean && !isSecondaryTouch && (!bestStrat || bestStrat.usedVariation) && (
+      const lastResortStall = !!(plateauClean && !isSecondaryTouch && !cooled.has('plateau_var') && (!bestStrat || bestStrat.usedVariation) && (
         (stratMem && stratMem.consecStalls >= 1) || (h.spanDays >= 35 && h.count >= 5)
       ));
       const varId = pickCompVariation(liftKey, o.liftId, techSlips ? 'tech' : 'stall', h.dominantFault);
-      if (varId && !taper.showAttempts && !localFatigued && (techSlips || lastResortStall)) {
+      if (varId && !taper.showAttempts && !localFatigued && ((techSlips && !cooled.has('tech_var')) || lastResortStall)) {
         o.liftId = varId;
         const altNm = findEx(varId)?.name || 'Variation';
         activeTools.push(altNm);
@@ -3928,6 +4191,25 @@
         o.sets = Math.min(isMU ? 4 : 5, (Number(o.sets) || 2) + 1);
         activeTools.push('+1 Skill Set');
         mark('plateau', 'plateau');
+      }
+
+      // Apply personal RPE-bias calibration when Green and not already overridden by protective rails or momentum +0.5 nudge
+      if (ready?.status === 'green' && h.rpeBias?.ready && h.rpeBias.rpeShift !== 0 && !protectiveBlock && !effortDrift) {
+        const cap = isMU ? 8.0 : 8.5;
+        if (h.rpeBias.rpeShift < 0 && slotTopReps(o) > 0) {
+          o.topRpe = snapHalf(Math.max(6.0, (Number(o.topRpe) || 7.5) - 0.5), 5, cap);
+          activeTools.push('−0.5 RPE Ceiling');
+          mark('rpe_bias', 'RPE calibration');
+        } else if (h.rpeBias.rpeShift > 0 && primaryRule !== 'momentum' && slotTopReps(o) > 0 && Number(o.topRpe || 7.5) < cap) {
+          o.topRpe = snapHalf(Math.min(cap, (Number(o.topRpe) || 7.5) + 0.5), 5, cap);
+          activeTools.push('+0.5 RPE Nudge');
+          mark('rpe_bias', 'RPE calibration');
+        }
+      }
+      if (!changed && h.accCtx?.chronicInterference && !isSecondaryTouch) {
+        o.adj = false; o.coachRule = 'acc_interfere';
+        o.coachNote = `Stern · ${h.accCtx.primeMuscle} carrying accessory fatigue (${h.accCtx.primeRec.pct}%)`;
+        return enforceLiftGuardrails(o);
       }
 
       if (!changed) return enforceLiftGuardrails(o); // Level 0 Hold: don't fix what isn't broken
@@ -4599,9 +4881,12 @@
               return `<div class="sub-white col" style="gap:6px">
                 <div class="rb" style="align-items:flex-start">
                   <div class="mw0"><div class="h3 tr">${esc(ex?.name || 'Comp Lift')}</div><div class="dm">${esc(ex?.region || '')}</div></div>
-                  ${baseW.waveTag ? `<span class="wave-pill ${baseW.waveTone}">${esc(baseW.waveTag)}</span>` : ''}
+                  <div class="row s0" style="gap:4px">
+                    ${baseW.waveTag ? `<span class="wave-pill ${baseW.waveTone}">${esc(baseW.waveTag)}</span>` : ''}
+                    ${ex?.compKey ? `<button type="button" class="bxs b-white" style="min-height:24px;padding:0 6px;font-size:10px" onclick="openCoachReasonM('${escJs(ex.compKey)}','${escJs(ad.coachNote || '')}','${escJs(ad.coachRule || '')}')" title="View Coach Reasoning">ⓘ</button>` : ''}
+                  </div>
                 </div>
-                ${ad.coachNote ? `<div class="coach-note">✦ ${esc(ad.coachNote)}</div>` : ''}
+                ${ad.coachNote ? `<button type="button" class="coach-note coach-note-btn" onclick="openCoachReasonM('${escJs(ex?.compKey || baseEx?.compKey || '')}','${escJs(ad.coachNote)}','${escJs(ad.coachRule || '')}')"><span>✦ ${esc(ad.coachNote)}</span><span class="s0" style="opacity:0.7">›</span></button>` : ''}
                 <div class="g2" style="gap:6px">
                   <div class="sub-flat" style="padding:6px 8px"><div class="dm" style="font-size:9.5px">PLANNED</div><div class="mono" style="font-size:10.5px;font-weight:700;color:var(--slate)">${esc(pl)}</div></div>
                   <div class="sub-flat" style="padding:6px 8px;background:${ad.adj ? 'var(--amb-soft)' : 'var(--mint-soft)'};border-color:var(--ink)"><div class="dm" style="font-size:9.5px">${state.ovr ? 'OVERRIDE' : 'ADJUSTED'}</div><div class="mono ${ad.adj ? 'c-amb' : 'c-mint'}" style="font-size:10.5px;font-weight:900">${esc(adTxt)}</div></div>
@@ -4609,13 +4894,15 @@
               </div>`;
             }).join('');
             const isFullNow = effectiveCoachStyle(U, state.fullAutoToday) === 'full' && !state.ovr;
-            const accEval = isFullNow ? evaluateAutoAccessories(day, adaptedSlots, ready, state.ovr, U, state.fullAutoToday, null, state.keepAccToday) : null;
-            const hasAccChanges = !!(accEval && (accEval.cut.length || accEval.trimmed.length || accEval.autoAdded || state.keepAccToday));
-            const accCard = (isFullNow && U.profile.fullAutoAcc !== 'keep' && hasAccChanges) ? `<div class="sub-white col" style="gap:6px;margin-top:2px">
+            const isGuidedTune = !isFullNow && !state.ovr && !!U.profile.autoTuneAcc && ready.status !== 'green' && (day.items || []).length > 0;
+            const accEval = (isFullNow || isGuidedTune) ? evaluateAutoAccessories(day, adaptedSlots, ready, state.ovr, U, state.fullAutoToday, null, state.keepAccToday) : null;
+            const hasAccChanges = !!(accEval && (accEval.cut.length || accEval.trimmed.length || accEval.autoAdded || accEval.tuned || state.keepAccToday));
+            const accCard = (((isFullNow && U.profile.fullAutoAcc !== 'keep') || isGuidedTune) && hasAccChanges) ? `<div class="sub-white col" style="gap:6px;margin-top:2px">
               <div class="rb">
-                <div class="mw0"><div class="h3">Full Auto Accessories</div><div class="dm mono">${state.keepAccToday ? ((day.items || []).length ? `Keeping all ${accEval.kept.length} selected (~${accEval.estMin}m)` : 'Skipping AI auto-picks today') : `${accEval.kept.length} ${accEval.autoAdded ? 'auto-picked' : 'kept'} · ~${accEval.estMin}m / ${accEval.availMin}m`}</div></div>
+                <div class="mw0"><div class="h3">${isFullNow ? 'Full Auto Accessories' : 'Auto-Tuned Accessories'}</div><div class="dm mono">${state.keepAccToday ? ((day.items || []).length ? `Keeping all ${accEval.kept.length} selected as written (~${accEval.estMin}m)` : 'Skipping AI auto-picks today') : `${accEval.kept.length} ${accEval.autoAdded ? 'auto-picked' : 'kept'} · ~${accEval.estMin}m / ${accEval.availMin}m`}</div></div>
                 <button class="bxs ${state.keepAccToday ? 'b-blue' : 'b-white'} s0" onclick="state.keepAccToday=!state.keepAccToday;updateReadinessDOM()">${(day.items || []).length ? (state.keepAccToday ? 'Using Mine ✓' : 'Keep All Today') : (state.keepAccToday ? 'Skipped ✓' : 'Skip Auto-Picks')}</button>
               </div>
+              ${!state.keepAccToday && ready.status !== 'green' && accEval.kept.length ? `<div class="coach-note">✦ Easing accessory effort (${ready.status === 'red' ? '+1 RIR & −5%' : Number(ready.score) < 62 ? '+1 RIR' : '+0.5 RIR'}) for ${ready.status} readiness · 1-set lifts kept intact</div>` : ''}
               ${accEval.autoAdded ? `<div class="coach-note">✦ AI picked ${accEval.kept.length} sport-matched accessor${accEval.kept.length === 1 ? 'y' : 'ies'}: ${esc(accEval.kept.map(x => findEx(x.liftId)?.name).filter(Boolean).join(', '))}</div>` : ''}
               ${accEval.trimmed.length ? `<div class="dm" style="color:var(--amb);font-weight:800">• Trimmed sets: ${esc(accEval.trimmed.map(t => `${t.name} (${t.from}→${t.to})`).join(', '))}</div>` : ''}
               ${accEval.cut.length ? `<div class="rw">${accEval.cut.map(c => `<span class="tag t-amb" style="border:1px solid var(--ink)">✕ ${esc(c.name)} · ${esc(c.reason)}</span>`).join('')}</div>` : ''}
@@ -4668,6 +4955,63 @@
       const hSc = document.getElementById('hdrReadyScore'), hDt = document.getElementById('hdrReadyDot');
       if (hSc) hSc.textContent = r.score;
       if (hDt) hDt.style.background = r.status === 'green' ? 'var(--mint)' : r.status === 'amber' ? 'var(--amb)' : 'var(--red)';
+    }
+
+
+    function buildCoachReasonHTML(compKey, noteTxt = '', ruleKey = '') {
+      const cm = COMP_META[compKey]; if (!cm) return '';
+      const u = U.profile.unit;
+      const anc = lastSessionCompE1RM(compKey, U);
+      const liveRm = anchor1RM(compKey, U);
+      const h = analyzeLiftHistory(compKey, U);
+      const bias = h.rpeBias || computeLiftRpeBias(compKey, U);
+      const ac = h.accCtx || analyzeLiftAccessoryContext(compKey, U);
+      const sm = getLiftStrategySummary(compKey, U);
+      const ancTxt = anc
+        ? `${fmtBeltWeight(anc.val, cm.usesBW, u, true)} (${anc.equipCtx === 'sleeves' ? 'Sleeves' : anc.equipCtx === 'straps' ? 'Straps' : 'Raw'}${anc.filtered ? ` · noise-filtered from ${anc.samples} sessions; last ${fmtBeltWeight(anc.rawLatestVal, cm.usesBW, u, true)} discounted` : ` · ${anc.samples} session${anc.samples === 1 ? '' : 's'}`})`
+        : (liveRm !== null ? `${fmtBeltWeight(liveRm, cm.usesBW, u, true)} (Baseline)` : 'Not set');
+      const slopeTxt = Math.abs(h.slopeDelta || 0) >= 0.05 ? `${h.slopeDelta > 0 ? '+' : ''}${h.slopeDelta.toFixed(2)}%/rep` : 'Standard';
+      const gradeTxt = h.ruleGrade
+        ? `${h.ruleGrade.status.toUpperCase()} (${h.ruleGrade.count}s) — ${h.ruleGrade.reason}`
+        : 'Holding baseline (no active intervention)';
+      const tissueNote = ac.chronicInterference
+        ? `Stern: ${ac.primeMuscle} is entering fatigued (${ac.primeRec.pct}%) with ${ac.weeklyAccDirectSets} weekly accessory sets — trim 1–2 multi-set accessories to protect ${cm.short}.`
+        : ac.zeroAccessorySupport && h.spanDays >= 21 && h.gainPct !== null && h.gainPct <= 0.5
+          ? `${ac.primeMuscle} is fully recovered (${ac.primeRec.pct}%) with 0 direct accessory sets while ${cm.short} stalled — adding 1–2 hard sets/wk may help.`
+          : `${ac.primeMuscle} ${ac.primeRec.pct}% ready · ${ac.weeklyAccDirectSets} direct acc set${ac.weeklyAccDirectSets === 1 ? '' : 's'}/wk (aligned with your setup).`;
+      return `<div class="mhead"><div class="mw0"><h3 class="h2 tr">Coach Reasoning — ${esc(cm.name)}</h3><div class="dm">${noteTxt ? esc(noteTxt) : 'Level 0 Hold — executing plan as written'}</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <div class="mbody">
+          <div class="sub-blue col" style="gap:3px">
+            <div class="dm c-blue" style="font-size:9.5px;font-weight:900;text-transform:uppercase">Working 1RM Anchor</div>
+            <div class="mono" style="font-size:12px;font-weight:800">${esc(ancTxt)}</div>
+          </div>
+          <div class="g2" style="gap:8px">
+            <div class="sub-white col" style="gap:3px;padding:9px 10px">
+              <div class="dm" style="font-size:9.5px;font-weight:800;text-transform:uppercase">RPE Calibration</div>
+              <div style="font-size:11.5px;font-weight:800">${esc(bias.label)}</div>
+              <div class="dm mono" style="font-size:10px">Rep slope: ${esc(slopeTxt)}</div>
+            </div>
+            <div class="sub-white col" style="gap:3px;padding:9px 10px">
+              <div class="dm" style="font-size:9.5px;font-weight:800;text-transform:uppercase">Recent Signals</div>
+              <div class="mono" style="font-size:11.5px;font-weight:800">Drift ${h.avgRpeDrift >= 0 ? '+' : ''}${h.avgRpeDrift.toFixed(1)} · Real ${Math.round((h.avgLoadRealization || 1) * 100)}%</div>
+              <div class="dm mono" style="font-size:10px">${h.dominantFaultLabel ? `Breakdown: ${esc(h.dominantFaultLabel)}` : (h.medianRestSec ? `Med rest: ${h.medianRestSec}s` : 'Clean execution')}</div>
+            </div>
+          </div>
+          <div class="sub-white col" style="gap:4px;padding:9px 11px;background:${ac.chronicInterference ? 'var(--amb-soft)' : 'var(--white)'}">
+            <div class="dm" style="font-size:9.5px;font-weight:900;text-transform:uppercase;color:${ac.chronicInterference ? 'var(--amb)' : 'var(--slate)'}">Tissue &amp; Accessory Context</div>
+            <div style="font-size:11.5px;font-weight:700">${esc(tissueNote)}</div>
+          </div>
+          <div class="sub-flat col" style="gap:4px">
+            <div class="dm" style="font-size:9.5px;font-weight:900;text-transform:uppercase">Short-Loop Scorecard</div>
+            <div style="font-size:11.5px;font-weight:700">${esc(gradeTxt)}</div>
+            ${sm.ready && sm.best ? `<div class="dm c-mint" style="font-weight:800">Block Memory Best: ${esc(sm.best.label)} (+${sm.best.gainPctPerWeek.toFixed(2)}%/wk)</div>` : ''}
+          </div>
+        </div>
+        <div class="mfoot"><button class="btn bsm b-blue" onclick="closeM()">Got It</button></div>`;
+    }
+    function openCoachReasonM(compKey, noteTxt = '', ruleKey = '') {
+      const html = buildCoachReasonHTML(compKey, noteTxt, ruleKey);
+      if (html) openM(html);
     }
 
     function renderLauncher() {
@@ -4895,7 +5239,7 @@
           liftId: ex.id, name: ex.name, isSbd: true, isComp: true, compKey: ex.compKey, usesBW: !!ex.usesBW, isBallistic: !!ex.isBallistic,
           slot: ad, method: isAutoBlock() ? (U.sbdPrefs?.method || 'anchor') : 'manual',
           waveTag: (Array.isArray(sl.setPlan) && sl.setPlan.length) ? null : (ad.waveTag || null), waveTone: ad.waveTone || '',
-          coachNote: ad.coachNote || null,
+          coachNote: ad.coachNote || null, coachRule: ad.coachRule || null, crossAdj: false,
           muscle: ex.muscle, secMuscle: ex.secMuscle, region: ex.region, equip: ex.equip, cenMult: ex.cenMult, eimdTier: ex.eimdTier,
           ss: null, etype: 'RPE', spec: specTxt, warmW: warmTarget, warmOpen: false, autoSug: null, sets
         });
@@ -4906,7 +5250,8 @@
         const ex = findEx(it.liftId); if (!ex) return;
         const et = it.effortType || 'RIR';
         const isUni = !!(it.unilateral && supportsUnilateral(ex));
-        const ddp = computeAccessoryTargets(it, ex, ready, sesBW, U);
+        const tuneAccNow = isAccAutoTuneOn(U, state.fullAutoToday, state.keepAccToday) && !state.ovr;
+        const ddp = computeAccessoryTargets(it, ex, ready, sesBW, U, tuneAccNow);
         const baseRows = ddp.rows;
         const sets = isUni
           ? baseRows.flatMap(b => [
@@ -4919,7 +5264,7 @@
         const combinedNote = [it.aiAccNote, ddp.ddpNote].filter(Boolean).join(' · ') || null;
         exs.push({
           liftId: ex.id, name: ex.name, isSbd: false, isComp: false, compKey: null, usesBW: !!ex.usesBW, isBallistic: !!ex.isBallistic, unilateral: isUni,
-          unit: ddp.exU, loadType: ddp.cfg?.loadType || null, coachNote: combinedNote, ddpAction: ddp.ddpAction || null,
+          unit: ddp.exU, loadType: ddp.cfg?.loadType || null, coachNote: combinedNote, ddpAction: ddp.ddpAction || null, pinned: !!it.pinned, crossAdj: false,
           muscle: ex.muscle, secMuscle: ex.secMuscle, region: ex.region, equip: ex.equip, cenMult: ex.cenMult || 0.75, eimdTier: ex.eimdTier || 'Mod',
           ss: it.superset || null, etype: et, spec: specTxt, autoSug: null, sets
         });
@@ -5035,7 +5380,7 @@
           </div>
         </div>
 
-        ${ex.coachNote ? `<div class="coach-note">✦ ${esc(ex.coachNote)}</div>` : ''}
+        ${ex.coachNote ? (isComp && compKey ? `<button type="button" class="coach-note coach-note-btn" data-live-act="coach-why" data-ei="${ei}"><span>✦ ${esc(ex.coachNote)}</span><span class="s0" style="opacity:0.7">›</span></button>` : `<div class="coach-note">✦ ${esc(ex.coachNote)}</div>`) : ''}
         ${ex.sets.some(x => x.cluster) ? `<div class="sub-flat dm mono" style="padding:5px 9px;font-size:10.5px">⚡ Cluster Intra-Set Rest: <strong>${ex.sets.find(x => x.cluster)?.clusterRest || 15}s</strong> between singles inside each set</div>` : ''}
 
         <button class="ex-note-btn ${noteTxt ? '' : 'empty-n'}" data-live-act="note" data-ei="${ei}">
@@ -5144,6 +5489,8 @@
           </div>
         </section>
 
+        <div id="live-cross-banner">${renderCrossRippleBanner()}</div>
+
         ${s.exercises.map((ex, ei) => renderLiveExerciseCard(ex, ei)).join('')}
 
         <section class="card col">
@@ -5178,6 +5525,9 @@
         else if (act === 'note') { const ex = U.activeSession?.exercises?.[ei]; if (ex) openExNoteM(ex.liftId, ex.name); }
         else if (act === 'bw') openLiveBwM();
         else if (act === 'autoreg-tog') togAutoRegLoad();
+        else if (act === 'coach-why') { const ex = U.activeSession?.exercises?.[ei]; const ck = ex?.compKey || findEx(ex?.liftId)?.compKey; if (ck) openCoachReasonM(ck, ex?.coachNote || '', ex?.coachRule || ''); }
+        else if (act === 'cross-apply') applyCrossRipple();
+        else if (act === 'cross-dismiss') dismissCrossRipple();
         else if (act === 'timer-open') { tm.open = !tm.open; renderTm(); }
         else if (act === 'fin') finSes();
         else if (act === 'disc') discSes();
@@ -5319,7 +5669,7 @@
         const curE1 = calcE1RM(s.w, s.r, s.e, e.etype, !!(e.isSbd || e.isComp), !!e.usesBW, activeBW(ses), e.liftId);
         s.pr = pb !== null && curE1 > pb;
       }
-      if (s.dn) evalAutoreg(ei, si);
+      if (s.dn) { evalAutoreg(ei, si); evaluateMidSessionRipple(ei, si); }
       save(); patchLiveExercise(ei);
     }
     function togSetFault(ei, si, fault) {
@@ -5607,6 +5957,249 @@
       if (e) { e.autoSug = null; save(); patchLiveExercise(ei); }
     }
 
+    // =========================================================================
+    // v1.13 MID-SESSION CROSS-LIFT RIPPLE (FATIGUE & TIME-CAP AWARENESS)
+    // - Never double-penalizes the same target exercise (ex.crossAdj guard)
+    // - Never trims 1-set accessories or pinned lifts
+    // =========================================================================
+    function renderCrossRippleBanner() {
+      const cr = U?.activeSession?.crossRipple;
+      if (!cr) return '';
+      return `<div class="autoreg-ban ${cr.kind === 'comp_ease' ? 'autoreg-drop' : 'autoreg-stop'}" style="background:${cr.kind === 'comp_ease' ? 'var(--amb-bg)' : 'var(--blue-soft)'}">
+        <div class="rb" style="gap:6px"><span style="font-weight:900;font-size:11.5px">✦ ${esc(cr.msg)}</span></div>
+        <div class="rw" style="gap:6px">
+          <button class="bxs b-blue" data-live-act="cross-apply">${esc(cr.applyLbl || 'Apply')}</button>
+          <button class="bxs b-white" data-live-act="cross-dismiss">Keep Plan</button>
+        </div>
+      </div>`;
+    }
+    function patchCrossRippleBanner() {
+      const el = document.getElementById('live-cross-banner');
+      if (el) el.innerHTML = renderCrossRippleBanner();
+    }
+    function evaluateMidSessionRipple(ei, si) {
+      const ses = U?.activeSession, e = ses?.exercises?.[ei], s = e?.sets?.[si];
+      if (!ses || !e || !s || !s.dn) return null;
+      if (!Array.isArray(ses.rippledFrom)) ses.rippledFrom = [];
+      const cStyle = normCoachStyle(U?.profile?.coachStyle);
+      const isComp = !!(e.isSbd || e.isComp);
+      const toRpe = (exObj, v) => exObj.etype === 'RIR' ? snapHalf(10 - Number(v), 4.5, 10) : snapHalf(Number(v), 4.5, 10);
+      const loggedRpe = toRpe(e, s.e);
+      const planEffort = s.planE != null ? s.planE : (isComp && e.slot ? (s.top ? (e.slot.topRpe || 7.5) : slotBackoffRpe(e.slot)) : s.e);
+      const diff = +(loggedRpe - toRpe(e, planEffort)).toFixed(1);
+      const readySt = ses.readiness?.status || 'green';
+      const elevatedStress = readySt === 'amber' || readySt === 'red' || (Number(U?.profile?.sysSens) || 1.0) >= 1.20;
+
+      // Trigger 1: Severe main-lift disruption (Miss or >= +1.5 RPE overshoot at RPE >= 8.5)
+      const isMiss = s.ctxTag === 'miss';
+      const severeGrind = isComp && diff >= 1.5 && loggedRpe >= 8.5;
+      const severeTrigger = isComp && (isMiss || severeGrind);
+      const strictAllow = isMiss || (severeGrind && elevatedStress);
+      if (severeTrigger && !ses.rippledFrom.includes(ei) && (cStyle !== 'strict' || strictAllow)) {
+        const nextCompIdx = ses.exercises.findIndex((nx, idx) => idx > ei && (nx.isSbd || nx.isComp) && !nx.crossAdj && (nx.sets || []).every(x => !x.dn));
+        if (nextCompIdx >= 0) {
+          const target = ses.exercises[nextCompIdx];
+          const why = isMiss ? `Miss on ${e.name}` : `+${diff.toFixed(1)} RPE grind on ${e.name}`;
+          const cr = {
+            kind: 'comp_ease', sourceEi: ei, targetEi: nextCompIdx,
+            msg: `${why} — ease ${target.name} (−2.5% / −0.5 RPE)?`,
+            applyLbl: `Ease ${target.name}`
+          };
+          if (U?.profile?.autoRegLoad) {
+            ses.crossRipple = cr;
+            applyCrossRipple(true);
+          } else {
+            ses.crossRipple = cr;
+            patchCrossRippleBanner();
+          }
+          return cr;
+        }
+        // Trigger 1b (Optional): Main-lift disruption ripples to unstarted synergistic accessories when Auto-Tune Accessories is enabled
+        if (isAccAutoTuneOn(U, false, state.keepAccToday)) {
+          const srcMw = getMuscleWeights(e);
+          const synIdxs = [];
+          ses.exercises.forEach((nx, idx) => {
+            if (idx <= ei || nx.isSbd || nx.isComp || nx.pinned || nx.crossAdj) return;
+            if (!(nx.sets || []).every(x => !x.dn)) return;
+            if (rawMuscleOverlap(srcMw, getMuscleWeights(nx)) >= 0.5) synIdxs.push(idx);
+          });
+          if (synIdxs.length) {
+            const why = isMiss ? `Miss on ${e.name}` : `+${diff.toFixed(1)} RPE grind on ${e.name}`;
+            const nmList = synIdxs.slice(0, 2).map(i => ses.exercises[i].name).join(', ') + (synIdxs.length > 2 ? ` +${synIdxs.length - 2}` : '');
+            const cr = {
+              kind: 'acc_ease', sourceEi: ei, targetEis: synIdxs,
+              msg: `${why} — ease ${nmList} (+1 RIR / −5% or −1 set)?`,
+              applyLbl: 'Ease Accessories'
+            };
+            if (U?.profile?.autoRegLoad) {
+              ses.crossRipple = cr;
+              applyCrossRipple(true);
+            } else {
+              ses.crossRipple = cr;
+              patchCrossRippleBanner();
+            }
+            return cr;
+          }
+        }
+      }
+
+      // Trigger 2: Projected Time-Cap Overrun (>= 10m over cap) -> trim 1 set from lowest-priority multi-set, unpinned accessory (NEVER 1-set accessories)
+      if (cStyle !== 'strict' && !ses.crossRipple && ses.started) {
+        const cap = Number(ses.readiness?.ci?.time || U?.profile?.timeCap) || 60;
+        const elap = elapsedMins();
+        if (elap >= 10) {
+          let remMin = 0;
+          ses.exercises.forEach((nx, idx) => {
+            const unlogged = (nx.sets || []).filter(x => !x.dn).length;
+            if (!unlogged) return;
+            const effSets = nx.unilateral ? Math.ceil(unlogged / 2) : unlogged;
+            remMin += (nx.isSbd || nx.isComp) ? (effSets * 2.8) : (nx.ss ? effSets * 1.5 : effSets * 2.5);
+          });
+          const projOver = Math.round((elap + remMin) - cap);
+          if (projOver >= 10) {
+            const mode = getTrainMode(U?.profile);
+            const tierMap = SPORT_ACC_PRIORITY[mode] || SPORT_ACC_PRIORITY.hyp;
+            const trimCands = [];
+            ses.exercises.forEach((nx, idx) => {
+              if (idx <= ei || nx.isSbd || nx.isComp || nx.pinned || nx.crossAdj) return;
+              if (!(nx.sets || []).every(x => !x.dn)) return;
+              const minSetsForTrim = nx.unilateral ? 4 : 2; // Strictly protect 1-set accessories!
+              if ((nx.sets || []).length < minSetsForTrim) return;
+              const tier = tierMap[nx.muscle] ?? 20;
+              trimCands.push({ idx, nx, tier });
+            });
+            trimCands.sort((a, b) => a.tier - b.tier || b.idx - a.idx);
+            if (trimCands.length) {
+              const pick = trimCands[0];
+              const curCnt = pick.nx.unilateral ? Math.floor(pick.nx.sets.length / 2) : pick.nx.sets.length;
+              const cr = {
+                kind: 'time_trim', sourceEi: ei, targetEi: pick.idx,
+                msg: `Running ~${projOver}m over ${cap}m cap — trim ${pick.nx.name} (${curCnt}→${curCnt - 1} sets)?`,
+                applyLbl: `Trim ${pick.nx.name}`
+              };
+              if (U?.profile?.autoRegLoad) {
+                ses.crossRipple = cr;
+                applyCrossRipple(true);
+              } else {
+                ses.crossRipple = cr;
+                patchCrossRippleBanner();
+              }
+              return cr;
+            }
+          }
+        }
+      }
+      return null;
+    }
+
+    function applyCrossRipple(silentBanner = false) {
+      const ses = U?.activeSession, cr = ses?.crossRipple;
+      if (!ses || !cr) return;
+      if (!Array.isArray(ses.rippledFrom)) ses.rippledFrom = [];
+      if (!ses.rippledFrom.includes(cr.sourceEi)) ses.rippledFrom.push(cr.sourceEi);
+
+      if (cr.kind === 'acc_ease') {
+        const eis = (cr.targetEis || []).filter(i => ses.exercises?.[i] && !ses.exercises[i].crossAdj);
+        if (!eis.length) { ses.crossRipple = null; patchCrossRippleBanner(); return; }
+        const snaps = [];
+        eis.forEach(ti => {
+          const t = ses.exercises[ti];
+          snaps.push({ ei: ti, sets: JSON.parse(JSON.stringify(t.sets)), coachNote: t.coachNote || null });
+          const minTrimLen = t.unilateral ? 4 : 2;
+          const isMulti = t.sets.length >= minTrimLen;
+          const eu = t.unit || exUnit(t, U.profile.unit), step = equipStepW(t, eu), usesBW = !!t.usesBW, bw = usesBW ? activeBW(ses) : 0;
+          if (isMulti) {
+            const removeN = t.unilateral ? 2 : 1;
+            t.sets.splice(t.sets.length - removeN, removeN);
+            t.sets.forEach(st => {
+              if (st.dn || st.custom) return;
+              const ne = t.etype === 'RIR' ? snapHalf(Math.min(4.0, Number(st.e) + 0.5), 0, 6) : snapHalf(Math.max(5.5, Number(st.e) - 0.5), 4.5, 10);
+              st.e = ne; st.planE = ne;
+            });
+            t.coachNote = 'Mid-Session Coach · Trimmed 1 set & eased +0.5 RIR after main-lift disruption';
+          } else {
+            // 1-set accessories are NEVER dropped — ease effort (+1 RIR / -1 RPE) & -5% load instead
+            t.sets.forEach(st => {
+              if (st.dn || st.custom) return;
+              if (usesBW) { const nw = clampBeltFloor(roundBeltLoad((bw + Number(st.w)) * 0.95 - bw, eu), bw, eu); st.w = nw; st.planW = nw; }
+              else if (Number(st.w) > step) { const nw = Math.max(step, roundEquipLoad(Number(st.w) * 0.95, t, eu)); st.w = nw; st.planW = nw; }
+              const ne = t.etype === 'RIR' ? snapHalf(Math.min(4.0, Number(st.e) + 1.0), 0, 6) : snapHalf(Math.max(5.5, Number(st.e) - 1.0), 4.5, 10);
+              st.e = ne; st.planE = ne;
+            });
+            t.coachNote = 'Mid-Session Coach · Eased +1 RIR & −5% after main-lift disruption (1-set kept)';
+          }
+          t.crossAdj = true;
+        });
+        state.lastCrossUndo = { items: snaps, sourceEi: cr.sourceEi };
+        ses.crossRipple = null;
+        save();
+        eis.forEach(ti => patchLiveExercise(ti));
+        patchCrossRippleBanner();
+        toast(`Eased ${eis.length} synergistic accessor${eis.length === 1 ? 'y' : 'ies'}`, 'amb', { lbl: 'Undo', fn: 'undoCrossRipple()' });
+        return;
+      }
+
+      const target = ses.exercises?.[cr.targetEi];
+      if (!target || target.crossAdj) { ses.crossRipple = null; patchCrossRippleBanner(); return; }
+      const snapSets = JSON.parse(JSON.stringify(target.sets));
+      const snapNote = target.coachNote || null;
+
+      if (cr.kind === 'comp_ease') {
+        const u = U.profile.unit, usesBW = !!target.usesBW, bw = usesBW ? activeBW(ses) : 0;
+        const step = equipStepW(target, u);
+        target.sets.forEach(st => {
+          if (st.dn || st.custom) return;
+          const curSys = bw + (Number(st.w) || 0);
+          const easedW = usesBW
+            ? clampBeltFloor(roundBeltLoad(curSys * 0.975 - bw, u), bw, u)
+            : roundEquipLoad(Math.max(step, Number(st.w) * 0.975), target, u);
+          st.w = easedW; st.planW = easedW;
+          const easedE = snapHalf(Math.max(5.0, Number(st.e) - 0.5), 4.5, 10);
+          st.e = easedE; st.planE = easedE;
+        });
+        target.crossAdj = true;
+        target.coachNote = 'Mid-Session Coach · Eased −2.5% / −0.5 RPE after earlier disruption';
+      } else if (cr.kind === 'time_trim') {
+        const removeN = target.unilateral ? 2 : 1;
+        if (target.sets.length > removeN) target.sets.splice(target.sets.length - removeN, removeN);
+        target.crossAdj = true;
+        target.coachNote = 'Mid-Session Coach · Trimmed 1 set to fit time cap';
+      }
+
+      state.lastCrossUndo = { items: [{ ei: cr.targetEi, sets: snapSets, coachNote: snapNote }], sourceEi: cr.sourceEi };
+      ses.crossRipple = null;
+      save();
+      patchLiveExercise(cr.targetEi);
+      patchCrossRippleBanner();
+      toast(cr.kind === 'comp_ease' ? `Eased ${target.name} (−2.5% / −0.5 RPE)` : `Trimmed 1 set from ${target.name}`, 'amb', { lbl: 'Undo', fn: 'undoCrossRipple()' });
+    }
+    function dismissCrossRipple() {
+      const ses = U?.activeSession;
+      if (!ses?.crossRipple) return;
+      if (!Array.isArray(ses.rippledFrom)) ses.rippledFrom = [];
+      if (!ses.rippledFrom.includes(ses.crossRipple.sourceEi)) ses.rippledFrom.push(ses.crossRipple.sourceEi);
+      ses.crossRipple = null;
+      save(); patchCrossRippleBanner();
+    }
+    function undoCrossRipple() {
+      const u = state.lastCrossUndo, ses = U?.activeSession;
+      if (!u || !ses) return;
+      const list = Array.isArray(u.items) ? u.items : (u.ei != null ? [{ ei: u.ei, sets: u.sets, coachNote: u.coachNote }] : []);
+      if (!list.length) return;
+      list.forEach(item => {
+        const target = ses.exercises?.[item.ei];
+        if (!target) return;
+        target.sets = item.sets;
+        target.coachNote = item.coachNote;
+        target.crossAdj = false;
+      });
+      state.lastCrossUndo = null;
+      save();
+      list.forEach(item => patchLiveExercise(item.ei));
+      toast('Mid-session adjustment undone', 'blue');
+    }
+
+
     function togSet(ei, si) {
       unlockAudio();
       const ses = U.activeSession, e = ses?.exercises?.[ei], s = e?.sets?.[si]; if (!s) return;
@@ -5650,7 +6243,7 @@
       } else if (s.dn) {
         evalAutoreg(ei, si);
       }
-      if (s.dn) { const nextEx = ses.exercises?.[ei + 1] || null; const sr = smartRestForSet(e, s, si, nextEx); startTm(sr.sec, sr.why); }
+      if (s.dn) { evaluateMidSessionRipple(ei, si); const nextEx = ses.exercises?.[ei + 1] || null; const sr = smartRestForSet(e, s, si, nextEx); startTm(sr.sec, sr.why); }
       save(); patchLiveExercise(ei);
     }
     const addLS = ei => {
@@ -5715,7 +6308,7 @@
         if (sets.length) logged.push({
           liftId: ex.liftId, name: ex.name, isSbd: isComp, isComp, compKey: ex.compKey || findEx(ex.liftId)?.compKey || null,
           usesBW, unilateral: !!ex.unilateral, unit: (!isComp && ex.unit) ? ex.unit : U.profile.unit, loadType: ex.loadType || null,
-          ddpAction: ex.ddpAction || null, muscle: ex.muscle, secMuscle: ex.secMuscle || null, equip: ex.equip,
+          ddpAction: ex.ddpAction || null, coachRule: isComp ? (ex.coachRule || null) : null, muscle: ex.muscle, secMuscle: ex.secMuscle || null, equip: ex.equip,
           cenMult: ex.cenMult, eimdTier: ex.eimdTier || 'Mod', effortType: ex.etype, sets
         });
       });
@@ -6335,7 +6928,7 @@
             </div>
             ${renderModeSelector(mode, 'setTrainMode')}
           </div>
-          ${!showComp ? `<div class="sub-flat rb" style="gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Accessory Dynamic Double Progression</div><div class="dm" style="font-size:10.5px">Auto-scales accessory reps &amp; load from past telemetry, local recovery &amp; machine steps</div></div><button type="button" class="bxs ${isAccDdpActive(U) ? 'b-blue' : 'b-white'} s0" onclick="togHypAccDdp()">${isAccDdpActive(U) ? 'DDP: ON ✓' : 'DDP: OFF'}</button></div>` : ''}
+          ${!showComp ? `<div class="sub-flat col" style="gap:7px"><div class="rb" style="gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Accessory Dynamic Double Progression</div><div class="dm" style="font-size:10.5px">Auto-scales accessory reps &amp; load from past telemetry, local recovery &amp; machine steps</div></div><button type="button" class="bxs ${isAccDdpActive(U) ? 'b-blue' : 'b-white'} s0" onclick="togHypAccDdp()">${isAccDdpActive(U) ? 'DDP: ON ✓' : 'DDP: OFF'}</button></div><div class="rb" style="padding-top:6px;border-top:1px dashed #CBD5E1;gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Readiness Auto-Tune Accessories</div><div class="dm" style="font-size:10px">Optional: eases accessory RIR/sets on Amber or Red readiness (1-set lifts never dropped)</div></div><button type="button" class="bxs ${p.autoTuneAcc ? 'b-blue' : 'b-white'} s0" onclick="togAutoTuneAcc()">${p.autoTuneAcc ? 'Auto-Tune: ON ✓' : 'Auto-Tune: OFF'}</button></div></div>` : ''}
 
           ${showComp ? `
             <div class="sub-blue rb">
@@ -6446,7 +7039,7 @@
                       </div>
                     </div>
                   </div>`;
-                })() : `<div class="dm" style="font-size:10px;color:var(--mint);font-weight:800">✓ Accessory Dynamic Double Progression (DDP) active</div>`}
+                })() : `<div class="col" style="gap:6px;padding-top:6px;border-top:1px dashed #CBD5E1"><div class="dm" style="font-size:10px;color:var(--mint);font-weight:800">✓ Accessory Dynamic Double Progression (DDP) active</div><div class="rb" style="gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Auto-Tune Accessories</div><div class="dm" style="font-size:10px">Optional: eases accessories on low readiness or main-lift disruption (1-set lifts never dropped)</div></div><button type="button" class="bxs ${p.autoTuneAcc ? 'b-blue' : 'b-white'} s0" onclick="togAutoTuneAcc()">${p.autoTuneAcc ? 'ON ✓' : 'OFF'}</button></div></div>`}
               </div>
 
               <div class="sub-flat col" style="gap:8px">
@@ -6617,6 +7210,12 @@
       else { U.profile.strictAccDdp = true; }
       save(); renderKeepScroll();
       toast(`Accessory DDP ${isAccDdpActive(U) ? 'ON' : 'OFF'}`, isAccDdpActive(U) ? 'mint' : 'blue');
+    }
+    function togAutoTuneAcc() {
+      U.profile.autoTuneAcc = !U.profile.autoTuneAcc;
+      if (!U.profile.autoTuneAcc) state.keepAccToday = false;
+      save(); renderKeepScroll();
+      toast(`Auto-Tune Accessories ${U.profile.autoTuneAcc ? 'ON' : 'OFF'}`, U.profile.autoTuneAcc ? 'mint' : 'blue');
     }
     function setLeverPref(k, v) {
       if (!U.sbdPrefs.levers) U.sbdPrefs.levers = { topReps: 1, topPos: 'fresh', progStyle: 'straight' };
@@ -8236,16 +8835,20 @@
       const compTon = Object.values(tonMap).reduce((a, v) => a + (Number(v) || 0), 0);
       const totalSets = Number(ses.totalSets) || 0;
       const ready = ses.readiness || null;
+      const shield = isBadCircumstanceSession(ses);
 
       // Build max 2 prioritized, plain-English improvement tips
       const tips = [];
+      if (shield.shielded) {
+        tips.push(`Recovery-context session (${shield.reasons.slice(0, 2).join(', ')}) — logged for consistency and shielded from progress ratings.`);
+      }
       if (misses.length) {
         const mf = faultHits.find(x => x.lift === misses[0] && x.kind === 'miss');
         tips.push(mf && mf.varName
           ? `Missed on ${misses[0]} (${mf.label}) — drop load ~5% next touch; ${mf.varName} targets this if stalls persist.`
           : `Missed on ${misses[0]} — drop load ~5% next touch and rebuild crisp speed.`);
       }
-      if (worstDrift.drift >= 0.75) {
+      if (!shield.shielded && worstDrift.drift >= 0.75) {
         if (worstDrift.medRest !== null && worstDrift.medRest < 95) {
           tips.push(`${worstDrift.name} ran +${worstDrift.drift.toFixed(1)} RPE over target on ${worstDrift.medRest}s avg rest — add 30–45s rest next session.`);
         } else {
@@ -8286,6 +8889,7 @@
       return {
         id: ses.id, dayName: ses.dayName, date: ses.date, totalSets, durMin, overCapMin, compTon,
         prLifts, misses, techs, grinds, avgRpeDrift, avgAccRir, ready, tone,
+        shielded: shield.shielded, shieldReasons: shield.reasons,
         headline: headParts.join(' · '), tips: tips.slice(0, 2)
       };
     }
@@ -8333,7 +8937,7 @@
         const list = b.sessions, first = list[0], last = list[list.length - 1];
         const spanDays = Math.max(1, Math.round((new Date(last.date).getTime() - new Date(first.date).getTime()) / 864e5) + 1);
         let totalSets = 0, durSum = 0, durN = 0, overCapCount = 0;
-        let readySum = 0, readyN = 0, badReadyCount = 0;
+        let readySum = 0, readyN = 0, badReadyCount = 0, shieldedCount = 0;
         let driftSum = 0, driftN = 0, prCount = 0, missCount = 0, techCount = 0;
         const muscleVol = {}, bestLifts = {};
 
@@ -8345,7 +8949,8 @@
             readySum += Number(s.readiness.score); readyN++;
             if (s.readiness.status === 'amber' || s.readiness.status === 'red') badReadyCount++;
           }
-          if (sum.avgRpeDrift !== null) { driftSum += sum.avgRpeDrift; driftN++; }
+          if (sum.shielded) shieldedCount++;
+          if (sum.avgRpeDrift !== null && !sum.shielded) { driftSum += sum.avgRpeDrift; driftN++; }
           prCount += sum.prLifts.length;
           missCount += sum.misses.length;
           techCount += sum.techs.length;
@@ -8380,7 +8985,11 @@
           const rem = Math.max(1, rotSize - list.length);
           tips.push(`${list.length}/${rotSize} sessions in this rotation (${spanDays}d so far) — ${rem} more session${rem === 1 ? '' : 's'} completes this microcycle.`);
         }
-        if (avgRpeDrift !== null && avgRpeDrift >= 0.75) {
+        const badContext = shieldedCount >= Math.ceil(list.length / 2);
+        if (badContext) {
+          tips.push(`${shieldedCount}/${list.length} sessions ran under rough recovery — shielded so off-days don't skew your long-term trend.`);
+        }
+        if (!badContext && avgRpeDrift !== null && avgRpeDrift >= 0.75) {
           tips.push(`Avg effort ran +${avgRpeDrift.toFixed(1)} RPE over target — hold loads steady or ease 2.5% next rotation.`);
         } else if (missCount >= 2) {
           tips.push(`${missCount} missed-rep sessions this rotation — trim top loads ~5% next microcycle to rebuild momentum.`);
@@ -8400,6 +9009,24 @@
         if (tips.length < 2 && techCount >= 2) {
           tips.push(`Repeated tech slips (${techCount}) — focus on crisp pauses and full rest between heavy sets next rotation.`);
         }
+        if (tips.length < 2 && idx === buckets.length - 1 && compKeys.length) {
+          for (const ck of compKeys) {
+            const ac = analyzeLiftAccessoryContext(ck, userObj);
+            if (ac.chronicInterference) {
+              tips.push(`${ac.primeMuscle} entered ${COMP_META[ck]?.short || ck} fatigued (${ac.primeRec.pct}%) with ${ac.weeklyAccDirectSets} acc sets/wk — trim 1–2 multi-set accessories.`);
+              break;
+            }
+          }
+        }
+        if (tips.length < 2 && idx === buckets.length - 1 && compKeys.length) {
+          for (const ck of compKeys) {
+            const rb = computeLiftRpeBias(ck, userObj);
+            if (rb.ready && rb.rpeShift !== 0) {
+              tips.push(`${COMP_META[ck]?.short || ck} RPE calibration: ${rb.type === 'optimist' ? 'you tend to underrate heavy sets — coach eased RPE ceiling −0.5' : 'you rate snappy sets heavy — coach nudged RPE ceiling +0.5'}.`);
+              break;
+            }
+          }
+        }
         if (!tips.length) {
           if (prCount > 0) tips.push(`Strong rotation (${spanDays}d, ${prCount} PR${prCount > 1 ? 's' : ''}) — carry this momentum into the next microcycle.`);
           else tips.push(`Consistent ${list.length}-session rotation in ${spanDays}d — ready for small load or +1 rep progression next cycle.`);
@@ -8411,7 +9038,7 @@
           blockNum: b.blockNum, weekNum: b.weekNum, complete, targetSessions: rotSize,
           sessionCount: list.length, startDate: first.date, endDate: last.date, spanDays,
           totalSets: +(totalSets.toFixed(1)), avgDurMin, avgReadiness, avgRpeDrift,
-          overCapCount, badReadyCount, prCount, missCount, techCount,
+          overCapCount, badReadyCount, shieldedCount, badContext, prCount, missCount, techCount,
           bestLifts, highlights: highlights.slice(0, 4), missedMuscles,
           sessions: list, tips: tips.slice(0, 2), isSampleOnly
         };
@@ -8458,16 +9085,22 @@
         const avgRpeDrift = driftVals.length ? +(driftVals.reduce((a, v) => a + v, 0) / driftVals.length).toFixed(2) : null;
         const overCapPct = allSes.length ? Math.round((overCapCount / allSes.length) * 100) : 0;
 
-        // Track start vs peak e1RM & peak microcycle index (Time-to-Peak) per lift
+        const shieldedCount = mList.reduce((a, m) => a + (m.shieldedCount || 0), 0);
+        const shieldedPct = allSes.length ? Math.round((shieldedCount / allSes.length) * 100) : 0;
+        const cleanMicros = mList.filter(mc => !mc.badContext);
+        const evalMicros = cleanMicros.length >= 2 ? cleanMicros : mList;
+
+        // Track start vs peak e1RM & peak microcycle index (Time-to-Peak) per lift (preferring clean-context micros)
         const liftTrack = {};
-        mList.forEach((mc, mi) => {
+        evalMicros.forEach(mc => {
+          const origMi = mList.indexOf(mc);
           Object.values(mc.bestLifts).forEach(v => {
             if (!liftTrack[v.key]) {
-              liftTrack[v.key] = { ...v, startSys: v.sys, startDisp: v.disp, peakSys: v.sys, peakDisp: v.disp, peakMicro: mi + 1, count: 1 };
+              liftTrack[v.key] = { ...v, startSys: v.sys, startDisp: v.disp, peakSys: v.sys, peakDisp: v.disp, peakMicro: origMi + 1, count: 1 };
             } else {
               const t = liftTrack[v.key];
               t.count++;
-              if (v.sys > t.peakSys) { t.peakSys = v.sys; t.peakDisp = v.disp; t.peakMicro = mi + 1; }
+              if (v.sys > t.peakSys) { t.peakSys = v.sys; t.peakDisp = v.disp; t.peakMicro = origMi + 1; }
             }
           });
         });
@@ -8499,7 +9132,10 @@
           } else if (missCount >= 3) {
             tips.push(`${missCount} missed-rep sessions this block — cap top singles at RPE 7.5–8.0 next mesocycle.`);
           }
-          if (tips.length < 2 && stalled && (avgRpeDrift === null || avgRpeDrift <= 0.5)) {
+          if (shieldedCount > 0 && shieldedPct >= 40) {
+            tips.push(`${shieldedCount}/${allSes.length} sessions were recovery-context — shielded so rough life stretches didn't tank this block's rating.`);
+          }
+          if (tips.length < 2 && stalled && shieldedPct < 40 && (avgRpeDrift === null || avgRpeDrift <= 0.5)) {
             tips.push(`${stalled.name} stayed flat (${stalled.gainPct >= 0 ? '+' : ''}${stalled.gainPct}%) with clean effort — try a pause variation or +1×/wk next block.`);
           }
           if (tips.length < 2 && bestGain && bestGain.gainPct >= 1.5) {
@@ -8521,7 +9157,7 @@
           index: idx + 1, label, shortLabel: label, blockNum: g.blockNum, complete,
           microCount: mList.length, sessionCount: allSes.length, spanDays,
           startDate: first.date, endDate: last.date, totalSets, avgReadiness, avgRpeDrift,
-          prCount, missCount, techCount, overCapPct, bwDelta,
+          prCount, missCount, techCount, overCapPct, shieldedCount, shieldedPct, bwDelta,
           liftDeltas, micros: mList, tips: tips.slice(0, 2)
         };
       });
@@ -8557,9 +9193,14 @@
         const bwStart = bws.length ? bws[0] : null, bwEnd = bws.length ? bws[bws.length - 1] : null;
         const bwDelta = (bwStart != null && bwEnd != null && bws.length >= 2) ? +(bwEnd - bwStart).toFixed(1) : null;
 
-        // Start vs Peak across full macro
+        const shieldedCount = allSes.filter(s => isBadCircumstanceSession(s).shielded).length;
+        const shieldedPct = allSes.length ? Math.round((shieldedCount / allSes.length) * 100) : 0;
+        const cleanSes = allSes.filter(s => !isBadCircumstanceSession(s).shielded);
+        const evalSes = cleanSes.length >= 2 ? cleanSes : allSes;
+
+        // Start vs Peak across full macro (prioritizing clean-context sessions so off-days don't distort season gains)
         const liftTrack = {};
-        allSes.forEach(s => {
+        evalSes.forEach(s => {
           Object.values(sessionBestSysMap(s, userObj)).forEach(v => {
             if (!liftTrack[v.key]) liftTrack[v.key] = { ...v, startSys: v.sys, startDisp: v.disp, peakSys: v.sys, peakDisp: v.disp, count: 1 };
             else {
@@ -8604,6 +9245,9 @@
             const fitDays = Math.max(2, Math.round(avgSesPerWk));
             tips.push(`Averaged ${avgSesPerWk} sessions/wk vs your ${goalDays}d target — aligning your plan to ${fitDays}d/wk will boost consistency.`);
           }
+          if (tips.length < 2 && shieldedCount > 0 && shieldedPct >= 25) {
+            tips.push(`${shieldedCount} recovery-context session${shieldedCount === 1 ? '' : 's'} shielded so rough life stretches didn't distort your season trend.`);
+          }
           if (tips.length < 2 && badReadyPct >= 40 && readySes.length >= 5) {
             tips.push(`${badReadyPct}% of sessions ran on Amber/Red readiness — consider bumping Stress Sensitivity up one tier in Account.`);
           }
@@ -8617,7 +9261,7 @@
           index: idx + 1, label, shortLabel: `Macro ${idx + 1}`, complete,
           mesoCount: g.length, microCount: allMicros.length, sessionCount: allSes.length,
           spanDays, startDate: first.date, endDate: last.date, totalSets, avgSesPerWk,
-          avgReadiness, badReadyPct, prCount, missCount, bwStart, bwEnd, bwDelta,
+          avgReadiness, badReadyPct, shieldedCount, shieldedPct, prCount, missCount, bwStart, bwEnd, bwDelta,
           liftDeltas, topStrategy, tips: tips.slice(0, 2)
         };
       });
@@ -8661,7 +9305,7 @@
       const navRow = `<div class="rb">
         <button class="bxs b-white" ${idx <= 0 ? 'disabled' : ''} onclick="stepRevIdx(-1)">‹ Prev</button>
         <div style="text-align:center" class="mw0">
-          <div class="row" style="justify-content:center;gap:5px;flex-wrap:wrap"><span class="h3">${esc(item.label)}</span><span class="tag ${item.complete ? 't-mint' : 't-amb'}" style="padding:1.5px 6px;font-size:9px">${item.complete ? 'Complete' : 'Active'}</span></div>
+          <div class="row" style="justify-content:center;gap:5px;flex-wrap:wrap"><span class="h3">${esc(item.label)}</span><span class="tag ${item.complete ? 't-mint' : 't-amb'}" style="padding:1.5px 6px;font-size:9px">${item.complete ? 'Complete' : 'Active'}</span>${item.shieldedCount ? `<span class="tag t-blue" style="padding:1.5px 6px;font-size:9px">🛡 ${item.shieldedCount} Shielded</span>` : ''}</div>
           <div class="dm mono" style="font-size:10px">${esc(rangeTxt)} · ${item.spanDays}d</div>
         </div>
         <button class="bxs b-white" ${idx >= list.length - 1 ? 'disabled' : ''} onclick="stepRevIdx(1)">Next ›</button>
@@ -8812,7 +9456,7 @@
             return `<div class="sub-white col" style="gap:7px">
               <div class="rb" style="cursor:pointer" onclick="togH('${s.id}')">
                 <div class="mw0">
-                  <div class="row" style="gap:5px;flex-wrap:wrap"><span class="h3 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.blockTag || 'Block 1')}</span>${s.durationSec ? `<span class="tag mono">⏱ ${fmtDurationShort(s.durationSec)}</span>` : ''}${s.bw ? `<span class="tag mono">BW ${s.bw}${s.unit || u}</span>` : ''}${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()} ${s.readiness.score}</span>` : ''}${s.isSample ? '<span class="tag t-blue">Sample</span>' : ''}</div>
+                  <div class="row" style="gap:5px;flex-wrap:wrap"><span class="h3 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.blockTag || 'Block 1')}</span>${s.durationSec ? `<span class="tag mono">⏱ ${fmtDurationShort(s.durationSec)}</span>` : ''}${s.bw ? `<span class="tag mono">BW ${s.bw}${s.unit || u}</span>` : ''}${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()} ${s.readiness.score}</span>` : ''}${isBadCircumstanceSession(s).shielded ? '<span class="tag t-blue">🛡 Shielded</span>' : ''}${s.isSample ? '<span class="tag t-blue">Sample</span>' : ''}</div>
                   <div class="dm mono tr" style="margin-top:3px">${esc(fmtHistSummary(s, u))}</div>
                 </div>
                 <span class="mono dm s0">${op ? '▾' : '▸'}</span>
@@ -8829,7 +9473,7 @@
                     ${ex.sets.map((st, si) => `<div class="rb mono" style="font-size:11px;padding:2px 0"><span>${histSetLabel(ex.sets, si)}: <strong>${fmtBeltWeight(st.weight, usesBW, eu, true)}×${st.reps}</strong> @ ${st.effort} ${ex.effortType || 'RIR'}${setTagBadgesHTML(st, ex.compKey || meta?.compKey)}</span><div class="row" style="gap:5px">${st.ctxTag === 'miss' ? '<span class="c-red" style="font-weight:900">MISSED</span>' : `<span class="c-blue">e1RM ${fmtBeltWeight(st.e1rm, usesBW, eu, true)}</span>`}<button class="bxs b-white" style="min-height:22px;font-size:9.5px" onclick="edHist('${s.id}',${ei},${si})">Edit</button></div></div>`).join('')}
                   </div>`;
                 }).join('')}
-                <div class="rb"><span class="dm">${s.readiness ? `Readiness ${s.readiness.score}${s.readiness.ovr ? ' (Override)' : ''}` : 'Standard session'}</span><button class="bxs b-red-p" onclick="delHist('${s.id}')">Delete</button></div>
+                <div class="rb" style="flex-wrap:wrap;gap:6px"><span class="dm">${s.readiness ? `Readiness ${s.readiness.score}${s.readiness.ovr ? ' (Override)' : ''}` : 'Standard session'}</span><div class="row s0" style="gap:5px"><button class="bxs ${isBadCircumstanceSession(s).shielded ? 'b-blue-p' : 'b-white'}" onclick="togHistBadContext('${s.id}')" title="Shield or include this session in progress ratings">${isBadCircumstanceSession(s).shielded ? '🛡 Shielded ✓' : '🛡 Shield Off-Day'}</button><button class="bxs b-red-p" onclick="delHist('${s.id}')">Delete</button></div></div>
               </div>`; })() : ''}
             </div>`;
           }).join('')}</div>`}
@@ -8881,6 +9525,13 @@
       let tl = 0, tc = 0, ts = 0; s.exercises.forEach(x => x.sets.forEach(z => { ts += setWeightFactor(z); tl += Number(z.localLoad) || 0; tc += Number(z.centralLoad) || 0; }));
       s.totalSets = Math.round(ts * 10) / 10; s.totalLocal = +tl.toFixed(2); s.totalCentral = +tc.toFixed(2);
       save(); closeM(); renderKeepScroll(null); toast('Set updated', 'mint');
+    }
+    function togHistBadContext(sid) {
+      const s = U.history.find(x => x.id === sid); if (!s) return;
+      const cur = isBadCircumstanceSession(s).shielded;
+      s.badContext = !cur;
+      save(); renderKeepScroll(null);
+      toast(s.badContext ? 'Session shielded as Recovery Context' : 'Session included in progress ratings', 'blue');
     }
     const delHist = id => ask({ title: 'Delete Workout?', body: 'Updates all charts, weekly totals & Recovery estimates.', ok: 'Delete', danger: true, onOk: () => { U.history = U.history.filter(x => x.id !== id); state.openHist.delete(id); save(); renderKeepScroll(null); } });
 

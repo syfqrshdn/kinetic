@@ -1,5 +1,5 @@
-// KINETIC Service Worker — v1.12
-const CACHE_NAME = 'kinetic-v1.12';
+// KINETIC Service Worker — v1.13 (Head Coach + Optional Acc Auto-Tune + Shield)
+const CACHE_NAME = 'kinetic-v1.13';
 const CORE_ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', event => {
