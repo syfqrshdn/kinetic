@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.12 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.12');
+test('APP_VERSION is v1.13 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.13');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -1105,4 +1105,393 @@ test('v1.12 AI Curated Accessories Audit Fixes: Round-Robin Multi-Lift Balance, 
   assert(Array.from(pinRes.kept).some(x => x.liftId === 'ex_k3'), 'Pinned 1-set accessory must stay protected even under extreme time crunch');
 });
 
-console.log(`\nAll ${passed} KINETIC v1.12 math & coaching tests passed!`);
+
+test('v1.13 Noise-Filtered, Gear-Aware Anchor: Discounts Sluggish Amber/Grind Days, Isolates Raw vs Straps & Preserves Clean PRs', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.trainMode = 'pl';
+    U.sbdBaselines.squat = 160;
+    U.sbdBaselines.deadlift = 180;
+    U.sbdBaselines.updatedAt = { squat: now - 30*864e5, deadlift: now - 30*864e5 };
+    // 1) Squat: Two clean Green 200kg e1RM sessions followed by one sluggish Amber Grind day (~172.5kg e1RM)
+    //    Anchor must discount the noisy Amber day and stay >= 190kg (max ~3% floor -> >= 192.5kg)!
+    U.history = [
+      { id: 'sq3', date: new Date(now - 1*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'amber', score: 62 },
+        exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 160, reps: 1, effort: 8.0, equipTag: 'raw', ctxTag: 'grind' }] }] },
+      { id: 'sq2', date: new Date(now - 5*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 185, reps: 1, effort: 8.0, equipTag: 'raw', ctxTag: null }] }] },
+      { id: 'sq1', date: new Date(now - 10*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 185, reps: 1, effort: 8.0, equipTag: 'raw', ctxTag: null }] }] }
+    ];
+  })();`, sandbox);
+  const sqAnc = vm.runInContext("lastSessionCompE1RM('squat', U)", sandbox);
+  assert.strictEqual(sqAnc.filtered, true, 'Amber Grind dip must be noise-filtered');
+  assert(sqAnc.val >= 192.5 && sqAnc.val <= 200, `Expected noise-filtered Squat anchor >=192.5kg (not crashed to 172.5kg), got ${sqAnc.val}`);
+
+  // 2) Clean Green PR immediately updates anchor with zero lag
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history.unshift({
+      id: 'sq4', date: new Date(now - 1000).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 95 },
+      exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 192.5, reps: 1, effort: 8.0, equipTag: 'raw', ctxTag: null }] }]
+    });
+  })();`, sandbox);
+  const sqPr = vm.runInContext("lastSessionCompE1RM('squat', U)", sandbox);
+  assert.strictEqual(sqPr.filtered, false, 'Clean Green PR must update immediately without lag');
+  assert(sqPr.val >= 207.5, `Expected fresh PR anchor ~210kg, got ${sqPr.val}`);
+
+  // 3) Deadlift gear isolation: Recent Straps 215kg must NOT inflate Raw 190kg anchor
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history = [
+      { id: 'dl2', date: new Date(now - 1*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_dl', compKey: 'deadlift', isSbd: true, effortType: 'RPE', sets: [{ weight: 215, reps: 1, effort: 8.0, equipTag: 'straps', ctxTag: null }] }] },
+      { id: 'dl1', date: new Date(now - 5*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_dl', compKey: 'deadlift', isSbd: true, effortType: 'RPE', sets: [{ weight: 190, reps: 1, effort: 8.0, equipTag: 'raw', ctxTag: null }] }] }
+    ];
+  })();`, sandbox);
+  const dlAnc = vm.runInContext("lastSessionCompE1RM('deadlift', U)", sandbox);
+  assert.strictEqual(dlAnc.equipCtx, 'raw', 'Deadlift anchor must prioritize Raw over Straps');
+  assert(dlAnc.val <= 210, `Expected Raw DL anchor ~205kg (not strapped ~232.5kg), got ${dlAnc.val}`);
+});
+
+test('v1.13 Passive RPE-Bias Calibration: Cold-Start Guard, Optimist Ceiling Cap (−0.5) & Sandbagger Nudge (+0.5)', () => {
+  // 1) Optimist: 4 exposures tagging Grind at RPE 7.5 -> learns -0.5 RPE ceiling
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.timeCap = 60;
+    U.sbdPrefs.fastSessions = false;
+    U.blockHistory = [];
+    const mkOpt = (id, d, w) => ({
+      id, date: new Date(now - d*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+      exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: w, planW: w, reps: 1, effort: 7.5, targetRpe: 7.5, ctxTag: 'grind' }] }]
+    });
+    U.history = [mkOpt('o4', 2, 95), mkOpt('o3', 6, 94), mkOpt('o2', 10, 93), mkOpt('o1', 14, 92)];
+  })();`, sandbox);
+  const optBias = vm.runInContext("computeLiftRpeBias('bench', U)", sandbox);
+  assert.strictEqual(optBias.ready, true);
+  assert.strictEqual(optBias.type, 'optimist');
+  assert.strictEqual(optBias.rpeShift, -0.5);
+
+  // 2) Sandbagger: 4 clean exposures rating Set 1 high (RPE 8.5) then Set 2 easier at same weight (RPE 8.0) -> learns +0.5 RPE nudge
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    const mkSand = (id, d) => ({
+      id, date: new Date(now - d*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+      exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [
+        { weight: 155, planW: 155, reps: 3, effort: 8.5, targetRpe: 8.0, top: false, ctxTag: null },
+        { weight: 155, planW: 155, reps: 3, effort: 8.0, targetRpe: 8.0, top: false, ctxTag: null }
+      ] }]
+    });
+    U.history = [mkSand('s4', 2), mkSand('s3', 6), mkSand('s2', 10), mkSand('s1', 14)];
+  })();`, sandbox);
+  const sandBias = vm.runInContext("computeLiftRpeBias('squat', U)", sandbox);
+  assert.strictEqual(sandBias.ready, true);
+  assert.strictEqual(sandBias.type, 'sandbagger');
+  assert.strictEqual(sandBias.rpeShift, 0.5);
+  const nudgedSq = vm.runInContext("evaluateAdaptiveSlot('squat', { liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 7.5, sets: 3, reps: '3', mode: 'RPE', val: 5.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(nudgedSq.topRpe, 8.0, 'Sandbagger RPE bias must nudge 7.5 top single up to 8.0 on Green day');
+  assert.strictEqual(nudgedSq.coachRule, 'rpe_bias');
+});
+
+test('v1.13 Short-Loop Self-Correction: Grades Failed Intervention & Rotates Away Instead of Looping', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.timeCap = 60;
+    U.sbdPrefs.fastSessions = false;
+    U.blockHistory = [];
+    // 2 consecutive Cluster sessions where intra-session drop STILL stayed >= 5% -> Cluster graded 'stalled' & enters cooldown
+    U.history = [
+      { id: 'c2', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_dl', compKey: 'deadlift', isSbd: true, coachRule: 'cluster', effortType: 'RPE', sets: [
+          { weight: 180, planW: 180, reps: 3, effort: 6.5, targetRpe: 6.5, cluster: true },
+          { weight: 180, planW: 180, reps: 3, effort: 8.5, targetRpe: 6.5, cluster: true }
+        ] }] },
+      { id: 'c1', date: new Date(now - 6*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_dl', compKey: 'deadlift', isSbd: true, coachRule: 'cluster', effortType: 'RPE', sets: [
+          { weight: 180, planW: 180, reps: 3, effort: 6.5, targetRpe: 6.5, cluster: true },
+          { weight: 180, planW: 180, reps: 3, effort: 8.5, targetRpe: 6.5, cluster: true }
+        ] }] }
+    ];
+  })();`, sandbox);
+  const dlTel = vm.runInContext("analyzeLiftHistory('deadlift', U)", sandbox);
+  assert(Array.from(dlTel.cooldownRules).includes('cluster'), `Expected failed cluster intervention in cooldownRules, got ${JSON.stringify(dlTel.cooldownRules)}`);
+  assert.strictEqual(dlTel.ruleGrade.status, 'stalled');
+  const nextDl = vm.runInContext("evaluateAdaptiveSlot('deadlift', { liftId: 'sbd_dl', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 7.5, sets: 3, reps: '3', mode: 'RPE', val: 6.0, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.notStrictEqual(nextDl.progStyle, 'cluster', 'Self-correction must stop repeating failed Cluster intervention');
+  assert.strictEqual(nextDl.progStyle, 'ascending', 'Must rotate cleanly to Polarized Ascending as next hypothesis');
+});
+
+test('v1.13 Mid-Session Cross-Lift Ripple: Eases Next Comp Lift on Miss, Protects 1-Set Accessories & Prevents Double-Penalty', () => {
+  // 1) Comp Miss on Squat ripples to ease unstarted Deadlift (-2.5% / -0.5 RPE), never double-penalizes on Set 2
+  vm.runInContext(`(() => {
+    U.profile.coachStyle = 'full';
+    U.profile.autoRegLoad = false;
+    U.profile.timeCap = 60;
+    U.activeSession = {
+      dayName: 'Day 1', block: 'Block 1', bw: 74, started: new Date(Date.now() - 20*60000).toISOString(),
+      readiness: { status: 'green', score: 92, ci: { time: 60 } },
+      exercises: [
+        { liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', etype: 'RPE', crossAdj: false, sets: [
+          { w: 175, planW: 175, r: 1, planR: 1, e: 10.0, planE: 8.0, dn: true, top: true, ctxTag: 'miss' },
+          { w: 150, planW: 150, r: 3, planR: 3, e: 9.0, planE: 6.0, dn: true, top: false, ctxTag: 'miss' }
+        ] },
+        { liftId: 'sbd_dl', name: 'Comp Deadlift', isSbd: true, isComp: true, compKey: 'deadlift', etype: 'RPE', crossAdj: false, sets: [
+          { w: 200, planW: 200, r: 1, planR: 1, e: 8.0, planE: 8.0, dn: false, top: true, custom: false }
+        ] }
+      ]
+    };
+    evaluateMidSessionRipple(0, 0);
+  })();`, sandbox);
+  const cr1 = vm.runInContext("U.activeSession.crossRipple", sandbox);
+  assert(cr1 && cr1.kind === 'comp_ease' && cr1.targetEi === 1, 'Squat Miss must queue ease suggestion for unstarted Deadlift');
+  vm.runInContext("applyCrossRipple();", sandbox);
+  const dlAfter = vm.runInContext("U.activeSession.exercises[1]", sandbox);
+  assert.strictEqual(dlAfter.sets[0].w, 195, 'Deadlift 200kg eased -2.5% -> 195kg');
+  assert.strictEqual(dlAfter.sets[0].e, 7.5, 'Deadlift RPE 8.0 eased -0.5 -> 7.5');
+  assert.strictEqual(dlAfter.crossAdj, true);
+  // Triggering again on Squat Set 2 must NOT stack a second penalty onto Deadlift!
+  const cr2 = vm.runInContext("evaluateMidSessionRipple(0, 1)", sandbox);
+  assert.strictEqual(cr2, null, 'Double-penalty prevention must block repeated ripple from same source/target');
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[1].sets[0].w", sandbox), 195);
+
+  // 2) Time-cap overrun trims multi-set unpinned accessory, NEVER touches 1-set accessories or pinned lifts
+  vm.runInContext(`(() => {
+    U.profile.timeCap = 45;
+    U.activeSession = {
+      dayName: 'Day 1', block: 'Block 1', bw: 74, started: new Date(Date.now() - 46*60000).toISOString(),
+      readiness: { status: 'green', score: 92, ci: { time: 45 } },
+      exercises: [
+        { liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', etype: 'RPE', sets: [{ w: 150, r: 3, e: 6.5, dn: true }] },
+        { liftId: 'ex_k1', name: 'Standing Calf Raise', isSbd: false, isComp: false, muscle: 'Calves/Core', pinned: false, crossAdj: false, etype: 'RIR', sets: [{ w: 60, r: 12, e: 1, dn: false }] },
+        { liftId: 'ex_b1', name: 'Recline DB Curl', isSbd: false, isComp: false, muscle: 'Biceps', pinned: true, crossAdj: false, etype: 'RIR', sets: [{ w: 14, r: 10, e: 1, dn: false }, { w: 14, r: 10, e: 1, dn: false }] },
+        { liftId: 'ex_h3', name: 'Seated Leg Curl', isSbd: false, isComp: false, muscle: 'Hamstrings', pinned: false, crossAdj: false, etype: 'RIR', sets: [{ w: 50, r: 10, e: 1, dn: false }, { w: 50, r: 10, e: 1, dn: false }, { w: 50, r: 10, e: 1, dn: false }] }
+      ]
+    };
+    evaluateMidSessionRipple(0, 0);
+  })();`, sandbox);
+  const crTime = vm.runInContext("U.activeSession.crossRipple", sandbox);
+  assert(crTime && crTime.kind === 'time_trim' && crTime.targetEi === 3, `Expected time-trim to skip 1-set Calves & pinned Biceps and target multi-set Leg Curl (idx 3), got ${JSON.stringify(crTime)}`);
+  vm.runInContext("applyCrossRipple();", sandbox);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[1].sets.length", sandbox), 1, '1-set accessory must remain untouched');
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[3].sets.length", sandbox), 2, 'Multi-set accessory trimmed 3 -> 2 sets');
+  vm.runInContext("U.activeSession = null; U.profile.timeCap = 60;", sandbox);
+});
+
+test('v1.13 Relative Accessory Interference & Coach Reasoning Modal: Respects 1-Set Lifters, Flags Chronic Fatigue', () => {
+  // 1) Low-volume 1-set x 3d lifter (3 direct Quad sets/wk) is NEVER falsely flagged as under-stimulated or interfering
+  vm.runInContext(`(() => {
+    U.profile.trainMode = 'pl';
+    U.sbdPrefs.volPref = 'Low';
+    U.history = [];
+    U.days = [
+      { id: 'd1', name: 'Day 1', sbdSlots: [{ liftId: 'sbd_sq' }], items: [{ liftId: 'ex_q4', sets: 1 }] },
+      { id: 'd2', name: 'Day 2', sbdSlots: [], items: [{ liftId: 'ex_q4', sets: 1 }] },
+      { id: 'd3', name: 'Day 3', sbdSlots: [], items: [{ liftId: 'ex_q4', sets: 1 }] }
+    ];
+  })();`, sandbox);
+  const lowVolCtx = vm.runInContext("analyzeLiftAccessoryContext('squat', U)", sandbox);
+  assert.strictEqual(lowVolCtx.weeklyAccDirectSets, 3);
+  assert.strictEqual(lowVolCtx.chronicInterference, false);
+  assert.strictEqual(lowVolCtx.zeroAccessorySupport, false);
+
+  // 2) High multi-set accessory load (8 Quad sets/wk) + fatigued Quads (<75%) flags chronicInterference sternly
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.days = [
+      { id: 'd1', name: 'Day 1', sbdSlots: [{ liftId: 'sbd_sq' }], items: [{ liftId: 'ex_q1', sets: 4 }, { liftId: 'ex_q4', sets: 4 }] }
+    ];
+    U.history = [{
+      id: 'qf1', date: new Date(now - 6*36e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 90 },
+      exercises: [{ liftId: 'ex_q1', name: 'Hack Squat', muscle: 'Quads', eimdTier: 'High', effortType: 'RIR', sets: [
+        { weight: 120, reps: 8, effort: 0 }, { weight: 120, reps: 8, effort: 0 }, { weight: 120, reps: 8, effort: 0 }, { weight: 120, reps: 8, effort: 0 }
+      ] }]
+    }];
+  })();`, sandbox);
+  const intCtx = vm.runInContext("analyzeLiftAccessoryContext('squat', U)", sandbox);
+  assert.strictEqual(intCtx.chronicInterference, true, '8 weekly Quad acc sets + fatigued Quads must flag chronicInterference');
+  // Smoke-test Coach Reasoning modal HTML output
+  const reasonHtml = vm.runInContext("buildCoachReasonHTML('squat', 'Stern · Quads fatigued', 'acc_interfere')", sandbox);
+  assert(reasonHtml.includes('Working 1RM Anchor') && reasonHtml.includes('RPE Calibration') && reasonHtml.includes('Short-Loop Scorecard'), 'Coach Reasoning modal must render all 4 diagnostic sections');
+  assert(reasonHtml.includes('Stern:'), 'Coach Reasoning modal must surface stern accessory interference alert');
+});
+
+
+test('v1.13 Optional Accessory Auto-Tuning (Readiness): Guided Toggle, 1-Set Protection & Keep-Mine Override', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'guided';
+    U.profile.autoTuneAcc = false;
+    U.exConfig = { ex_q1: { loadType: 'plate' } };
+    U.history = [{
+      id: 'at1', date: new Date(now - 3*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+      exercises: [{ liftId: 'ex_q1', name: 'Hack Squat', unit: 'kg', loadType: 'plate', effortType: 'RIR', sets: [{ weight: 100, reps: 8, effort: 1.0, targetRpe: 9.0 }] }]
+    }];
+  })();`, sandbox);
+
+  // 1) Auto-Tune OFF in Guided -> Red readiness holds load & keeps original 1.0 RIR
+  assert.strictEqual(vm.runInContext("isAccAutoTuneOn(U, false, false)", sandbox), false);
+  const offRes = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_q1', sets: 1, repRange: '6-10', effortType: 'RIR', effort: 1 }, findEx('ex_q1'), { status: 'red', score: 40 }, 74, U, false)", sandbox);
+  assert.strictEqual(offRes.rows[0].w, 100);
+  assert.strictEqual(offRes.rows[0].e, 1);
+
+  // 2) Auto-Tune ON in Guided -> 1-set accessory stays 1 set, eases +1.0 RIR (1 -> 2) & -5% load (100 -> 95) on Red
+  vm.runInContext("U.profile.autoTuneAcc = true;", sandbox);
+  assert.strictEqual(vm.runInContext("isAccAutoTuneOn(U, false, false)", sandbox), true);
+  assert.strictEqual(vm.runInContext("isAccAutoTuneOn(U, false, true)", sandbox), false, 'Keep Mine override must disable Auto-Tune for today');
+  const onRed = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_q1', sets: 1, repRange: '6-10', effortType: 'RIR', effort: 1 }, findEx('ex_q1'), { status: 'red', score: 40 }, 74, U, true)", sandbox);
+  assert.strictEqual(onRed.rows.length, 1, '1-set accessory must never be dropped');
+  assert.strictEqual(onRed.rows[0].w, 95, 'Red readiness Auto-Tune must ease 100kg -5% -> 95kg');
+  assert.strictEqual(onRed.rows[0].e, 2, 'Red readiness Auto-Tune must ease 1 RIR -> 2 RIR');
+  assert(onRed.ddpNote && onRed.ddpNote.includes('Auto-Tune'), `Expected Auto-Tune note, got ${onRed.ddpNote}`);
+
+  // 3) Guided evaluateAutoAccessories trims multi-set unpinned (3 -> 2) on Red, NEVER drops 1-set or pinned lifts
+  const guidedTrim = vm.runInContext(`(() => {
+    const d = {
+      id: 'd_gt', name: 'Day 1', sbdSlots: [],
+      items: [
+        { liftId: 'ex_c1', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1, pinned: false },
+        { liftId: 'ex_h3', sets: 3, repRange: '8-12', effortType: 'RIR', effort: 1, pinned: false },
+        { liftId: 'ex_b1', sets: 3, repRange: '8-12', effortType: 'RIR', effort: 1, pinned: true }
+      ]
+    };
+    return evaluateAutoAccessories(d, [], { status: 'red', score: 40, cappedPatterns: new Set() }, false, U, false, 60, false);
+  })()`, sandbox);
+  assert.strictEqual(guidedTrim.tuned, true);
+  assert.strictEqual(guidedTrim.kept.length, 3, 'Guided Auto-Tune must never cut user exercises');
+  assert.strictEqual(guidedTrim.kept[0].sets, 1, '1-set accessory stays 1 set');
+  assert.strictEqual(guidedTrim.kept[1].sets, 2, 'Unpinned 3-set accessory trimmed 3 -> 2 on Red');
+  assert.strictEqual(guidedTrim.kept[2].sets, 3, 'Pinned 3-set accessory protected');
+  vm.runInContext("U.profile.autoTuneAcc = false;", sandbox);
+});
+
+test('v1.13 Mid-Session Main-Lift Disruption -> Synergistic Accessory Ripple & Multi-Target Undo', () => {
+  vm.runInContext(`(() => {
+    U.profile.unit = 'kg';
+    U.profile.coachStyle = 'guided';
+    U.profile.autoTuneAcc = true;
+    U.profile.autoRegLoad = false;
+    U.exConfig = { ex_c1: { loadType: 'pin', pinUnit: 'kg', pinStep: 5 }, tri_pd_bar: { loadType: 'pin', pinUnit: 'kg', pinStep: 5 } };
+    state.keepAccToday = false;
+    U.activeSession = {
+      dayName: 'Day 1', block: 'Block 1', bw: 74, started: new Date(Date.now() - 15*60000).toISOString(),
+      readiness: { status: 'green', score: 92, ci: { time: 60 } },
+      exercises: [
+        { liftId: 'sbd_bp', name: 'Comp Bench', isSbd: true, isComp: true, compKey: 'bench', muscle: 'Chest', etype: 'RPE', crossAdj: false, sets: [
+          { w: 100, planW: 100, r: 1, planR: 1, e: 10.0, planE: 8.0, dn: true, top: true, ctxTag: 'miss' }
+        ] },
+        { liftId: 'ex_c1', name: 'Elbow-Padded Pec Deck', isSbd: false, isComp: false, muscle: 'Chest', unit: 'kg', pinned: false, crossAdj: false, etype: 'RIR', sets: [
+          { w: 100, planW: 100, r: 10, planR: 10, e: 1.0, planE: 1.0, dn: false, custom: false }
+        ] },
+        { liftId: 'tri_pd_bar', name: 'Cable Tricep Pushdown', isSbd: false, isComp: false, muscle: 'Triceps', unit: 'kg', pinned: false, crossAdj: false, etype: 'RIR', sets: [
+          { w: 50, planW: 50, r: 10, planR: 10, e: 1.0, planE: 1.0, dn: false, custom: false },
+          { w: 50, planW: 50, r: 10, planR: 10, e: 1.0, planE: 1.0, dn: false, custom: false },
+          { w: 50, planW: 50, r: 10, planR: 10, e: 1.0, planE: 1.0, dn: false, custom: false }
+        ] },
+        { liftId: 'ex_k1', name: 'Standing Calf Raise', isSbd: false, isComp: false, muscle: 'Calves/Core', unit: 'kg', pinned: false, crossAdj: false, etype: 'RIR', sets: [
+          { w: 60, planW: 60, r: 12, planR: 12, e: 1.0, planE: 1.0, dn: false, custom: false }
+        ] }
+      ]
+    };
+    evaluateMidSessionRipple(0, 0);
+  })();`, sandbox);
+
+  const cr = vm.runInContext("U.activeSession.crossRipple", sandbox);
+  assert(cr && cr.kind === 'acc_ease', `Expected acc_ease ripple after Bench Miss, got ${JSON.stringify(cr)}`);
+  assert.deepStrictEqual(Array.from(cr.targetEis), [1, 2], 'Must target Chest & Triceps accessories and skip unrelated Calves');
+
+  vm.runInContext("applyCrossRipple();", sandbox);
+  // 1-set Pec Deck stays 1 set, eased +1 RIR (1 -> 2) & -5% (100 -> 95)
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[1].sets.length", sandbox), 1);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[1].sets[0].w", sandbox), 95);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[1].sets[0].e", sandbox), 2);
+  // 3-set Tricep Pushdown trimmed 3 -> 2 sets & +0.5 RIR (1 -> 1.5)
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[2].sets.length", sandbox), 2);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[2].sets[0].e", sandbox), 1.5);
+  // Unrelated Calves untouched
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[3].sets[0].w", sandbox), 60);
+
+  // 1-tap Undo restores both Pec Deck and Tricep Pushdown cleanly
+  vm.runInContext("undoCrossRipple();", sandbox);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[1].sets[0].w", sandbox), 100);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[2].sets.length", sandbox), 3);
+  vm.runInContext("U.activeSession = null; U.profile.autoTuneAcc = false;", sandbox);
+});
+
+test('v1.13 Bad-Circumstance Progress Shield: Protects Strategy Memory, Plateau Detection & Cycle Reviews', () => {
+  // 1) Auto-detection on Red readiness / short sleep / joint flare + manual override
+  assert.strictEqual(vm.runInContext("isBadCircumstanceSession({ readiness: { status: 'red', score: 42 } }).shielded", sandbox), true);
+  assert.strictEqual(vm.runInContext("isBadCircumstanceSession({ readiness: { status: 'green', score: 85, ci: { sleep: 4.5 } } }).shielded", sandbox), true);
+  assert.strictEqual(vm.runInContext("isBadCircumstanceSession({ readiness: { status: 'green', score: 92, ci: { sleep: 7.5 } } }).shielded", sandbox), false);
+  assert.strictEqual(vm.runInContext("isBadCircumstanceSession({ badContext: true, readiness: { status: 'green', score: 90 } }).shielded", sandbox), true);
+  assert.strictEqual(vm.runInContext("isBadCircumstanceSession({ badContext: false, readiness: { status: 'red', score: 40 } }).shielded", sandbox), false);
+
+  // 2) Strategy Memory shields rough life block (avgReady < 72 -> badContext: true, qualifying: false)
+  vm.runInContext(`(() => {
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.timeCap = 60;
+    U.blockHistory = [];
+    U.history = [];
+    const bsRough = {
+      weekNum: 4, startBaselines: { squat: 180, bench: 100, deadlift: 200 },
+      peakWeekByLift: { squat: 4 }, peakSysByLift: { squat: 175 },
+      liftTools: { squat: { exposures: 6, progCounts: { polarized: 6 }, topCounts: { fresh_1: 6 }, varUses: 0, rpeDriftSum: 3.0, rpeDriftN: 6, missCount: 1, techCount: 0, readySum: 360, readyN: 6 } }
+    };
+    archiveCompletedBlock(1, bsRough, U);
+  })();`, sandbox);
+  const smRough = vm.runInContext("getLiftStrategySummary('squat', U)", sandbox);
+  assert.strictEqual(smRough.history[0].badContext, true);
+  assert.strictEqual(smRough.history[0].qualifying, false, 'Bad-circumstance block must NOT qualify or penalize Strategy Memory');
+  assert.strictEqual(smRough.consecStalls, 0, 'Bad-circumstance block must NEVER increment consecStalls');
+
+  // 3) Cycle Reviews shield rough sessions from distorting clean progress deltas & surface calm recovery tip
+  vm.runInContext(`(() => {
+    U.profile.weeklyDays = 2;
+    U.profile.trainMode = 'pl';
+    const base = new Date('2026-10-01T10:00:00.000Z').getTime();
+    const mk = (id, dayOff, sqW, status, score, sleep) => ({
+      id, date: new Date(base + dayOff * 864e5).toISOString(), dayName: dayOff % 2 ? 'Day 2' : 'Day 1',
+      blockTag: 'Block 1', unit: 'kg', bw: 74, totalSets: 5,
+      readiness: { status, score, ci: { sleep } },
+      exercises: [{ liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, effortType: 'RPE', sets: [{ weight: sqW, reps: 1, effort: 8.0, targetRpe: 8.0, e1rm: roundLoad(sqW / 0.922, 'kg') }] }]
+    });
+    // Micro 1: Clean 160kg; Micro 2: Rough sick/sleep week 140kg (shielded); Micro 3: Clean rebound 170kg
+    U.history = [
+      mk('sh6', 18, 170, 'green', 92, 7.5), mk('sh5', 15, 167.5, 'green', 90, 7.5),
+      mk('sh4', 11, 140, 'red', 42, 4.5),   mk('sh3', 8,  140, 'red', 45, 4.5),
+      mk('sh2', 4,  160, 'green', 90, 7.5), mk('sh1', 0,  160, 'green', 90, 7.5)
+    ];
+  })();`, sandbox);
+
+  const roughSesSum = vm.runInContext("summarizeSession(U.history[2], U)", sandbox);
+  assert.strictEqual(roughSesSum.shielded, true);
+  assert(roughSesSum.tips[0].includes('Recovery-context'), `Expected calm recovery-context tip, got ${JSON.stringify(roughSesSum.tips)}`);
+
+  const micros = vm.runInContext("buildMicrocycles(U)", sandbox);
+  assert.strictEqual(micros[1].badContext, true, 'Rough sick week microcycle must be tagged badContext');
+  assert.strictEqual(micros[1].shieldedCount, 2);
+
+  const mesos = vm.runInContext("buildMesocycles(U)", sandbox);
+  assert.strictEqual(mesos[0].shieldedCount, 2);
+  const sqM = Array.from(mesos[0].liftDeltas).find(l => l.key === 'squat');
+  assert(sqM && sqM.gainPct > 5, `Clean-context Squat delta (160 -> 170kg) must stay >5%, got ${JSON.stringify(sqM)}`);
+
+  // Manual 1-tap toggle in History flips badContext cleanly
+  vm.runInContext("togHistBadContext('sh1');", sandbox);
+  assert.strictEqual(vm.runInContext("U.history.find(x => x.id === 'sh1').badContext", sandbox), true);
+  vm.runInContext("togHistBadContext('sh1');", sandbox);
+  assert.strictEqual(vm.runInContext("U.history.find(x => x.id === 'sh1').badContext", sandbox), false);
+});
+
+console.log(`\nAll ${passed} KINETIC v1.13 math & coaching tests passed!`);
