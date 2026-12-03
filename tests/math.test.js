@@ -43,7 +43,7 @@ const sandbox = {
     location: { href: 'file:///index.html', replace: () => {}, reload: () => {} }
   },
   document: {
-    getElementById: id => (id === 'app' ? { innerHTML: '' } : null),
+    getElementById: id => (id === 'app' || id === 'mSheet' ? { innerHTML: '' } : id === 'mBack' ? { classList: { add: () => {}, remove: () => {} } } : null),
     querySelector: () => null,
     querySelectorAll: () => [],
     addEventListener: () => {},
@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.13 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.13');
+test('APP_VERSION is v1.14 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.14');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -92,8 +92,8 @@ test('Per-lift context tags match exact lift rules', () => {
   const pu = vm.runInContext("allowedCtxTagsForLift('pullup').map(x => x[0])", sandbox);
   const dp = vm.runInContext("allowedCtxTagsForLift('dip').map(x => x[0])", sandbox);
   const mu = vm.runInContext("allowedCtxTagsForLift('muscleup').map(x => x[0])", sandbox);
-  assert.deepStrictEqual(Array.from(sq), ['raw', 'sleeves', 'grind', 'tech', 'miss']);
-  assert.deepStrictEqual(Array.from(dl), ['raw', 'straps', 'grind', 'tech', 'miss']);
+  assert.deepStrictEqual(Array.from(sq), ['sleeveless', 'beltless', 'grind', 'tech', 'miss']);
+  assert.deepStrictEqual(Array.from(dl), ['beltless', 'straps', 'grind', 'tech', 'miss']);
   assert.deepStrictEqual(Array.from(bp), ['grind', 'tech', 'miss']);
   assert.deepStrictEqual(Array.from(pu), ['grind', 'tech', 'miss']);
   assert.deepStrictEqual(Array.from(dp), ['grind', 'tech', 'miss']);
@@ -340,9 +340,12 @@ test('v1.8.1 Composable Multi-Lever Blending: Polarized Ascending + Fatigued 1x1
     ];
   })();`, sandbox);
   const techSq = vm.runInContext("evaluateAdaptiveSlot('squat', { liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 90, cappedPatterns: new Set() }, false, U, false)", sandbox);
-  assert.strictEqual(techSq.liftId, 'sbd_psq');
+  assert.strictEqual(techSq.liftId, 'sbd_sq', 'Variation suggestion is non-mandatory by default even in Full Auto');
+  assert.strictEqual(techSq.suggestedVar.liftId, 'sbd_psq');
   assert.strictEqual(techSq.progStyle, 'ascending');
   assert.strictEqual(techSq.topReps, 0);
+  const techSqAcc = vm.runInContext("evaluateAdaptiveSlot('squat', { liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 90, cappedPatterns: new Set() }, false, U, false, { slotIdx: 0, occIdx: 0, totalFreq: 1, hasPriorHeavy: false, acceptVarId: 'sbd_psq' })", sandbox);
+  assert.strictEqual(techSqAcc.liftId, 'sbd_psq', 'Accepting optional suggestion switches to Pause Squat');
 });
 
 test('v1.8.1 Per-Lift Context Factors: Local Recovery, Trailing Deadlift Cluster, Secondary DUP & Rolling BW Cap', () => {
@@ -751,44 +754,47 @@ test('v1.9.1 Full Auto Accessory Rep/Range Choice: Auto Mechanics, Custom Single
 });
 
 
-test('v1.9.2 Separate Gear & Execution Tags: Dual Selection (Sleeves/Straps + Grind/Tech/Miss), Raw Meet Pref & Legacy Compat', () => {
-  // 1) Separate Gear vs Execution maps per lift
-  assert.deepStrictEqual(Array.from(vm.runInContext("allowedEquipTagsForLift('squat').map(x => x[0])", sandbox)), ['raw', 'sleeves']);
-  assert.deepStrictEqual(Array.from(vm.runInContext("allowedEquipTagsForLift('deadlift').map(x => x[0])", sandbox)), ['raw', 'straps']);
+test('v1.9.2 / v1.14 Separate Multi-Select Gear & Execution Tags: Dual Selection, Comp Raw Pref & Legacy Compat', () => {
+  // 1) Separate Gear vs Execution maps per lift (untagged = Comp Raw)
+  assert.deepStrictEqual(Array.from(vm.runInContext("allowedEquipTagsForLift('squat').map(x => x[0])", sandbox)), ['sleeveless', 'beltless']);
+  assert.deepStrictEqual(Array.from(vm.runInContext("allowedEquipTagsForLift('deadlift').map(x => x[0])", sandbox)), ['beltless', 'straps']);
   assert.deepStrictEqual(Array.from(vm.runInContext("allowedEquipTagsForLift('bench').map(x => x[0])", sandbox)), []);
   assert.deepStrictEqual(Array.from(vm.runInContext("allowedExecTagsForLift('deadlift').map(x => x[0])", sandbox)), ['grind', 'tech', 'miss']);
   assert.deepStrictEqual(Array.from(vm.runInContext("allowedExecTagsForLift('muscleup').map(x => x[0])", sandbox)), ['tech', 'miss']);
 
-  // 2) Dual selection on live session: toggling Gear (Sleeves / Straps) & Execution (Grind / Tech / Miss) independently
+  // 2) Multi-select Gear + Execution on live session (Sleeveless+Beltless on Squat, Beltless+Straps on Deadlift)
   vm.runInContext(`(() => {
     U.activeSession = {
       dayName: 'Day 1', block: 'Block 1', bw: 74, readiness: { status: 'green', score: 90 },
       exercises: [
-        { liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', etype: 'RPE', spec: '1×1 @ RPE 8.0', warmW: 160, sets: [{ w: 160, r: 1, e: 8.5, dn: false, equipTag: null, ctxTag: null }] },
-        { liftId: 'sbd_dl', name: 'Comp Deadlift', isSbd: true, isComp: true, compKey: 'deadlift', etype: 'RPE', spec: '3×3 @ RPE 8.0', warmW: 190, sets: [{ w: 190, r: 3, e: 8.0, dn: false, equipTag: null, ctxTag: null }] }
+        { liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', etype: 'RPE', spec: '1×1 @ RPE 8.0', warmW: 160, sets: [{ w: 160, r: 1, e: 8.5, dn: false, equipTags: [], equipTag: null, ctxTag: null }] },
+        { liftId: 'sbd_dl', name: 'Comp Deadlift', isSbd: true, isComp: true, compKey: 'deadlift', etype: 'RPE', spec: '3×3 @ RPE 8.0', warmW: 190, sets: [{ w: 190, r: 3, e: 8.0, dn: false, equipTags: [], equipTag: null, ctxTag: null }] }
       ]
     };
-    togSetEquip(0, 0, 'sleeves');
+    togSetEquip(0, 0, 'sleeveless');
+    togSetEquip(0, 0, 'beltless');
     togSetCtx(0, 0, 'grind');
+    togSetEquip(1, 0, 'beltless');
     togSetEquip(1, 0, 'straps');
     togSetCtx(1, 0, 'tech');
   })();`, sandbox);
   const sqSet = vm.runInContext("U.activeSession.exercises[0].sets[0]", sandbox);
   const dlSet = vm.runInContext("U.activeSession.exercises[1].sets[0]", sandbox);
-  assert.strictEqual(sqSet.equipTag, 'sleeves');
+  assert.deepStrictEqual(Array.from(sqSet.equipTags), ['sleeveless', 'beltless']);
   assert.strictEqual(sqSet.ctxTag, 'grind');
-  assert.strictEqual(dlSet.equipTag, 'straps');
+  assert.deepStrictEqual(Array.from(dlSet.equipTags), ['beltless', 'straps']);
   assert.strictEqual(dlSet.ctxTag, 'tech');
-  // Turning off Execution preserves Gear
+  // Turning off Execution preserves multi-select Gear
   vm.runInContext("togSetCtx(1, 0, 'tech');", sandbox);
-  assert.strictEqual(vm.runInContext("U.activeSession.exercises[1].sets[0].equipTag", sandbox), 'straps');
+  assert.deepStrictEqual(Array.from(vm.runInContext("U.activeSession.exercises[1].sets[0].equipTags", sandbox)), ['beltless', 'straps']);
   assert.strictEqual(vm.runInContext("U.activeSession.exercises[1].sets[0].ctxTag", sandbox), null);
   vm.runInContext("U.activeSession = null;", sandbox);
 
-  // 3) Legacy backward compatibility: old set with only ctxTag: 'sleeves' reads equipCtx === 'sleeves' & execTag === null
-  assert.strictEqual(vm.runInContext("setEquipCtx({ ctxTag: 'sleeves' })", sandbox), 'sleeves');
+  // 3) Legacy backward compatibility: old 'sleeves' set cleanly normalizes to Comp Raw ('raw') & execTag === null
+  assert.strictEqual(vm.runInContext("setEquipCtx({ ctxTag: 'sleeves' })", sandbox), 'raw');
   assert.strictEqual(vm.runInContext("getSetExecTag({ ctxTag: 'sleeves' })", sandbox), null);
   assert.strictEqual(vm.runInContext("setEquipCtx({ equipTag: 'straps', ctxTag: 'grind' })", sandbox), 'straps');
+  assert.strictEqual(vm.runInContext("setEquipCtx({ equipTags: ['beltless', 'straps'], ctxTag: null })", sandbox), 'beltless+straps');
   assert.strictEqual(vm.runInContext("getSetExecTag({ equipTag: 'straps', ctxTag: 'grind' })", sandbox), 'grind');
 
   // 4) Deadlift Meet Attempt Projection prioritizes comp-legal Raw over heavier Straps pulls
@@ -981,10 +987,13 @@ test('v1.11 Comp Lift Variations & Last-Resort AI Gate (Polarized First) + Auto-
     }];
   })();`, sandbox);
   const lastResortMain = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 5.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
-  assert.strictEqual(lastResortMain.liftId, 'sbd_pbp', 'Last-resort stall on Comp Bench deploys Pause Bench');
-  assert.strictEqual(lastResortMain.coachRule, 'plateau_var');
+  assert.strictEqual(lastResortMain.liftId, 'sbd_bp', 'Last-resort variation suggestion is opt-in (keeps Comp Bench until accepted)');
+  assert.strictEqual(lastResortMain.suggestedVar.liftId, 'sbd_pbp', 'Suggests Pause Bench for last-resort stall');
+  const lastResortAccepted = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 5.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, { slotIdx: 0, occIdx: 0, totalFreq: 1, hasPriorHeavy: false, acceptVarId: 'sbd_pbp' })", sandbox);
+  assert.strictEqual(lastResortAccepted.liftId, 'sbd_pbp');
+  assert.strictEqual(lastResortAccepted.coachRule, 'plateau_var');
   const lastResortNext = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_pbp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 5.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
-  assert.strictEqual(lastResortNext.liftId, 'sbd_spoto', 'Last-resort stall while already on Pause Bench rotates cleanly to Spoto Press');
+  assert.strictEqual(lastResortNext.suggestedVar.liftId, 'sbd_spoto', 'Last-resort stall while already on Pause Bench suggests Spoto Press');
   vm.runInContext("U.blockHistory = [];", sandbox);
 });
 
@@ -1032,7 +1041,8 @@ test('v1.12 Technical Breakdown Sub-Tags: Targeted AI Variation Selection, Live 
   const dlTel = vm.runInContext("analyzeLiftHistory('deadlift', U)", sandbox);
   assert.strictEqual(dlTel.dominantFault, 'floor');
   const dlSlot = vm.runInContext("evaluateAdaptiveSlot('deadlift', { liftId: 'sbd_dl', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
-  assert.strictEqual(dlSlot.liftId, 'sbd_defdl', `Expected Deficit Deadlift for Off Floor slips, got ${dlSlot.liftId}`);
+  assert.strictEqual(dlSlot.liftId, 'sbd_dl', 'Full Auto keeps Comp Deadlift by default until user opts in');
+  assert.strictEqual(dlSlot.suggestedVar.liftId, 'sbd_defdl', `Expected optional Deficit Deadlift suggestion for Off Floor slips, got ${dlSlot.suggestedVar?.liftId}`);
   assert(dlSlot.coachNote && dlSlot.coachNote.includes('Off Floor'), `Expected Off Floor in coachNote, got ${dlSlot.coachNote}`);
   const sSum = vm.runInContext("summarizeSession(U.history[0], U)", sandbox);
   assert(sSum.tips.some(t => t.includes('Off Floor') && t.includes('Deficit Deadlift')), `Expected targeted fault tip, got ${JSON.stringify(sSum.tips)}`);
@@ -1494,4 +1504,118 @@ test('v1.13 Bad-Circumstance Progress Shield: Protects Strategy Memory, Plateau 
   assert.strictEqual(vm.runInContext("U.history.find(x => x.id === 'sh1').badContext", sandbox), false);
 });
 
-console.log(`\nAll ${passed} KINETIC v1.13 math & coaching tests passed!`);
+
+test('v1.14 Multi-Select Gear Modifiers & Retroactive History Editing (Squat Sleeveless+Beltless, Deadlift Beltless+Straps)', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.history = [{
+      id: 'h_eq1', date: new Date(now - 2*864e5).toISOString(), dayName: 'Day 1', blockTag: 'Block 1', unit: 'kg', bw: 74, totalSets: 2,
+      exercises: [
+        { liftId: 'sbd_sq', name: 'Comp Squat', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 165, reps: 3, effort: 8.0, e1rm: 192.5, equipTags: [], equipTag: null, ctxTag: null }] },
+        { liftId: 'sbd_dl', name: 'Comp Deadlift', compKey: 'deadlift', isSbd: true, effortType: 'RPE', sets: [{ weight: 180, reps: 3, effort: 8.0, e1rm: 210, equipTags: [], equipTag: null, ctxTag: null }] }
+      ]
+    }];
+  })();`, sandbox);
+
+  // Retroactively edit logged Squat set to Sleeveless + Beltless via svHist()
+  vm.runInContext(`(() => {
+    const fakeFd = (map) => ({
+      get: k => Array.isArray(map[k]) ? map[k][0] : (map[k] ?? null),
+      getAll: k => Array.isArray(map[k]) ? map[k] : (map[k] != null ? [map[k]] : []),
+      has: k => k in map
+    });
+    const OrigFD = globalThis.FormData;
+    globalThis.FormData = function(t) { return fakeFd(t._vals); };
+    svHist({ preventDefault: () => {}, target: { _vals: { w: '165', r: '3', e: '8', eq: ['sleeveless', 'beltless'], ctx: '' } } }, 'h_eq1', 0, 0);
+    svHist({ preventDefault: () => {}, target: { _vals: { w: '180', r: '3', e: '8', eq: ['beltless', 'straps'], ctx: '' } } }, 'h_eq1', 1, 0);
+    globalThis.FormData = OrigFD;
+  })();`, sandbox);
+
+  const sqAfter = vm.runInContext("U.history[0].exercises[0].sets[0]", sandbox);
+  const dlAfter = vm.runInContext("U.history[0].exercises[1].sets[0]", sandbox);
+  assert.deepStrictEqual(Array.from(sqAfter.equipTags), ['sleeveless', 'beltless']);
+  assert.strictEqual(vm.runInContext("setEquipCtx(U.history[0].exercises[0].sets[0])", sandbox), 'sleeveless+beltless');
+  assert.deepStrictEqual(Array.from(dlAfter.equipTags), ['beltless', 'straps']);
+  assert.strictEqual(vm.runInContext("setEquipCtx(U.history[0].exercises[1].sets[0])", sandbox), 'beltless+straps');
+  const sqBadges = vm.runInContext("setTagBadgesHTML(U.history[0].exercises[0].sets[0], 'squat')", sandbox);
+  const dlBadges = vm.runInContext("setTagBadgesHTML(U.history[0].exercises[1].sets[0], 'deadlift')", sandbox);
+  assert(sqBadges.includes('Sleeveless') && sqBadges.includes('Beltless'), `Expected both Squat badges, got ${sqBadges}`);
+  assert(dlBadges.includes('Beltless') && dlBadges.includes('Straps'), `Expected both Deadlift badges, got ${dlBadges}`);
+});
+
+test('v1.14 Expanded PL/SL Tech Breakdowns, New Variations & Opt-In Toggle (togAcceptVar)', () => {
+  // 1) All newly added PL & SL variations exist, have compKey, and stay excluded from main-lift tonnage
+  ['sbd_fsq','sbd_hbsq','sbd_boxsq','sbd_2pbp','sbd_pinbp','sbd_brdbp','sbd_haltdl','sl_ecmu','sl_musbd','sl_mpup','sl_chin','sl_c2bpu','sl_sbdip','sl_topdip','sl_rdip'].forEach(id => {
+    const ex = vm.runInContext(`findEx('${id}')`, sandbox);
+    assert(ex && ex.isComp && ex.compKey, `Expected new variation ${id}`);
+    assert.strictEqual(vm.runInContext(`isMainCompLift('${id}')`, sandbox), false);
+  });
+  // 2) New tech breakdown -> variation mappings across PL & SL
+  assert.strictEqual(vm.runInContext("pickCompVariation('squat', 'sbd_sq', 'tech', 'pitch')", sandbox), 'sbd_fsq');
+  assert.strictEqual(vm.runInContext("pickCompVariation('squat', 'sbd_sq', 'tech', 'depth')", sandbox), 'sbd_boxsq');
+  assert.strictEqual(vm.runInContext("pickCompVariation('bench', 'sbd_bp', 'tech', 'mid')", sandbox), 'sbd_pinbp');
+  assert.strictEqual(vm.runInContext("pickCompVariation('deadlift', 'sbd_dl', 'tech', 'wedge')", sandbox), 'sbd_haltdl');
+  assert.strictEqual(vm.runInContext("pickCompVariation('muscleup', 'sl_mu', 'tech', 'dip')", sandbox), 'sl_musbd');
+  assert.strictEqual(vm.runInContext("pickCompVariation('pullup', 'sl_pu', 'tech', 'mid')", sandbox), 'sl_mpup');
+  assert.strictEqual(vm.runInContext("pickCompVariation('dip', 'sl_dip', 'tech', 'lockout')", sandbox), 'sl_sbdip');
+
+  // 3) togAcceptVar flips opt-in acceptance cleanly ON and OFF
+  vm.runInContext("state.acceptedVars = {}; togAcceptVar('d1_0', 'sbd_fsq');", sandbox);
+  assert.strictEqual(vm.runInContext("state.acceptedVars['d1_0']", sandbox), 'sbd_fsq');
+  vm.runInContext("togAcceptVar('d1_0', 'sbd_fsq');", sandbox);
+  assert.strictEqual(vm.runInContext("state.acceptedVars['d1_0']", sandbox), undefined);
+});
+
+test('v1.14 Accessory Resistance Profiles: Catalog Defaults, User Override, Library Filter, AI Scoring & Microcycle Insight', () => {
+  vm.runInContext("U.exConfig = {}; state.lResProfile = 'All'; state.lMuscle = 'All'; state.lEquip = 'All'; state.libSearch = '';", sandbox);
+  // 1) Accurate biomechanical resistance profile defaults (exercise torque curve)
+  assert.strictEqual(vm.runInContext("getExResProfile('ex_h3')", sandbox), 'lengthened', 'Seated Leg Curl = lengthened');
+  assert.strictEqual(vm.runInContext("getExResProfile('ex_h2')", sandbox), 'shortened', 'Lying Hamstring Curl = shortened');
+  assert.strictEqual(vm.runInContext("getExResProfile('tri_oh_cab')", sandbox), 'lengthened', 'Overhead Cable Tricep Ext = lengthened');
+  assert.strictEqual(vm.runInContext("getExResProfile('tri_pd_rope')", sandbox), 'shortened', 'Rope Pushdown = shortened');
+  assert.strictEqual(vm.runInContext("getExResProfile('sbd_sq')", sandbox), null, 'Comp main lifts return null');
+
+  // 2) User can override an accessory resistance profile via exConfig
+  vm.runInContext("U.exConfig['ex_c6'] = { loadType: 'pin', pinUnit: 'kg', pinStep: 5, resProfile: 'lengthened' };", sandbox);
+  assert.strictEqual(vm.runInContext("getExResProfile('ex_c6', U)", sandbox), 'lengthened');
+
+  // 3) Library filtering by Resistance Profile isolates matching accessories
+  vm.runInContext("state.lMuscle = 'Hamstrings'; state.lResProfile = 'shortened';", sandbox);
+  const libHtml = vm.runInContext("renderLibraryRows()", sandbox);
+  assert(libHtml.includes('Lying Hamstring Curl') && !libHtml.includes('Seated Leg Curl'), 'Shortened Hamstrings filter must show Lying Curl and hide Seated Curl');
+  vm.runInContext("state.lMuscle = 'All'; state.lResProfile = 'All';", sandbox);
+
+  // 4) AI accessory priority favors Lengthened on Green days & Shortened/lower-damage on Red days
+  const gLen = vm.runInContext("scoreAccessoryPriority({ pinned: false }, findEx('ex_h3'), 'pl', new Set(), {}, { status: 'green', score: 92 }).score", sandbox);
+  const gSho = vm.runInContext("scoreAccessoryPriority({ pinned: false }, findEx('ex_h2'), 'pl', new Set(), {}, { status: 'green', score: 92 }).score", sandbox);
+  const rLen = vm.runInContext("scoreAccessoryPriority({ pinned: false }, findEx('ex_h3'), 'pl', new Set(), {}, { status: 'red', score: 42 }).score", sandbox);
+  const rSho = vm.runInContext("scoreAccessoryPriority({ pinned: false }, findEx('ex_h2'), 'pl', new Set(), {}, { status: 'red', score: 42 }).score", sandbox);
+  assert(gLen > gSho, `Expected Green Seated Leg Curl (${gLen}) > Lying Curl (${gSho})`);
+  assert(rSho > rLen, `Expected Red Lying Curl (${rSho}) > High-EIMD Lengthened Seated Curl (${rLen})`);
+
+  // 5) Microcycle review surfaces shortened-only accessory tip when >=2 sets are all shortened-profile
+  vm.runInContext(`(() => {
+    U.profile.weeklyDays = 2;
+    U.profile.trainMode = 'hyp';
+    const base = new Date('2026-11-01T10:00:00.000Z').getTime();
+    U.history = [
+      { id: 'rp2', date: new Date(base + 3*864e5).toISOString(), dayName: 'Day 2', blockTag: 'Block 1', unit: 'kg', bw: 74, totalSets: 2, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'ex_h2', name: 'Lying Hamstring Curl', muscle: 'Hamstrings', isSbd: false, effortType: 'RIR', sets: [{ weight: 40, reps: 10, effort: 1, e1rm: 55 }] }] },
+      { id: 'rp1', date: new Date(base).toISOString(), dayName: 'Day 1', blockTag: 'Block 1', unit: 'kg', bw: 74, totalSets: 2, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'ex_h2', name: 'Lying Hamstring Curl', muscle: 'Hamstrings', isSbd: false, effortType: 'RIR', sets: [{ weight: 40, reps: 10, effort: 1, e1rm: 55 }] }] }
+    ];
+  })();`, sandbox);
+  const mcRp = vm.runInContext("buildMicrocycles(U)", sandbox);
+  assert(mcRp[0].tips.some(t => t.includes('shortened-profile')), `Expected shortened-profile microcycle tip, got ${JSON.stringify(mcRp[0].tips)}`);
+});
+
+test('v1.14 Fixed Bottom Navigation Bar & Rest Timer Clearance Layout', () => {
+  assert(html.includes('position: fixed; bottom: 0;'), 'Nav bar must be fixed at bottom of screen');
+  assert(html.includes('bottom: calc(74px + env(safe-area-inset-bottom, 0px))'), 'Rest timer dock must sit above fixed bottom nav bar');
+  const navIdx = html.indexOf('<div class="nav-wrap">');
+  const mainIdx = html.indexOf('<main class="main">');
+  assert(navIdx > mainIdx, 'nav-wrap must render after main inside .shell for bottom navigation');
+});
+
+console.log(`\nAll ${passed} KINETIC v1.14 math & coaching tests passed!`);
