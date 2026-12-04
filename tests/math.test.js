@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.14 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.14');
+test('APP_VERSION is v1.15 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.15');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -362,11 +362,17 @@ test('v1.8.1 Per-Lift Context Factors: Local Recovery, Trailing Deadlift Cluster
         ] }] }
     ];
   })();`, sandbox);
-  const fatSq = vm.runInContext("evaluateAdaptiveSlot('squat', { liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  const fatSqGreen = vm.runInContext("evaluateAdaptiveSlot('squat', { liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  const fatSqAmber = vm.runInContext("evaluateAdaptiveSlot('squat', { liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'amber', score: 66, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  const fatSqOpt = vm.runInContext("evaluateAdaptiveSlot('squat', { liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, { slotIdx: 0, occIdx: 0, totalFreq: 1, hasPriorHeavy: false, acceptLocalEase: true })", sandbox);
   const freshBp = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
-  assert.strictEqual(fatSq.coachRule, 'local_rec');
-  assert.strictEqual(fatSq.topReps, 0);
+  assert.strictEqual(fatSqGreen.coachRule, null, 'Green check-in stays in charge (local recovery <50% is advisory only)');
+  assert(fatSqGreen.localRecAdvisory && fatSqGreen.localRecAdvisory.pct < 50, 'Advisory object must surface when Quads <50% after multi-set work');
+  assert.strictEqual(fatSqAmber.coachRule, 'local_rec', 'Amber check-in + <50% local recovery auto-applies submax skill');
+  assert.strictEqual(fatSqAmber.topReps, 0);
+  assert.strictEqual(fatSqOpt.coachRule, 'local_rec', 'Opt-in Ease Today applies submax skill on Green day');
   assert.strictEqual(freshBp.coachRule, null);
+  assert.strictEqual(freshBp.localRecAdvisory, null);
 
   // 2) Trailing Deadlift (after Squat) blends Cluster Sets + -0.5 top RPE; Secondary Touch drops top single & ascends
   vm.runInContext("U.history = [];", sandbox);
@@ -1618,4 +1624,161 @@ test('v1.14 Fixed Bottom Navigation Bar & Rest Timer Clearance Layout', () => {
   assert(navIdx > mainIdx, 'nav-wrap must render after main inside .shell for bottom navigation');
 });
 
-console.log(`\nAll ${passed} KINETIC v1.14 math & coaching tests passed!`);
+
+test('v1.15 Scroll-to-Top Fix & Collapsible Coach Setup Drawer in Program', () => {
+  assert(html.includes('function scrollTopNow()'), 'scrollTopNow helper must exist');
+  assert(html.includes('save(); render(); scrollTopNow(); toast(`${day.name} started`'), 'startSes must call scrollTopNow()');
+  assert(html.includes('state.coachSetupOpen=!state.coachSetupOpen'), 'Program tab must include collapsible Coach Setup drawer');
+  vm.runInContext("U.profile.trainMode = 'pl'; U.profile.sbdMode = 'auto'; state.coachSetupOpen = false;", sandbox);
+  const collapsedHtml = vm.runInContext("renderProgram()", sandbox);
+  assert(collapsedHtml.includes('Coach Setup') && collapsedHtml.includes('Open ▾'), 'Coach Setup starts collapsed by default');
+  assert(!collapsedHtml.includes('Programming Method (6 Unified)'), 'Detailed method cards stay tucked away while collapsed');
+  vm.runInContext("state.coachSetupOpen = true;", sandbox);
+  const openHtml = vm.runInContext("renderProgram()", sandbox);
+  assert(openHtml.includes('Ramadan / Fasting Mode') && openHtml.includes('Hide ▴'), 'Expanding Coach Setup reveals Ramadan Mode & controls');
+  vm.runInContext("state.coachSetupOpen = false;", sandbox);
+});
+
+test('v1.15 Advisory Muscle Recovery (<50% Multi-Set Guard): Protects 1-Set Lifters', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.history = [{
+      id: 'one_set_q', date: new Date(now - 3*36e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+      exercises: [{ liftId: 'ex_q4', name: 'Leg Extension', muscle: 'Quads', eimdTier: 'Low', effortType: 'RIR', sets: [{ weight: 55, reps: 10, effort: 1 }] }]
+    }];
+  })();`, sandbox);
+  const rec = vm.runInContext("computeMuscleRecovery()['Quads']", sandbox);
+  assert.strictEqual(rec.multiSet, false, '1-set accessory must NOT set multiSet = true');
+  const sqSlot = vm.runInContext("evaluateAdaptiveSlot('squat', { liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'amber', score: 66, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(sqSlot.localRecAdvisory, null, '1-set lifter must not trigger local recovery downgrade/advisory');
+});
+
+test('v1.15 Session Context: Conditional 4+ Day Re-Entry, Low-Strain (No Heavy Singles + No Cumulative Penalty) & Guest Gym Isolation', () => {
+  // 1) 4+ day gap detector
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.ramadanMode = 'off';
+    U.sbdBaselines.squat = 180;
+    U.sbdBaselines.updatedAt = { squat: now - 30*864e5 };
+    U.history = [{
+      id: 'gap1', date: new Date(now - 5*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+      exercises: [
+        { liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 165, reps: 1, effort: 8.0, e1rm: 180 }] },
+        { liftId: 'ex_q4', name: 'Leg Extension', unit: 'kg', effortType: 'RIR', sets: [{ weight: 50, reps: 10, effort: 1.0, e1rm: 68 }] }
+      ]
+    }];
+  })();`, sandbox);
+  assert(vm.runInContext("daysSinceLastRealSession(U)", sandbox) >= 4.9, '5-day gap must trigger >=4d Re-Entry prompt');
+
+  // 2) Re-Entry eases comp top single <=7.0 RPE, trims sets & eases accessories +1 RIR while keeping 1-set intact
+  const reComp = vm.runInContext("adjSlot({ liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, false, { sesCtx: { reEntry: true } })", sandbox);
+  assert.strictEqual(reComp.coachRule, 're_entry');
+  assert.strictEqual(reComp.topRpe, 7.0);
+  assert.strictEqual(reComp.sets, 2);
+  const reAcc = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_q4', sets: 1, repRange: '6-10', effortType: 'RIR', effort: 1 }, findEx('ex_q4'), { status: 'green', score: 92 }, 74, U, false, { reEntry: true })", sandbox);
+  assert.strictEqual(reAcc.rows.length, 1);
+  assert.strictEqual(reAcc.rows[0].w, 50, 'Re-Entry holds load instead of bumping');
+  assert.strictEqual(reAcc.rows[0].e, 2, 'Re-Entry eases +1.0 RIR');
+
+  // 3) Low-Strain (migraine / under-fueled) strips heavy braced singles, caps submax <=6.5 RPE, shields session, and does NOT pollute recentBadReady
+  const lsComp = vm.runInContext("adjSlot({ liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 7.0, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, false, { sesCtx: { lowStrain: true } })", sandbox);
+  assert.strictEqual(lsComp.coachRule, 'low_strain');
+  assert.strictEqual(lsComp.topReps, 0, 'Low-Strain must remove heavy braced singles');
+  assert(lsComp.val <= 6.5, `Expected Low-Strain working RPE <= 6.5, got ${lsComp.val}`);
+  assert.strictEqual(vm.runInContext("isBadCircumstanceSession({ lowStrain: true, readiness: { status: 'green', score: 90 } }).shielded", sandbox), true);
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history.unshift(
+      { id: 'ls2', date: new Date(now - 1*864e5).toISOString(), bw: 74, unit: 'kg', lowStrain: true, readiness: { status: 'red', score: 45 }, exercises: [] },
+      { id: 'ls1', date: new Date(now - 3*864e5).toISOString(), bw: 74, unit: 'kg', lowStrain: true, readiness: { status: 'amber', score: 65 }, exercises: [] }
+    );
+  })();`, sandbox);
+  assert.strictEqual(vm.runInContext("analyzeLiftHistory('squat', U).recentBadReady", sandbox), 0, 'Low-Strain migraine sessions must not trigger cumulative systemic fatigue on next healthy day');
+
+  // 4) Guest Gym isolation: huge machine numbers at a guest gym must NOT corrupt home DDP, lastLog, PRs, or 1RM anchor
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history.unshift({
+      id: 'gg1', date: new Date(now - 10000).toISOString(), bw: 74, unit: 'kg', guestGym: true, readiness: { status: 'green', score: 92 },
+      exercises: [
+        { liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 220, reps: 1, effort: 8.0, e1rm: 240 }] },
+        { liftId: 'ex_q4', name: 'Leg Extension', unit: 'kg', effortType: 'RIR', sets: [{ weight: 120, reps: 12, effort: 1.0, e1rm: 170 }] }
+      ]
+    });
+  })();`, sandbox);
+  const homeAnc = vm.runInContext("lastSessionCompE1RM('squat', U)", sandbox);
+  assert(homeAnc.val <= 185, `Guest Gym 220kg squat must not overwrite home 180kg anchor, got ${homeAnc.val}`);
+  assert.strictEqual(vm.runInContext("lastLog('ex_q4').best.weight", sandbox), 50, 'lastLog must skip Guest Gym 120kg machine weight');
+  assert.strictEqual(vm.runInContext("histBestE1RM('ex_q4')", sandbox), 68, 'histBestE1RM must ignore Guest Gym fake PR');
+  const guestSum = vm.runInContext("summarizeSession(U.history[0], U)", sandbox);
+  assert.strictEqual(guestSum.prLifts.length, 0, 'Guest Gym session must never award PRs');
+  assert(guestSum.tips.some(t => t.includes('Guest Gym')), 'Guest Gym summary should explain isolation');
+});
+
+test('v1.15 Freestyle Off-Program Sessions: Does Not Advance Day Rotation or Auto Block Week', () => {
+  vm.runInContext(`(() => {
+    U.profile.trainMode = 'pl';
+    U.profile.sbdMode = 'auto';
+    U.profile.weeklyDays = 3;
+    U.profile.ramadanMode = 'off';
+    U.days = [
+      { id: 'd1', name: 'Day 1', sbdSlots: [], items: [] },
+      { id: 'd2', name: 'Day 2', sbdSlots: [], items: [] },
+      { id: 'd3', name: 'Day 3', sbdSlots: [], items: [] }
+    ];
+    U.blockState = { blockNum: 1, weekNum: 1, blockWeeks: 4, weekSessionsDone: 1, cycleMode: 'dynamic', phase: 'intro', peakWeekByLift: {}, peakSysByLift: {}, liftTools: {}, startBaselines: {} };
+    U.history = [{ id: 'reg1', date: new Date(Date.now() - 2*864e5).toISOString(), dayId: 'd1', dayName: 'Day 1', totalSets: 4, exercises: [] }];
+    startFreestyleSes();
+    addLiveExercise('ex_b1');
+    U.activeSession.exercises[0].sets[0].dn = true;
+    commitFinSes();
+  })();`, sandbox);
+  assert.strictEqual(vm.runInContext("U.history[0].isFreestyle", sandbox), true);
+  assert.strictEqual(vm.runInContext("pickAutoDay().id", sandbox), 'd2', 'Day 2 must remain Up Next after a Freestyle session');
+  assert.strictEqual(vm.runInContext("U.blockState.weekSessionsDone", sandbox), 1, 'Freestyle session must NOT increment Auto Block weekSessionsDone');
+});
+
+test('v1.15 Optional Ramadan / Fasting Mode: Strength Maintenance, Rest Cushion, Block Pause, Shield & Post-Ramadan Re-Entry', () => {
+  vm.runInContext(`(() => {
+    U.profile.trainMode = 'pl';
+    U.profile.sbdMode = 'auto';
+    U.profile.restMode = 'auto';
+    U.profile.ramadanMode = 'pre';
+    U.days = [{ id: 'd1', name: 'Day 1', sbdSlots: [{ liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 4, reps: '3', mode: 'RPE', val: 6.5, rest: 120 }], items: [] }];
+    U.blockState = { blockNum: 1, weekNum: 2, blockWeeks: 4, weekSessionsDone: 2, cycleMode: 'dynamic', phase: 'build', peakWeekByLift: {}, peakSysByLift: {}, liftTools: {}, startBaselines: {} };
+    state.sesCtx = { reEntry: false, lowStrain: false, guestGym: false };
+  })();`, sandbox);
+
+  // 1) Pre-Iftar (Fasted) caps top single <=7.0 RPE, trims sets <=2, back-offs <=5.5 RPE & adds +30s rest cushion
+  const preSq = vm.runInContext("adjSlot({ liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 4, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, false)", sandbox);
+  assert.strictEqual(preSq.topRpe, 7.0);
+  assert(preSq.sets <= 2, `Expected Fasted sets <= 2, got ${preSq.sets}`);
+  assert(preSq.val <= 5.5, `Expected Fasted back-off RPE <= 5.5, got ${preSq.val}`);
+  const preRest = vm.runInContext("smartRestForSet({ isSbd: false, cenMult: 0.75, etype: 'RIR', sets: [1] }, { e: 2, top: false }, 0, null)", sandbox);
+  assert(preRest.sec >= 105 && preRest.why.includes('Fasted cushion'), `Expected +30s Fasted rest cushion, got ${JSON.stringify(preRest)}`);
+
+  // 2) Ramadan sessions are auto-shielded & pause Auto Block weekSessionsDone
+  vm.runInContext(`(() => {
+    startSes('d1');
+    U.activeSession.exercises[0].sets[0].dn = true;
+    commitFinSes();
+  })();`, sandbox);
+  assert.strictEqual(vm.runInContext("U.history[0].ramadanMode", sandbox), 'pre');
+  assert.strictEqual(vm.runInContext("isBadCircumstanceSession(U.history[0]).shielded", sandbox), true, 'Ramadan sessions must be automatically shielded');
+  assert.strictEqual(vm.runInContext("U.blockState.weekSessionsDone", sandbox), 2, 'Auto Block week progression must stay paused during Ramadan');
+
+  // 3) Turning Ramadan Mode OFF arms Re-Entry automatically for next session
+  vm.runInContext("setRamadanMode('off');", sandbox);
+  assert.strictEqual(vm.runInContext("U.profile.ramadanMode", sandbox), 'off');
+  assert.strictEqual(vm.runInContext("state.sesCtx.reEntry", sandbox), true, 'Turning Ramadan Mode OFF must arm Re-Entry');
+  vm.runInContext("state.sesCtx.reEntry = false;", sandbox);
+});
+
+console.log(`\nAll ${passed} KINETIC v1.15 math & coaching tests passed!`);
