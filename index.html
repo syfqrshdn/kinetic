@@ -6446,7 +6446,7 @@
       const clean = (feel === 'fast' || feel === 'normal' || feel === 'heavy') ? feel : null;
       e.warmFeel = (e.warmFeel === clean) ? null : clean;
       if (!e.warmFeel || e.warmFeel === 'normal') {
-        if (e.autoSug?.fromWarmup) e.autoSug = null;
+        if (!e.autoSug || e.autoSug.fromWarmup) e.autoSug = null;
         save(); patchLiveExercise(ei);
         return;
       }
@@ -6474,7 +6474,7 @@
           else e.autoSug = sug;
         }
       } else if (e.warmFeel === 'fast') {
-        if (e.autoSug?.fromWarmup) e.autoSug = null;
+        if (!e.autoSug || e.autoSug.fromWarmup) e.autoSug = null;
         if (isLightSpeed || readySt !== 'green' || isBallistic || maxPlanRpe < 7.0) {
           save(); patchLiveExercise(ei);
           toast('Warm-up felt fast — keeping speed work crisp as planned', 'mint');
