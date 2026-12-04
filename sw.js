@@ -1,5 +1,5 @@
-// KINETIC Service Worker — v1.14 (Multi-Select Gear, Opt-In Variations, Bottom Nav, Resistance Profiles)
-const CACHE_NAME = 'kinetic-v1.14';
+// KINETIC Service Worker — v1.15 (Re-Entry, Low-Strain, Guest Gym, Freestyle, Ramadan, <50% Advisory Recovery)
+const CACHE_NAME = 'kinetic-v1.15';
 const CORE_ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', event => {

@@ -604,7 +604,7 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.14';
+    const APP_VERSION = 'v1.15';
     const RES_PROFILES = [['lengthened','Lengthened'],['mid','Mid-Range'],['shortened','Shortened']];
     const DEF_RES_PROFILE = {
       ex_q1:'lengthened', ex_q2:'lengthened', ex_q3:'lengthened', ex_q4:'shortened', ex_q5:'lengthened', ex_q6:'lengthened',
@@ -682,11 +682,27 @@
       if (cs === 'strict') return false;
       return !!userObj?.profile?.autoTuneAcc;
     }
+    const normRamadanMode = m => (m === 'pre' || m === 'post') ? m : 'off';
+    const getRamadanMode = (userObj = U) => normRamadanMode(userObj?.profile?.ramadanMode);
+    const isRamadanActive = (userObj = U) => getRamadanMode(userObj) !== 'off';
+    function scrollTopNow() {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }));
+    }
+    function daysSinceLastRealSession(userObj = U, nowMs = Date.now()) {
+      const real = (userObj?.history || []).filter(s => !s.isSample && Number.isFinite(new Date(s.date).getTime()))
+        .sort((a, b) => new Date(b.date) - new Date(a.date));
+      if (!real.length) return null;
+      return Math.max(0, +((nowMs - new Date(real[0].date).getTime()) / 864e5).toFixed(1));
+    }
     function isBadCircumstanceSession(ses) {
       if (!ses) return { shielded: false, reasons: [], manual: false };
       if (ses.badContext === false) return { shielded: false, reasons: [], manual: false };
       const reasons = [];
-      if (ses.badContext === true) reasons.push('Off-day / Recovery');
+      if (ses.ramadanMode === 'pre' || ses.ramadanMode === 'post') reasons.push(ses.ramadanMode === 'pre' ? 'Ramadan (Fasted)' : 'Ramadan (Post-Iftar)');
+      if (ses.sesCtx?.reEntry) reasons.push('Re-Entry');
+      if (ses.sesCtx?.lowStrain || ses.lowStrain) reasons.push('Low-Strain');
+      if (ses.badContext === true && !reasons.length) reasons.push('Off-day / Recovery');
       const r = ses.readiness;
       if (r) {
         if (r.status === 'red') reasons.push('Red readiness');
@@ -1083,7 +1099,7 @@
     const state = {
       auth: 'signin', tab: 'train', dayId: null, dayManual: false, block: 'Block 1', optCI: false, ovr: false, fullAutoToday: false, keepAccToday: false, includeTaperAcc: false,
       ci: { sleep: 7.0, fatigue: 2, energy: 4, time: 60, bw: 74, joints: {} },
-      libSearch: '', lMuscle: 'All', lEquip: 'All', lResProfile: 'All', swapResProfile: 'All', acceptedVars: {}, lastAddDayId: null,
+      libSearch: '', lMuscle: 'All', lEquip: 'All', lResProfile: 'All', swapResProfile: 'All', acceptedVars: {}, acceptLocalEase: {}, sesCtx: { reEntry: false, lowStrain: false, guestGym: false }, sesCtxOpen: false, coachSetupOpen: false, liveAddQ: '', liveAddMuscle: 'All', lastAddDayId: null,
       pSearch: '', pMuscle: 'All', pEquip: 'All', pLift: null, pMetric: 'e1rm', pWin: 'all', pNode: null, pWeekMetric: 'sets',
       volOpen: true, openSetPlan: new Set(),
       arrScope: 'both', arrDay: 'all', arrTarget: 'both', undoArrange: null, lastAutoUndo: null, lastCrossUndo: null,
@@ -1342,7 +1358,7 @@
       const days = ['1','2','3'].map(l => ({ id: uid('d'), name: `Day ${l}`, weekday: null, sbdSlots: [], items: [] }));
       return {
         v: 8, id, username: name, onboarded: false,
-        profile: { displayName: name, unit: 'kg', bw: 74, weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], trainMode: 'hyp', isPowerlifter: false, sbdMode: 'auto', coachStyle: 'guided', fullAutoAcc: 'ai', fullAutoAccReps: 'auto', autoTuneAcc: false, strictAccDdp: false, sysSens: 1.0, autoRegLoad: false, restMode: 'auto', manualRestSec: 180, compDate: null, compName: '', ttpHistory: defTtpHistory() },
+        profile: { displayName: name, unit: 'kg', bw: 74, weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], trainMode: 'hyp', isPowerlifter: false, sbdMode: 'auto', coachStyle: 'guided', fullAutoAcc: 'ai', fullAutoAccReps: 'auto', autoTuneAcc: false, strictAccDdp: false, ramadanMode: 'off', sysSens: 1.0, autoRegLoad: false, restMode: 'auto', manualRestSec: 180, compDate: null, compName: '', ttpHistory: defTtpHistory() },
         sbdPrefs: { avoidSingles: false, fastSessions: false, volPref: 'Moderate', method: 'anchor', levers: { topReps: 1, topPos: 'fresh', progStyle: 'straight' }, autoExcluded: {}, autoFreqLock: {}, freq: { squat: 1, bench: 2, deadlift: 1, muscleup: 2, pullup: 2, dip: 2 } },
         sbdBaselines: defBase(),
         blockState: defBlockState(null, 'adaptive'),
@@ -1366,6 +1382,7 @@
       merged.fullAutoAccReps = (typeof rawProf?.fullAutoAccReps === 'string' && rawProf.fullAutoAccReps.trim()) ? rawProf.fullAutoAccReps.trim() : 'auto';
       merged.autoTuneAcc = !!rawProf?.autoTuneAcc;
       merged.strictAccDdp = !!rawProf?.strictAccDdp;
+      merged.ramadanMode = normRamadanMode(rawProf?.ramadanMode);
       merged.bw = (Number(rawProf?.bw) > 20) ? +Number(rawProf.bw).toFixed(1) : defaultBW(u);
       merged.autoRegLoad = !!rawProf?.autoRegLoad;
       merged.restMode = rawProf?.restMode === 'manual' ? 'manual' : 'auto';
@@ -1650,7 +1667,7 @@
       const now = Date.now(), sysSens = Number(U?.profile?.sysSens) || 1.0;
       const map = {};
       MUSCLES.forEach(m => {
-        map[m] = { muscle: m, pct: 100, status: 'Ready', hrsSince: null, estWindow: 0, hrsLeft: 0, driver: '', stacked: false };
+        map[m] = { muscle: m, pct: 100, status: 'Ready', hrsSince: null, estWindow: 0, hrsLeft: 0, driver: '', stacked: false, multiSet: false };
       });
 
       const allHist = (U?.history || []).map(s => ({ ts: new Date(s.date).getTime(), exercises: s.exercises || [] }))
@@ -1678,7 +1695,7 @@
       MUSCLES.forEach(m => {
         const baseHours = MUSCLE_BASE_HOURS[m] || 36;
         let remainingHours = 0, peakHours = 0, lastEventTs = null, lastTrainedHrs = null;
-        let stacked = false, lastAddedHrs = 0, topDriver = null;
+        let stacked = false, lastAddedHrs = 0, topDriver = null, lastSesEffSets = 0;
 
         replay.forEach(ses => {
           let sessionStim = 0, sesEffSets = 0, bestExStim = 0, bestExInfo = null;
@@ -1706,7 +1723,7 @@
             });
             if (exStim > 0) {
               sessionStim += exStim;
-              sesEffSets += sets.length * w;
+              let exEffS = 0; sets.forEach(st => { exEffS += setWeightFactor(st); }); sesEffSets += exEffS * w;
               if (exStim > bestExStim) {
                 bestExStim = exStim;
                 bestExInfo = { name: meta?.name || ex.name || 'Lift', tier: tierRaw, novel: isNovel };
@@ -1729,6 +1746,7 @@
           peakHours = Math.max(baseHours * sysSens, remainingHours);
           lastEventTs = ses.ts;
           lastAddedHrs = Math.round(addedHours);
+          lastSesEffSets = +sesEffSets.toFixed(2);
           lastTrainedHrs = Math.max(0, (now - ses.ts) / 36e5);
 
           if (bestExInfo) {
@@ -1753,7 +1771,8 @@
           hrsSince: lastTrainedHrs !== null ? Math.round(lastTrainedHrs) : null,
           estWindow: lastAddedHrs, hrsLeft,
           driver: (pct < 100 && topDriver) ? topDriver : '',
-          stacked: stacked && pct < 85
+          stacked: stacked && pct < 85,
+          multiSet: lastSesEffSets >= 1.75
         };
       });
       return map;
@@ -1812,12 +1831,17 @@
           why = 'Auto · Next Lift Transition';
         }
       }
+      if (getRamadanMode(U) === 'pre') {
+        sec += 30;
+        why += ' · Fasted cushion';
+      }
       sec = Math.min(300, Math.max(60, Math.round(sec / 15) * 15));
       return { sec, why };
     }
 
     function lastLog(liftId, ignoreSample = false) {
       for (const s of (U?.history || [])) {
+        if (s.guestGym) continue;
         if (ignoreSample && s.isSample) continue;
         const ex = (s.exercises || []).find(x => x.liftId === liftId && (x.sets || []).some(st => st.ctxTag !== 'miss'));
         if (ex) {
@@ -2358,7 +2382,7 @@
       const meta = findEx(liftId), usesBW = !!meta?.usesBW;
       const profU = userObj?.profile?.unit || 'kg';
       const tU = targetUnit || exUnit(meta || liftId, profU, userObj);
-      const hist = (userObj?.history || []).filter(s => !s.isSample).slice().sort((a, b) => new Date(a.date) - new Date(b.date));
+      const hist = (userObj?.history || []).filter(s => !s.isSample && !s.guestGym).slice().sort((a, b) => new Date(a.date) - new Date(b.date));
       const exposures = [];
 
       hist.forEach(s => {
@@ -2438,7 +2462,7 @@
       return { count: exposures.length, latest, prev, daysSinceLatest, layoffReturn, medRestSec, rushedRest, avgDrift, consecOvershoot, gainPct, stalled };
     }
 
-    function computeAccessoryTargets(it, ex, ready, sesBW, userObj = U, tuneOn = false) {
+    function computeAccessoryTargets(it, ex, ready, sesBW, userObj = U, tuneOn = false, sesCtx = null) {
       const cfg = getExLoadConfig(ex, userObj);
       const exU = exUnit(ex, userObj?.profile?.unit || 'kg', userObj);
       const { lo, hi } = parseRepRange(it.repRange);
@@ -2489,7 +2513,10 @@
       // Telemetry-Driven Dynamic Double Progression
       const recMap = (userObj === U) ? computeMuscleRecovery() : {};
       const localRec = recMap[ex.muscle] || null;
-      const localFatigued = !!(localRec && localRec.pct < 65);
+      const localFatigued = !!(localRec && localRec.pct < 50 && localRec.multiSet);
+      const sCtx = sesCtx || (userObj === U ? state.sesCtx : null) || {};
+      const ramMode = getRamadanMode(userObj);
+      const ctxReEntry = !!sCtx.reEntry, ctxLowStrain = !!sCtx.lowStrain, ctxRamPre = ramMode === 'pre';
       const readySuppressed = !!(ready && ready.status !== 'green');
       const prev2Sets = h.prev?.sets || [];
 
@@ -2516,8 +2543,9 @@
         if (needsBridge && prevR >= hi && prevR < effHi) bridged = true;
 
         let nextW = baseW, nextR = prevR, act = 'consolidate';
-        if (h.layoffReturn) {
-          act = 'layoff_hold';
+        if (h.layoffReturn || ctxReEntry || ctxLowStrain || ctxRamPre) {
+          nextR = Math.min(effHi, Math.max(lo, prevR));
+          act = ctxLowStrain ? 'low_strain' : ctxReEntry ? 're_entry' : ctxRamPre ? 'ramadan_pre' : 'layoff_hold';
         } else if (localFatigued || readySuppressed) {
           nextR = Math.min(effHi, Math.max(lo, prevR));
           act = 'recovery_hold';
@@ -2552,7 +2580,13 @@
         }
         if (i === 0) primaryAction = act;
         let rowEff = targetEff;
-        if (tuneOn && readySuppressed && !h.layoffReturn) {
+        if (ctxLowStrain) {
+          rowEff = et === 'RIR' ? snapHalf(Math.max(3.0, targetEff + 1.5), 0, 6) : snapHalf(Math.min(7.0, targetEff - 1.5), 4.5, 10);
+        } else if (ctxReEntry) {
+          rowEff = et === 'RIR' ? snapHalf(Math.min(4.0, targetEff + 1.0), 0, 6) : snapHalf(Math.max(6.0, targetEff - 1.0), 4.5, 10);
+        } else if (ctxRamPre) {
+          rowEff = et === 'RIR' ? snapHalf(Math.min(4.0, targetEff + 0.5), 0, 6) : snapHalf(Math.max(6.0, targetEff - 0.5), 4.5, 10);
+        } else if (tuneOn && readySuppressed && !h.layoffReturn) {
           const rDelta = (ready.status === 'red' || Number(ready.score) < 62) ? 1.0 : 0.5;
           rowEff = et === 'RIR' ? snapHalf(Math.min(4.0, targetEff + rDelta), 0, 6) : snapHalf(Math.max(5.5, targetEff - rDelta), 4.5, 10);
         }
@@ -2560,7 +2594,10 @@
       });
 
       let ddpNote = null;
-      if (h.layoffReturn) ddpNote = 'DDP · Returning after 14d+ gap — hold load';
+      if (ctxLowStrain) ddpNote = 'Low-Strain · Submax effort & held load (1-set kept)';
+      else if (ctxReEntry) ddpNote = 'Re-Entry · Eased +1 RIR & held load for comeback';
+      else if (ctxRamPre) ddpNote = 'Ramadan (Fasted) · Eased +0.5 RIR & held load';
+      else if (h.layoffReturn) ddpNote = 'DDP · Returning after 14d+ gap — hold load';
       else if (localFatigued) ddpNote = `DDP · Holding load (${ex.muscle} ${localRec.pct}% recovering)`;
       else if (readySuppressed && tuneOn) {
         const rDelta = (ready.status === 'red' || Number(ready.score) < 62) ? 1.0 : 0.5;
@@ -2687,14 +2724,17 @@
       });
 
       if (!aiActive) {
-        const tuneOnly = isAccAutoTuneOn(userObj, fullAutoOverride, keepAccOverride) && !ovr && !!(ready && ready.status !== 'green');
+        const sCtx = (userObj === U ? state.sesCtx : null) || {};
+        const ctxTrim = !ovr && !keepAccOverride && !!(sCtx.reEntry || sCtx.lowStrain || getRamadanMode(userObj) === 'pre');
+        const tuneOnly = (isAccAutoTuneOn(userObj, fullAutoOverride, keepAccOverride) && !ovr && !!(ready && ready.status !== 'green')) || ctxTrim;
         const trimmed = [];
         const kept = eligible.map(e => {
           const it = e.it, origSets = Array.isArray(it.setPlan) && it.setPlan.length ? it.setPlan.length : Math.max(1, Number(it.sets) || 1);
           let curSets = origSets, note = null;
-          if (tuneOnly && !it.pinned && ((ready.status === 'red' && curSets >= 2) || (ready.status === 'amber' && Number(ready.score) < 62 && curSets >= 3))) {
+          if (tuneOnly && !it.pinned && ((ctxTrim && curSets >= 2) || (ready?.status === 'red' && curSets >= 2) || (ready?.status === 'amber' && Number(ready.score) < 62 && curSets >= 3))) {
             curSets = Math.max(1, curSets - 1);
-            note = `Auto-Tune · Trimmed ${origSets}→${curSets} set${curSets === 1 ? '' : 's'} (${ready.status} readiness)`;
+            const whyCtx = sCtx.lowStrain ? 'Low-Strain' : sCtx.reEntry ? 'Re-Entry' : getRamadanMode(userObj) === 'pre' ? 'Ramadan Fasted' : `${ready.status} readiness`;
+            note = `Auto-Tune · Trimmed ${origSets}→${curSets} set${curSets === 1 ? '' : 's'} (${whyCtx})`;
             trimmed.push({ liftId: e.ex.id, name: e.ex.name, from: origSets, to: curSets });
           }
           const clone = { ...it, sets: curSets, aiAccNote: note };
@@ -2768,9 +2808,9 @@
           return;
         }
         const scored = scoreAccessoryPriority(it, ex, mode, todayCompMuscles, recMap, ready);
-        // 2) Severe local muscle fatigue (<50%) on unpinned accessory
+        // 2) Severe local muscle fatigue (<50% after multi-set work) on unpinned accessory
         const rec = recMap[ex.muscle];
-        if (!it.pinned && rec && rec.pct < 50 && (hasCompMode(userObj?.profile) || fatiguePressure || shortOnTime)) {
+        if (!it.pinned && rec && rec.pct < 50 && rec.multiSet && (hasCompMode(userObj?.profile) || fatiguePressure || shortOnTime)) {
           cut.push({ liftId: ex.id, name: ex.name, reason: `${ex.muscle} fatigued (${rec.pct}%)` });
           return;
         }
@@ -3043,7 +3083,7 @@
       if (!U?.days?.length) return { id: null, reason: '' };
       const tk = dateKey(), schedId = U.schedule?.[tk];
       if (schedId && U.days.some(d => d.id === schedId)) return { id: schedId, reason: 'Scheduled' };
-      const last = (U.history || [])[0];
+      const last = (U.history || []).find(s => !s.isFreestyle);
       if (last) {
         let idx = last.dayId ? U.days.findIndex(d => d.id === last.dayId) : -1;
         if (idx < 0 && last.dayName) {
@@ -3057,6 +3097,7 @@
     function histBestE1RM(liftId) {
       let best = null;
       (U?.history || []).forEach(s => {
+        if (s.guestGym) return;
         (s.exercises || []).forEach(ex => {
           if (ex.liftId !== liftId) return;
           (ex.sets || []).forEach(st => {
@@ -3103,7 +3144,7 @@
       if (!compKey || !userObj?.history?.length) return null;
       const meta = COMP_META[compKey], u = userObj?.profile?.unit || 'kg', mainId = SBD_MAIN[compKey];
       const curBW = userObj === U ? activeBW() : (Number(userObj?.profile?.bw) > 20 ? Number(userObj.profile.bw) : defaultBW(u));
-      const sorted = [...userObj.history].filter(s => !s.isSample && Number.isFinite(new Date(s.date).getTime())).sort((a, b) => new Date(b.date) - new Date(a.date));
+      const sorted = [...userObj.history].filter(s => !s.isSample && !s.guestGym && Number.isFinite(new Date(s.date).getTime())).sort((a, b) => new Date(b.date) - new Date(a.date));
       const collect = (onlyMain) => {
         const recs = [];
         for (const s of sorted) {
@@ -3778,7 +3819,7 @@
 
     // v1.8.1 Closed-Loop Telemetry Engine (5 passive signals + Miss/Tech/Grind + Raw vs Sleeves + Rolling BW)
     function analyzeLiftHistory(compKey, userObj = U) {
-      const hist = (userObj?.history || []).filter(s => !s.isSample).slice().sort((a, b) => new Date(a.date) - new Date(b.date));
+      const hist = (userObj?.history || []).filter(s => !s.isSample && !s.guestGym).slice().sort((a, b) => new Date(a.date) - new Date(b.date));
       const exposures = [];
       let delayedJointDelta = 0;
       hist.forEach((s, sIdx) => {
@@ -3931,7 +3972,7 @@
       const recent2WkGainPct = (last2WkExps.length >= 2 && last2WkExps[0].bestSys > 0)
         ? +(((last2WkExps[last2WkExps.length - 1].bestSys - last2WkExps[0].bestSys) / last2WkExps[0].bestSys) * 100).toFixed(2) : null;
       const last3Ses = (userObj?.history || []).filter(s => !s.isSample).slice(0, 3);
-      const recentBadReady = last3Ses.filter(s => s.readiness?.status === 'amber' || s.readiness?.status === 'red').length;
+      const recentBadReady = last3Ses.filter(s => !s.lowStrain && !s.sesCtx?.lowStrain && (s.readiness?.status === 'amber' || s.readiness?.status === 'red')).length;
       const durMins = last3Ses.map(s => Number(s.durationMin || (s.durationSec ? s.durationSec / 60 : 0))).filter(v => v > 5);
       const avgSessionMin = durMins.length ? Math.round(durMins.reduce((a, v) => a + v, 0) / durMins.length) : null;
       const cap = Number(userObj?.profile?.timeCap) || 60;
@@ -3970,7 +4011,9 @@
       const mildJoint = Object.entries(state.ci?.joints || {}).some(([jn, v]) => jointMatchesLift(jn, liftKey) && Number(v) >= 3.0 && Number(v) < 5.0);
       const recMap = (userObj === U) ? computeMuscleRecovery() : {};
       const localRec = recMap[ex?.muscle || 'Quads'] || null;
-      const localFatigued = !!(localRec && localRec.pct < 65);
+      const localWarn = !!(localRec && localRec.pct < 50 && localRec.multiSet);
+      const localFatigued = !!(localWarn && ((ready && ready.status !== 'green') || ctx.acceptLocalEase));
+      o.localRecAdvisory = (localWarn && !localFatigued) ? { muscle: ex?.muscle || 'Quads', pct: localRec.pct, driver: localRec.driver || '' } : null;
       const bwShift = usesBW && Math.abs(h.bwDeltaKg || 0) >= 1.5;
 
       // Hard Rail 1: Acute Joint-Watch Protective Swap (>= 5.0)
@@ -4302,15 +4345,51 @@
       const ex = findEx(waved.liftId);
       const liftKey = ex?.compKey;
       const origSets = Number(waved.sets) || 2;
-      // Coach runs first when enabled, then Readiness & Joint-Watch safety ceilings enforce on top
+      const isMU = !!(ex?.isBallistic || liftKey === 'muscleup');
+      const sCtx = slotCtx?.sesCtx || state.sesCtx || {};
+      const ramMode = slotCtx?.ramadanMode !== undefined ? normRamadanMode(slotCtx.ramadanMode) : getRamadanMode(U);
+
+      // Session Context Priority Overrides (Low-Strain & Re-Entry apply cleanly across all coach styles unless Override is ON)
+      if (sCtx.lowStrain) {
+        const o = { ...waved, adj: true, coachRule: 'low_strain', coachNote: 'Low-Strain · No heavy braced singles (submax ≤6.5 RPE)' };
+        o.topSingle = false; o.topReps = 0; o.topPos = 'fresh'; o.progStyle = 'straight';
+        o.sets = Math.max(1, Math.min(3, origSets - 1));
+        if (o.mode === '%Single' || o.mode === '%1RM') o.val = Math.min(Number(o.val) || 70, 70);
+        else o.val = snapHalf(Math.min(Number(o.val) || 6.0, 6.0), 4.5, 6.5);
+        return enforceLiftGuardrails(o);
+      }
+      if (sCtx.reEntry) {
+        const o = { ...waved, adj: true, coachRule: 're_entry', coachNote: 'Re-Entry · Eased comeback load & trimmed back-offs' };
+        if (slotTopReps(o) > 0) o.topRpe = snapHalf(Math.min(isMU ? 6.5 : 7.0, Math.max(6.0, (Number(o.topRpe) || 7.5) - 0.5)), 5.0, isMU ? 6.5 : 7.0);
+        o.sets = Math.max(1, origSets - 1);
+        if (o.mode === '%Single' || o.mode === '%1RM') o.val = Math.max(65, +(Number(o.val) - 5).toFixed(1));
+        else o.val = snapHalf(Math.min(6.0, Math.max(4.5, (Number(o.val) || 6.0) - 0.5)), 4.5, 6.0);
+        return enforceLiftGuardrails(o);
+      }
+
+      // Coach runs first when enabled, then Readiness, Ramadan & Joint-Watch safety ceilings enforce on top
       const adapted = evaluateAdaptiveSlot(liftKey, waved, ready, ovr, U, fullAutoOverride, slotCtx);
       const jointCap = !!(liftKey && ready.cappedPatterns.has(liftKey));
+      if (ramMode !== 'off') {
+        const ro = { ...adapted, adj: true };
+        const isPre = ramMode === 'pre';
+        if (slotTopReps(ro) > 0) {
+          const capR = isPre ? (isMU ? 6.5 : 7.0) : (isMU ? 7.0 : 7.5);
+          ro.topRpe = snapHalf(Math.min(capR, Number(ro.topRpe) || capR), 5.0, capR);
+        }
+        ro.sets = isPre ? Math.max(1, Math.min(2, origSets - 1)) : Math.max(1, origSets - 1);
+        if (ro.mode === '%Single' || ro.mode === '%1RM') ro.val = Math.max(65, +(Number(ro.val) - (isPre ? 5 : 2.5)).toFixed(1));
+        else ro.val = snapHalf(Math.min(isPre ? 5.5 : 6.0, Number(ro.val) || 5.5), 4.5, isPre ? 5.5 : 6.0);
+        ro.coachRule = ro.coachRule || 'ramadan';
+        ro.coachNote = isPre ? 'Ramadan (Fasted) · Polarized low-volume strength maintenance' : 'Ramadan (Post-Iftar) · Crisp strength maintenance';
+        if (ready.status === 'green' && !jointCap) return enforceLiftGuardrails(ro);
+        Object.assign(adapted, ro);
+      }
       if (ready.status === 'green' && !jointCap) {
         return adapted.coachNote ? enforceLiftGuardrails(adapted) : enforceLiftGuardrails({ ...adapted, adj: false });
       }
 
       const o = { ...adapted, adj: true };
-      const isMU = !!(ex?.isBallistic || liftKey === 'muscleup');
       const handledByCoach = ['joint', 'joint_asc', 'fatigue', 'acwr', 'tech', 'tech_var', 'miss', 'local_rec'].includes(adapted.coachRule);
 
       if (ready.status === 'amber') {
@@ -4946,7 +5025,7 @@
           ${(() => {
             const adaptedSlots = sbd.map((sl, si) => {
               const baseEx = findEx(sl.liftId), sKey = `${day.id}_${si}`;
-              const sCtx = { ...getSlotSessionContext(day, si, baseEx?.compKey, U), acceptVarId: state.acceptedVars?.[sKey] || null };
+              const sCtx = { ...getSlotSessionContext(day, si, baseEx?.compKey, U), acceptVarId: state.acceptedVars?.[sKey] || null, acceptLocalEase: !!state.acceptLocalEase?.[sKey] };
               return adjSlot(sl, ready, state.ovr, state.fullAutoToday, sCtx);
             });
             const sbdCards = sbd.map((sl, si) => {
@@ -4962,6 +5041,7 @@
                   </div>
                 </div>
                 ${ad.coachNote ? `<button type="button" class="coach-note coach-note-btn" onclick="openCoachReasonM('${escJs(ex?.compKey || baseEx?.compKey || '')}','${escJs(ad.coachNote)}','${escJs(ad.coachRule || '')}')"><span>✦ ${esc(ad.coachNote)}</span><span class="s0" style="opacity:0.7">›</span></button>` : ''}
+                ${ad.localRecAdvisory && !state.ovr ? `<div class="sub-flat rb" style="padding:6px 8px;gap:6px;background:var(--blue-soft);border-color:var(--ink)"><div class="mw0"><div style="font-size:10.5px;font-weight:800;color:var(--blue-d)">Advisory: ${esc(ad.localRecAdvisory.muscle)} ~${ad.localRecAdvisory.pct}% recovered</div><div class="dm" style="font-size:9.5px">${ad.localRecAdvisory.driver ? `After ${esc(ad.localRecAdvisory.driver)} · ` : ''}Optional — Green check-in stays in charge</div></div><button type="button" class="bxs b-white s0" onclick="togAcceptLocalEase('${escJs(day.id + '_' + si)}')">Ease Today</button></div>` : (state.acceptLocalEase?.[day.id + '_' + si] && !state.ovr ? `<div class="sub-flat rb" style="padding:5px 8px;gap:6px;background:var(--blue-soft)"><span class="dm" style="font-size:10px;font-weight:800;color:var(--blue-d)">✓ Easing lift for local muscle fatigue</span><button type="button" class="bxs b-blue s0" onclick="togAcceptLocalEase('${escJs(day.id + '_' + si)}')">Undo</button></div>` : '')}
                 ${ad.suggestedVar && !state.ovr ? `<div class="sub-flat rb" style="padding:6px 8px;gap:6px;background:var(--amb-soft);border-color:var(--ink)"><div class="mw0"><div style="font-size:10.5px;font-weight:800;color:var(--amb)">Optional Variation: ${esc(ad.suggestedVar.name)}</div><div class="dm" style="font-size:9.5px">${ad.suggestedVar.faultLabel ? `Targets ${esc(ad.suggestedVar.faultLabel)} · ` : ''}Last-resort suggestion (not mandatory)</div></div><button type="button" class="bxs ${ad.varAccepted ? 'b-blue' : 'b-white'} s0" onclick="togAcceptVar('${escJs(day.id + '_' + si)}','${escJs(ad.suggestedVar.liftId)}')">${ad.varAccepted ? 'Using Today ✓' : 'Use Today'}</button></div>` : ''}
                 <div class="g2" style="gap:6px">
                   <div class="sub-flat" style="padding:6px 8px"><div class="dm" style="font-size:9.5px">PLANNED</div><div class="mono" style="font-size:10.5px;font-weight:700;color:var(--slate)">${esc(pl)}</div></div>
@@ -5008,6 +5088,19 @@
       const lbl = document.getElementById('jv_' + idx);
       if (lbl) { lbl.textContent = `${v.toFixed(1)}/10`; lbl.style.color = v >= 5 ? 'var(--red)' : v >= 3 ? 'var(--amb)' : 'var(--mint)'; }
       updateReadinessDOM();
+    }
+    function togAcceptLocalEase(slotKey) {
+      if (!state.acceptLocalEase) state.acceptLocalEase = {};
+      if (state.acceptLocalEase[slotKey]) delete state.acceptLocalEase[slotKey];
+      else state.acceptLocalEase[slotKey] = true;
+      updateReadinessDOM();
+    }
+    function togSesCtx(key) {
+      if (!state.sesCtx) state.sesCtx = { reEntry: false, lowStrain: false, guestGym: false };
+      state.sesCtx[key] = !state.sesCtx[key];
+      if (key === 'lowStrain' && state.sesCtx.lowStrain) state.sesCtx.reEntry = false;
+      if (key === 'reEntry' && state.sesCtx.reEntry) state.sesCtx.lowStrain = false;
+      renderKeepScroll(null);
     }
     function togAcceptVar(slotKey, varId) {
       if (!state.acceptedVars) state.acceptedVars = {};
@@ -5194,13 +5287,36 @@
         </section>
 
         <section class="card col">
-          <div class="rb">
-            <div><h2 class="h2">Today's Session</h2><div class="dm">Pick any day or schedule ahead on Calendar.</div></div>
-            <div class="row s0" style="gap:5px">
-              <button class="bxs b-white" onclick="openCalendarM()">📅 Calendar</button>
-              <button class="bxs b-blue-p" onclick="goTab('program')">Plan →</button>
+          ${(() => {
+            const gapD = daysSinceLastRealSession(U);
+            const sCtx = state.sesCtx || { reEntry: false, lowStrain: false, guestGym: false };
+            const activeCtxCnt = [sCtx.reEntry, sCtx.lowStrain, sCtx.guestGym].filter(Boolean).length;
+            const ramMode = getRamadanMode(U);
+            return `<div class="rb">
+              <div><h2 class="h2">Today's Session</h2><div class="dm">Pick any day or start Freestyle off-program.</div></div>
+              <div class="row s0" style="gap:5px">
+                <button class="bxs ${activeCtxCnt ? 'b-blue' : 'b-white'}" onclick="state.sesCtxOpen=!state.sesCtxOpen;renderKeepScroll(null)" title="Re-Entry, Low-Strain, or Guest Gym">${activeCtxCnt ? `Context (${activeCtxCnt})` : 'Context'}</button>
+                <button class="bxs b-white" onclick="openCalendarM()">📅</button>
+              </div>
             </div>
-          </div>
+            ${gapD !== null && gapD >= 4 && !sCtx.reEntry ? `<div class="sub-blue rb" style="padding:7px 10px;gap:6px">
+              <span style="font-size:11px;font-weight:800;color:var(--blue-d)">Returning after ${Math.round(gapD)}d off (illness or break)?</span>
+              <button class="bxs b-blue s0" onclick="togSesCtx('reEntry')">Re-Entry</button>
+            </div>` : ''}
+            ${(state.sesCtxOpen || activeCtxCnt > 0) ? `<div class="sub-flat col" style="gap:6px;padding:8px 10px">
+              <div class="rb"><span class="dm" style="font-size:10px;font-weight:900;text-transform:uppercase">Session Context (Today Only)</span>${state.sesCtxOpen ? `<button class="dm" style="font-size:10px;font-weight:800" onclick="state.sesCtxOpen=false;renderKeepScroll(null)">Hide ▴</button>` : ''}</div>
+              <div class="rw" style="gap:5px">
+                <button class="bxs ${sCtx.reEntry ? 'b-blue' : 'b-white'}" onclick="togSesCtx('reEntry')">${sCtx.reEntry ? '✓ ' : ''}Re-Entry</button>
+                <button class="bxs ${sCtx.lowStrain ? 'b-amb-p' : 'b-white'}" onclick="togSesCtx('lowStrain')">${sCtx.lowStrain ? '✓ ' : ''}Low-Strain</button>
+                <button class="bxs ${sCtx.guestGym ? 'b-mint-p' : 'b-white'}" onclick="togSesCtx('guestGym')">${sCtx.guestGym ? '✓ ' : ''}Guest Gym</button>
+              </div>
+              <div class="dm" style="font-size:10px">${sCtx.lowStrain ? 'Migraine / under-fueled: removes heavy braced singles, keeps work submax & shielded.' : sCtx.reEntry ? 'Illness / break comeback: eases loads & shields session from progress metrics.' : sCtx.guestGym ? 'New gym equipment: logs workout & recovery without skewing home DDP or PRs.' : 'Optional 1-session overrides for illness comebacks, migraines/low fuel, or visiting a new gym.'}</div>
+            </div>` : ''}
+            ${ramMode !== 'off' ? `<div class="sub-white rb" style="padding:7px 10px;background:var(--amb-soft);gap:6px">
+              <div class="mw0"><div style="font-size:11px;font-weight:900;color:var(--amb)">🌙 Ramadan Mode · ${ramMode === 'pre' ? 'Fasted / Pre-Iftar' : 'Post-Iftar'}</div><div class="dm" style="font-size:10px">Strength maintenance · Auto Block paused · Progress shielded</div></div>
+              <button class="bxs b-white s0" onclick="state.coachSetupOpen=true;goTab('program')">Edit</button>
+            </div>` : ''}`;
+          })()}
           <div class="pills nosb">${U.days.map(d => {
             const isAuto = d.id === autoPick.id && autoPick.reason;
             return `<button class="pill ${d.id === state.dayId ? 'on' : ''}" style="min-height:46px;padding:6px 13px;text-align:left" onclick="state.dayId='${d.id}';state.dayManual=true;render()">
@@ -5208,6 +5324,10 @@
               <div class="mono" style="font-size:10px;opacity:.9">${esc(formatDaySummary(d, 'lift'))}</div>
             </button>`;
           }).join('')}
+            <button class="pill hi" style="min-height:46px;padding:6px 13px;text-align:left;border-style:dashed" onclick="startFreestyleSes()">
+              <div style="font-weight:900;font-size:12.5px">+ Freestyle</div>
+              <div class="mono" style="font-size:10px;opacity:.85">Off-program</div>
+            </button>
           </div>
           ${autoBlk ? `
             <div class="sub-blue rb" style="padding:9px 11px">
@@ -5284,7 +5404,7 @@
       sbd.forEach((sl, si) => {
         const baseEx = findEx(sl.liftId) || BASE_EX[0];
         const sKey = `${day.id}_${si}`;
-        const sCtx = { ...getSlotSessionContext(day, si, baseEx.compKey, U), acceptVarId: state.acceptedVars?.[sKey] || null };
+        const sCtx = { ...getSlotSessionContext(day, si, baseEx.compKey, U), acceptVarId: state.acceptedVars?.[sKey] || null, acceptLocalEase: !!state.acceptLocalEase?.[sKey], sesCtx: { ...(state.sesCtx || {}) } };
         const ad = adjSlot(sl, ready, state.ovr, state.fullAutoToday, sCtx);
         const ex = findEx(ad.liftId) || baseEx, sug = suggestSlotW(ad, sesBW), last = lastLog(ex.id);
         const defSeed = ex.usesBW ? 0 : (u === 'lb' ? 135 : 60);
@@ -5334,7 +5454,7 @@
         const et = it.effortType || 'RIR';
         const isUni = !!(it.unilateral && supportsUnilateral(ex));
         const tuneAccNow = isAccAutoTuneOn(U, state.fullAutoToday, state.keepAccToday) && !state.ovr;
-        const ddp = computeAccessoryTargets(it, ex, ready, sesBW, U, tuneAccNow);
+        const ddp = computeAccessoryTargets(it, ex, ready, sesBW, U, tuneAccNow, state.sesCtx);
         const baseRows = ddp.rows;
         const sets = isUni
           ? baseRows.flatMap(b => [
@@ -5353,16 +5473,111 @@
         });
       });
       if (isAutoBlock()) seedBlockBaselines();
+      const activeCtx = { reEntry: !!state.sesCtx?.reEntry, lowStrain: !!state.sesCtx?.lowStrain, guestGym: !!state.sesCtx?.guestGym };
+      const ramMode = getRamadanMode(U);
       U.activeSession = {
         id: uid('s'), dayId: day.id, dayName: day.name, block: currentBlockTag(),
         blockNum: isAutoBlock() ? (U.blockState?.blockNum || 1) : null,
         bw: sesBW,
+        isFreestyle: false,
+        guestGym: activeCtx.guestGym,
+        lowStrain: activeCtx.lowStrain,
+        sesCtx: activeCtx,
+        ramadanMode: ramMode !== 'off' ? ramMode : null,
+        badContext: (activeCtx.reEntry || activeCtx.lowStrain || ramMode !== 'off') ? true : undefined,
         started: new Date().toISOString(),
         readiness: (sbd.length || state.optCI) ? { status: ready.status, score: ready.score, ovr: state.ovr, ci: JSON.parse(JSON.stringify(state.ci)) } : null,
         exercises: exs
       };
       ensureLiveClock();
-      save(); render(); toast(`${day.name} started`, 'mint');
+      save(); render(); scrollTopNow(); toast(`${day.name} started`, 'mint');
+    }
+
+    function startFreestyleSes() {
+      const sesBW = activeBW(), ramMode = getRamadanMode(U);
+      const activeCtx = { reEntry: !!state.sesCtx?.reEntry, lowStrain: !!state.sesCtx?.lowStrain, guestGym: !!state.sesCtx?.guestGym };
+      U.activeSession = {
+        id: uid('s'), dayId: null, dayName: 'Freestyle', block: 'Freestyle',
+        blockNum: null, bw: sesBW,
+        isFreestyle: true,
+        guestGym: activeCtx.guestGym,
+        lowStrain: activeCtx.lowStrain,
+        sesCtx: activeCtx,
+        ramadanMode: ramMode !== 'off' ? ramMode : null,
+        badContext: (activeCtx.reEntry || activeCtx.lowStrain || ramMode !== 'off') ? true : undefined,
+        started: new Date().toISOString(),
+        readiness: state.optCI ? { status: evalReadiness().status, score: evalReadiness().score, ovr: state.ovr, ci: JSON.parse(JSON.stringify(state.ci)) } : null,
+        exercises: []
+      };
+      ensureLiveClock();
+      save(); render(); scrollTopNow();
+      toast('Freestyle session started — tap + Add Exercise', 'mint');
+      openLiveAddExM();
+    }
+
+    function renderLiveAddExList() {
+      const q = (state.liveAddQ || '').trim().toLowerCase(), mf = state.liveAddMuscle || 'All';
+      const filt = allEx().filter(ex => {
+        const mw = getMuscleWeights(ex);
+        if (mf !== 'All' && !(mw[mf] >= 0.5)) return false;
+        if (q && !ex.name.toLowerCase().includes(q) && !ex.muscle.toLowerCase().includes(q) && !(ex.region || '').toLowerCase().includes(q)) return false;
+        return true;
+      }).slice(0, 60);
+      if (!filt.length) return '<div class="empty">No matching exercises found.</div>';
+      return filt.map(c => `<button type="button" class="sub-white rb bf" style="padding:9px 11px;text-align:left" onclick="addLiveExercise('${escJs(c.id)}')">
+        <div class="mw0"><div class="h3 tr">${esc(c.name)}</div><div class="dm">${esc(c.region || c.muscle)} · ${esc(c.equip)}${!c.isComp && getExResProfile(c) ? ` · ${esc(resProfileLabel(getExResProfile(c)))}` : ''}</div></div>
+        <span class="bxs b-blue-p s0">+ Add</span>
+      </button>`).join('');
+    }
+    function handleLiveAddSearch(val) {
+      state.liveAddQ = val;
+      const box = document.getElementById('live-add-list');
+      if (box) box.innerHTML = renderLiveAddExList();
+    }
+    function setLiveAddMuscle(m) {
+      state.liveAddMuscle = m;
+      document.querySelectorAll('#live-add-ms .pill').forEach(b => b.classList.toggle('hi', b.dataset.v === m));
+      const box = document.getElementById('live-add-list');
+      if (box) box.innerHTML = renderLiveAddExList();
+    }
+    function openLiveAddExM() {
+      if (!U?.activeSession) return;
+      state.liveAddQ = ''; state.liveAddMuscle = 'All';
+      openM(`<div class="mhead"><div class="mw0"><h3 class="h2">Add Exercise to Session</h3><div class="dm">Today only · does not alter your saved Program</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <div class="mbody">
+          <input class="inp ism" type="search" autocomplete="off" placeholder="Search any lift or muscle..." oninput="handleLiveAddSearch(this.value)" />
+          <div id="live-add-ms" class="pills nosb">${['All', ...MUSCLES].map(m => `<button type="button" class="pill ${m === 'All' ? 'hi' : ''}" data-v="${esc(m)}" onclick="setLiveAddMuscle('${escJs(m)}')">${m}</button>`).join('')}</div>
+          <div id="live-add-list" class="col" style="gap:7px;max-height:340px;overflow-y:auto">${renderLiveAddExList()}</div>
+        </div>
+        <div class="mfoot"><button class="btn bsm b-white" onclick="closeM()">Done</button></div>`);
+    }
+    function addLiveExercise(liftId) {
+      const ses = U?.activeSession, ex = findEx(liftId);
+      if (!ses || !ex) return;
+      const u = U.profile.unit, sesBW = activeBW(ses), isComp = !!ex.isComp;
+      const lCfg = !isComp ? getExLoadConfig(ex) : { loadType: null, unit: u };
+      const exU = !isComp ? lCfg.unit : u;
+      const last = lastLog(ex.id);
+      const defW = ex.usesBW ? 0 : (isComp ? (u === 'lb' ? 135 : 60) : (lCfg.loadType === 'pin' ? (exU === 'lb' ? 40 : 20) : (exU === 'lb' ? 50 : 25)));
+      let seedW = last?.best?.weight != null ? ((!isComp && !ex.usesBW) ? roundEquipLoad(convertUnitVal(last.best.weight, last.unit || u, exU), ex, exU) : last.best.weight) : defW;
+      if (isComp && !last) {
+        const rm = anchor1RM(ex.compKey);
+        if (rm !== null && (ex.usesBW || rm > 0)) seedW = ex.usesBW ? roundBeltLoad((sesBW + rm) * 0.78 - sesBW, u) : roundLoad(rm * 0.78, u);
+      }
+      const et = isComp ? 'RPE' : 'RIR';
+      const defR = isComp ? (ex.isBallistic ? 2 : 3) : 8;
+      const defE = isComp ? (ses.lowStrain ? 6.0 : 7.0) : (ses.lowStrain ? 3.0 : 1.0);
+      const isUni = !isComp && isDefaultUnilateral(ex);
+      const baseSet = { w: seedW, r: defR, e: defE, planW: seedW, planR: defR, planE: defE, dn: false, top: false, topPos: null, pr: false, custom: false, equipTags: [], equipTag: null, ctxTag: null, side: null };
+      const sets = isUni ? [{ ...baseSet, side: 'L' }, { ...baseSet, side: 'R' }] : [baseSet];
+      ses.exercises.push({
+        liftId: ex.id, name: ex.name, isSbd: isComp, isComp, compKey: ex.compKey || null, usesBW: !!ex.usesBW, isBallistic: !!ex.isBallistic, unilateral: isUni,
+        unit: exU, loadType: lCfg.loadType || null, coachNote: ses.isFreestyle ? 'Freestyle · Off-program lift' : null, coachRule: null, crossAdj: false,
+        muscle: ex.muscle, secMuscle: ex.secMuscle || null, region: ex.region, equip: ex.equip, cenMult: ex.cenMult || 0.75, eimdTier: ex.eimdTier || 'Mod',
+        ss: null, etype: et, spec: isComp ? `Freestyle (${et})` : `1×${defR} @ ${defE} ${et}${isUni ? ' · L/R' : ''}`, warmW: seedW, warmOpen: false, autoSug: null, sets
+      });
+      save(); closeM(); renderKeepScroll(null);
+      toast(`Added ${ex.name}`, 'mint');
     }
 
     function openLiveBwM() {
@@ -5565,7 +5780,7 @@
         </section>
 
         <section class="card rb" style="padding:11px 14px;flex-wrap:wrap">
-          <div class="row mw0" style="gap:5px;flex-wrap:wrap"><span class="h2 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.block)}</span>${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()}</span>` : ''}${showBW ? `<button class="bw-pill" data-live-act="bw" title="Edit today's bodyweight">BW ${sesBW}${u} ✎</button>` : ''}</div>
+          <div class="row mw0" style="gap:5px;flex-wrap:wrap"><span class="h2 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.block)}</span>${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()}</span>` : ''}${s.guestGym ? '<span class="tag t-mint">🏢 Guest Gym</span>' : ''}${s.sesCtx?.lowStrain ? '<span class="tag t-amb">Low-Strain</span>' : ''}${s.sesCtx?.reEntry ? '<span class="tag t-blue">Re-Entry</span>' : ''}${s.ramadanMode ? `<span class="tag t-amb">🌙 ${s.ramadanMode === 'pre' ? 'Fasted' : 'Post-Iftar'}</span>` : ''}${showBW ? `<button class="bw-pill" data-live-act="bw" title="Edit today's bodyweight">BW ${sesBW}${u} ✎</button>` : ''}</div>
           <div class="row s0" style="gap:5px">
             <button class="bxs ${U.profile.autoRegLoad ? 'b-mint-p' : 'b-white'}" data-live-act="autoreg-tog" title="Automatically apply standard autoregulation load adjustments">Auto-Adjust: ${U.profile.autoRegLoad ? 'ON' : 'OFF'}</button>
             <button class="bxs b-blue-p mono" data-live-act="timer-open">⏱ ${fmtT(tm.rem)}</button>
@@ -5574,9 +5789,10 @@
 
         <div id="live-cross-banner">${renderCrossRippleBanner()}</div>
 
-        ${s.exercises.map((ex, ei) => renderLiveExerciseCard(ex, ei)).join('')}
+        ${!s.exercises.length ? `<div class="empty">Freestyle session ready — tap <strong>+ Add Exercise</strong> below to start logging.</div>` : s.exercises.map((ex, ei) => renderLiveExerciseCard(ex, ei)).join('')}
 
         <section class="card col">
+          <button class="btn bsm b-blue-p bf" data-live-act="live-add-ex">+ Add Exercise</button>
           <button id="live-fin-btn" class="btn b-blue bf" data-live-act="fin">Finish &amp; Save Session (${tot.dn} Sets)</button>
           <button class="btn bsm b-red-p bf" data-live-act="disc">Discard Active Session</button>
         </section>`;
@@ -5612,6 +5828,7 @@
         else if (act === 'cross-apply') applyCrossRipple();
         else if (act === 'cross-dismiss') dismissCrossRipple();
         else if (act === 'timer-open') { tm.open = !tm.open; renderTm(); }
+        else if (act === 'live-add-ex') openLiveAddExM();
         else if (act === 'fin') finSes();
         else if (act === 'disc') discSes();
       });
@@ -6308,8 +6525,8 @@
           s.pr = false;
         } else {
           const curE1 = calcE1RM(s.w, s.r, s.e, e.etype, isComp, usesBW, bw, e.liftId);
-          const prevBest = histBestE1RM(e.liftId);
-          s.pr = prevBest !== null && curE1 > prevBest;
+          const prevBest = ses.guestGym ? null : histBestE1RM(e.liftId);
+          s.pr = !ses.guestGym && prevBest !== null && curE1 > prevBest;
           if (s.pr) toast(`🏆 NEW PR on ${e.name}! e1RM ${fmtBeltWeight(curE1, usesBW, u, true)}`, 'amb');
         }
       } else {
@@ -6397,7 +6614,7 @@
             reps: Number(x.r) || 1, effort: Number(x.e), targetRpe: planRpe, loggedAt: x.loggedAt || null,
             top: !!x.top, topPos: x.top ? (x.topPos || 'fresh') : null, cluster: !!x.cluster, asc: !!x.asc,
             ddpAction: x.ddpAction || null,
-            side: isUniSide(x) ? x.side : null, pr: (isMiss || cTag === 'grind' || cTag === 'tech') ? false : !!x.pr, equipTags: eqTags, equipTag: eqTag, ctxTag: cTag, techFault: fTag,
+            side: isUniSide(x) ? x.side : null, pr: (s.guestGym || isMiss || cTag === 'grind' || cTag === 'tech') ? false : !!x.pr, equipTags: eqTags, equipTag: eqTag, ctxTag: cTag, techFault: fTag,
             e1rm: isMiss ? 0 : calcE1RM(x.w, x.r, x.e, ex.etype, isComp, usesBW, sesBW, ex.liftId),
             localLoad: +(ld.local * wf).toFixed(2), centralLoad: +(ld.central * wf).toFixed(2)
           };
@@ -6415,14 +6632,18 @@
       const rec = {
         id: s.id, date: new Date().toISOString(), dayId: s.dayId, dayName: s.dayName,
         blockTag: s.block, blockNum: s.blockNum || null, unit: U.profile.unit, bw: sesBW,
+        isFreestyle: !!s.isFreestyle, guestGym: !!s.guestGym, lowStrain: !!s.lowStrain,
+        sesCtx: s.sesCtx ? { ...s.sesCtx } : null, ramadanMode: s.ramadanMode || null,
+        badContext: s.badContext === true ? true : undefined,
         durationSec: durSec, durationMin: Math.max(1, Math.round(durSec / 60)),
         readiness: s.readiness, totalSets: savedSets, totalLocal: tot.loc, totalCentral: tot.cen, exercises: logged
       };
       U.history.unshift(rec); U.activeSession = null; clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; tm.open = false; state.ovr = false; state.fullAutoToday = false; state.keepAccToday = false;
+      state.sesCtx = { reEntry: false, lowStrain: false, guestGym: false }; state.sesCtxOpen = false; state.acceptLocalEase = {}; state.acceptedVars = {};
       state.dayManual = false; state.dayId = pickAutoDay().id;
 
       let rolledBlockNum = null;
-      if (isAutoBlock()) {
+      if (isAutoBlock() && !rec.isFreestyle && !isRamadanActive(U)) {
         if (!U.blockState) U.blockState = defBlockState(U.sbdBaselines, U.profile.coachStyle);
         recordBlockPeaks(rec, U);
         recordBlockExecution(rec, U);
@@ -6479,11 +6700,11 @@
           }
         }
       }
-      save(); state.tab = 'progress'; render(); window.scrollTo({ top: 0, behavior: 'instant' }); toast(`Saved ${rec.dayName}${rec.durationSec ? ` · Finished in ${fmtDuration(rec.durationSec)}` : ''}`, 'mint');
+      save(); state.tab = 'progress'; render(); scrollTopNow(); toast(`Saved ${rec.dayName}${rec.durationSec ? ` · Finished in ${fmtDuration(rec.durationSec)}` : ''}`, 'mint');
       if (rolledBlockNum != null) setTimeout(() => openBlockSummaryM(rolledBlockNum, false), 220);
       else setTimeout(() => openSessionWrapModal(rec), 180);
     }
-    const discSes = () => ask({ title: 'Discard Session?', body: 'Unsaved sets will be lost.', ok: 'Discard', danger: true, onOk: () => { U.activeSession = null; clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; tm.open = false; state.fullAutoToday = false; state.keepAccToday = false; save(); render(); } });
+    const discSes = () => ask({ title: 'Discard Session?', body: 'Unsaved sets will be lost.', ok: 'Discard', danger: true, onOk: () => { U.activeSession = null; clrTm(); if (liveClockIid) { clearInterval(liveClockIid); liveClockIid = null; } tm.run = false; tm.endAt = null; tm.open = false; state.fullAutoToday = false; state.keepAccToday = false; state.sesCtx = { reEntry: false, lowStrain: false, guestGym: false }; state.sesCtxOpen = false; save(); render(); scrollTopNow(); } });
 
     /* =====================================================================
        7B. END-OF-BLOCK COACHING REVIEW MODAL & FLEXIBLE TRAINING CALENDAR
@@ -7025,7 +7246,24 @@
             </div>
             ${renderModeSelector(mode, 'setTrainMode')}
           </div>
-          ${!showComp ? `<div class="sub-flat col" style="gap:7px"><div class="rb" style="gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Accessory Dynamic Double Progression</div><div class="dm" style="font-size:10.5px">Auto-scales accessory reps &amp; load from past telemetry, local recovery &amp; machine steps</div></div><button type="button" class="bxs ${isAccDdpActive(U) ? 'b-blue' : 'b-white'} s0" onclick="togHypAccDdp()">${isAccDdpActive(U) ? 'DDP: ON ✓' : 'DDP: OFF'}</button></div><div class="rb" style="padding-top:6px;border-top:1px dashed #CBD5E1;gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Readiness Auto-Tune Accessories</div><div class="dm" style="font-size:10px">Optional: eases accessory RIR/sets on Amber or Red readiness (1-set lifts never dropped)</div></div><button type="button" class="bxs ${p.autoTuneAcc ? 'b-blue' : 'b-white'} s0" onclick="togAutoTuneAcc()">${p.autoTuneAcc ? 'Auto-Tune: ON ✓' : 'Auto-Tune: OFF'}</button></div></div>` : ''}
+          ${!showComp ? (() => {
+            const ramM = getRamadanMode(U);
+            const sumTxt = [isAccDdpActive(U) ? 'DDP: ON' : 'DDP: OFF', p.autoTuneAcc ? 'Auto-Tune' : null, ramM !== 'off' ? `🌙 Ramadan (${ramM === 'pre' ? 'Fasted' : 'Post-Iftar'})` : null].filter(Boolean).join(' · ');
+            return `<div class="sub-white col" style="gap:8px;padding:10px 11px">
+              <button type="button" class="rb bf" style="text-align:left" onclick="state.coachSetupOpen=!state.coachSetupOpen;renderKeepScroll()">
+                <div class="mw0"><div class="h3">Coach Setup</div><div class="dm tr">${esc(sumTxt)}</div></div>
+                <span class="mono dm s0">${state.coachSetupOpen ? 'Hide ▴' : 'Open ▾'}</span>
+              </button>
+              ${state.coachSetupOpen ? `<div class="col" style="gap:7px;padding-top:6px;border-top:1px dashed #CBD5E1">
+                <div class="rb" style="gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Accessory DDP</div><div class="dm" style="font-size:10px">Auto-scales accessory reps &amp; load from telemetry</div></div><button type="button" class="bxs ${isAccDdpActive(U) ? 'b-blue' : 'b-white'} s0" onclick="togHypAccDdp()">${isAccDdpActive(U) ? 'DDP: ON ✓' : 'DDP: OFF'}</button></div>
+                <div class="rb" style="padding-top:6px;border-top:1px dashed #CBD5E1;gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Readiness Auto-Tune Accessories</div><div class="dm" style="font-size:10px">Optional: eases accessories on Amber/Red readiness (1-set kept)</div></div><button type="button" class="bxs ${p.autoTuneAcc ? 'b-blue' : 'b-white'} s0" onclick="togAutoTuneAcc()">${p.autoTuneAcc ? 'ON ✓' : 'OFF'}</button></div>
+                <div class="col" style="gap:5px;padding-top:6px;border-top:1px dashed #CBD5E1">
+                  <div class="rb"><span class="h3" style="font-size:12px">🌙 Ramadan / Fasting Mode</span><span class="tag ${ramM !== 'off' ? 't-amb' : ''}">${ramM === 'pre' ? 'Fasted' : ramM === 'post' ? 'Post-Iftar' : 'Off'}</span></div>
+                  <div class="seg seg3" style="padding:3px"><button type="button" class="sb ${ramM === 'off' ? 'on' : ''}" style="min-height:28px;font-size:10.5px" onclick="setRamadanMode('off')">Off</button><button type="button" class="sb ${ramM === 'pre' ? 'on' : ''}" style="min-height:28px;font-size:10.5px" onclick="setRamadanMode('pre')">Pre-Iftar</button><button type="button" class="sb ${ramM === 'post' ? 'on' : ''}" style="min-height:28px;font-size:10.5px" onclick="setRamadanMode('post')">Post-Iftar</button></div>
+                </div>
+              </div>` : ''}
+            </div>`;
+          })() : ''}
 
           ${showComp ? `
             <div class="sub-blue rb">
@@ -7085,8 +7323,22 @@
               ${freqFlags.length ? `<div class="rw" style="margin-top:2px">${freqFlags.map(f => `<span class="tag ${f.tone === 'r' ? 't-red' : 't-amb'}" style="border:1.5px solid var(--ink);border-radius:9px">${esc(f.txt)}</span>`).join('')}</div>` : ''}
             </div>`}
 
-            ${p.sbdMode === 'auto' ? `
-              <div class="sub-white col" style="gap:7px;padding:9px 11px">
+            ${p.sbdMode === 'auto' ? (() => {
+              const ramM = getRamadanMode(U);
+              const mName = SBD_METHODS.find(x => x.id === pr.method)?.name?.split(' ')[0] || 'Anchor';
+              const styleLbl = coachStyle === 'full' ? 'Full Auto' : coachStyle === 'guided' ? 'Guided' : 'Strict';
+              const accLbl = coachStyle === 'full' ? (p.fullAutoAcc === 'keep' ? 'Keep Acc' : 'AI Acc') : (p.autoTuneAcc ? 'Auto-Tune Acc' : 'DDP');
+              const setupSum = [styleLbl, coachStyle === 'full' ? '4-Lever AI' : mName, accLbl, ramM !== 'off' ? `🌙 Ramadan (${ramM === 'pre' ? 'Fasted' : 'Post-Iftar'})` : null].filter(Boolean).join(' · ');
+              return `<div class="sub-white col" style="gap:9px;padding:10px 11px">
+                <button type="button" class="rb bf" style="text-align:left" onclick="state.coachSetupOpen=!state.coachSetupOpen;renderKeepScroll()">
+                  <div class="mw0">
+                    <div class="row" style="gap:6px"><span class="h3">Coach Setup</span><span class="wave-pill ${tp.active ? tp.tone : getWaveMeta(U.blockState?.weekNum, U.blockState).tone}">${esc(tp.active ? tp.tag : getWaveMeta(U.blockState?.weekNum, U.blockState).tag)}</span></div>
+                    <div class="dm tr" style="margin-top:2px">${esc(setupSum)}</div>
+                  </div>
+                  <span class="mono dm s0">${state.coachSetupOpen ? 'Hide ▴' : 'Open ▾'}</span>
+                </button>
+                ${state.coachSetupOpen ? `<div class="col" style="gap:9px;padding-top:7px;border-top:1px dashed #CBD5E1">
+              <div class="sub-flat col" style="gap:7px;padding:9px 11px">
                 <div class="rb">
                   <div class="mw0">
                     <div class="row" style="gap:6px"><span class="dm" style="font-size:9.5px;font-weight:800;text-transform:uppercase">${tp.active ? 'Meet-Prep Taper' : 'Active Block Cycle'}</span><span class="wave-pill ${tp.active ? tp.tone : getWaveMeta(U.blockState?.weekNum, U.blockState).tone}">${esc(tp.active ? tp.tag : getWaveMeta(U.blockState?.weekNum, U.blockState).tag)}</span></div>
@@ -7139,6 +7391,16 @@
                 })() : `<div class="col" style="gap:6px;padding-top:6px;border-top:1px dashed #CBD5E1"><div class="dm" style="font-size:10px;color:var(--mint);font-weight:800">✓ Accessory Dynamic Double Progression (DDP) active</div><div class="rb" style="gap:8px"><div class="mw0"><div class="h3" style="font-size:12px">Auto-Tune Accessories</div><div class="dm" style="font-size:10px">Optional: eases accessories on low readiness or main-lift disruption (1-set lifts never dropped)</div></div><button type="button" class="bxs ${p.autoTuneAcc ? 'b-blue' : 'b-white'} s0" onclick="togAutoTuneAcc()">${p.autoTuneAcc ? 'ON ✓' : 'OFF'}</button></div></div>`}
               </div>
 
+              <div class="sub-flat col" style="gap:6px">
+                <div class="rb"><span class="h3">🌙 Ramadan / Fasting Mode</span><span class="tag ${ramM !== 'off' ? 't-amb' : ''}">${ramM === 'pre' ? 'Fasted / Pre-Iftar' : ramM === 'post' ? 'Post-Iftar' : 'Off'}</span></div>
+                <div class="seg seg3" style="padding:3px">
+                  <button type="button" class="sb ${ramM === 'off' ? 'on' : ''}" style="min-height:28px;font-size:10.5px" onclick="setRamadanMode('off')">Off</button>
+                  <button type="button" class="sb ${ramM === 'pre' ? 'on' : ''}" style="min-height:28px;font-size:10.5px" onclick="setRamadanMode('pre')">Pre-Iftar</button>
+                  <button type="button" class="sb ${ramM === 'post' ? 'on' : ''}" style="min-height:28px;font-size:10.5px" onclick="setRamadanMode('post')">Post-Iftar</button>
+                </div>
+                <div class="dm" style="font-size:10px">Optional month-long maintenance: pauses Auto Block, keeps comp work crisp &amp; low-volume, adds rest cushion when fasted, and shields progress ratings.</div>
+              </div>
+
               <div class="sub-flat col" style="gap:8px">
                 <div class="rb"><span class="h3">Preferences</span>${coachStyle !== 'full' ? `<button class="bxs b-blue-p" onclick="applySbdMethod(recommendMethod())">Auto-Pick</button>` : '<span class="tag t-blue">Constraints</span>'}</div>
                 <div class="g2" style="gap:6px">
@@ -7171,7 +7433,10 @@
                   </div>
                   <div class="dm" style="font-size:10px">Combine any method with Ascending sets, Clusters, Fatigued singles, or Top 2–5s (MU stays fresh ≤3 reps).</div>
                 </div>
-              </div>`}`
+              </div>`}
+                </div>` : ''}
+              </div>`;
+            })()
             : `<div class="sub-flat dm">Manual Mode: adjust frequencies above or tap <strong>+ ${compModeLabel(mode) === 'SBD' ? 'SBD' : compModeLabel(mode) === 'MPDS' ? 'MPDS' : 'Comp'}</strong> and <strong>Edit</strong> on any day below.</div>`}
           ` : ''}
         </section>
@@ -7313,6 +7578,20 @@
       if (!U.profile.autoTuneAcc) state.keepAccToday = false;
       save(); renderKeepScroll();
       toast(`Auto-Tune Accessories ${U.profile.autoTuneAcc ? 'ON' : 'OFF'}`, U.profile.autoTuneAcc ? 'mint' : 'blue');
+    }
+    function setRamadanMode(val) {
+      const prev = getRamadanMode(U);
+      const next = normRamadanMode(val);
+      U.profile.ramadanMode = next;
+      if (prev !== 'off' && next === 'off') {
+        if (!state.sesCtx) state.sesCtx = { reEntry: false, lowStrain: false, guestGym: false };
+        state.sesCtx.reEntry = true;
+        save(); renderKeepScroll();
+        toast('Ramadan Mode OFF — Re-Entry armed for your next session', 'mint');
+        return;
+      }
+      save(); renderKeepScroll();
+      toast(next === 'pre' ? 'Ramadan Mode: Fasted / Pre-Iftar' : next === 'post' ? 'Ramadan Mode: Post-Iftar' : 'Ramadan Mode: Off', 'blue');
     }
     function setLeverPref(k, v) {
       if (!U.sbdPrefs.levers) U.sbdPrefs.levers = { topReps: 1, topPos: 'fresh', progStyle: 'straight' };
@@ -8881,7 +9160,7 @@
       const u = ses.unit || userObj?.profile?.unit || 'kg';
       const cap = Number(userObj?.profile?.timeCap) || 60;
       const sesTs = new Date(ses.date).getTime();
-      const priorHist = (userObj?.history || []).filter(h => h && h.id !== ses.id && !h.isSample && Number.isFinite(new Date(h.date).getTime()) && new Date(h.date).getTime() < sesTs);
+      const priorHist = (userObj?.history || []).filter(h => h && h.id !== ses.id && !h.isSample && !h.guestGym && Number.isFinite(new Date(h.date).getTime()) && new Date(h.date).getTime() < sesTs);
 
       // Build prior-best e1RM map so pre-v1.10 sessions accurately detect historical PRs
       const priorBest = {};
@@ -8917,7 +9196,7 @@
           if (st.ctxTag === 'miss') { if (!misses.includes(ex.name)) misses.push(ex.name); return; }
           if (st.ctxTag === 'tech' && !techs.includes(ex.name)) techs.push(ex.name);
           if (st.ctxTag === 'grind' && !grinds.includes(ex.name)) grinds.push(ex.name);
-          if (st.ctxTag !== 'grind' && st.ctxTag !== 'tech') {
+          if (!ses.guestGym && st.ctxTag !== 'grind' && st.ctxTag !== 'tech') {
             const e1 = Number(st.e1rm);
             if (st.pr || (priorBest[ex.liftId] != null && !Number.isNaN(e1) && e1 > priorBest[ex.liftId])) exPr = true;
           }
@@ -8958,6 +9237,9 @@
 
       // Build max 2 prioritized, plain-English improvement tips
       const tips = [];
+      if (ses.guestGym) {
+        tips.push('Guest Gym session — logged for consistency & recovery while isolated from home-gym DDP baselines and PRs.');
+      }
       if (shield.shielded) {
         tips.push(`Recovery-context session (${shield.reasons.slice(0, 2).join(', ')}) — logged for consistency and shielded from progress ratings.`);
       }
@@ -9588,7 +9870,7 @@
             return `<div class="sub-white col" style="gap:7px">
               <div class="rb" style="cursor:pointer" onclick="togH('${s.id}')">
                 <div class="mw0">
-                  <div class="row" style="gap:5px;flex-wrap:wrap"><span class="h3 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.blockTag || 'Block 1')}</span>${s.durationSec ? `<span class="tag mono">⏱ ${fmtDurationShort(s.durationSec)}</span>` : ''}${s.bw ? `<span class="tag mono">BW ${s.bw}${s.unit || u}</span>` : ''}${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()} ${s.readiness.score}</span>` : ''}${isBadCircumstanceSession(s).shielded ? '<span class="tag t-blue">🛡 Shielded</span>' : ''}${s.isSample ? '<span class="tag t-blue">Sample</span>' : ''}</div>
+                  <div class="row" style="gap:5px;flex-wrap:wrap"><span class="h3 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.blockTag || 'Block 1')}</span>${s.durationSec ? `<span class="tag mono">⏱ ${fmtDurationShort(s.durationSec)}</span>` : ''}${s.bw ? `<span class="tag mono">BW ${s.bw}${s.unit || u}</span>` : ''}${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()} ${s.readiness.score}</span>` : ''}${s.isFreestyle ? '<span class="tag t-ink">Freestyle</span>' : ''}${s.guestGym ? '<span class="tag t-mint">🏢 Guest Gym</span>' : ''}${s.ramadanMode ? `<span class="tag t-amb">🌙 Ramadan</span>` : ''}${isBadCircumstanceSession(s).shielded ? '<span class="tag t-blue">🛡 Shielded</span>' : ''}${s.isSample ? '<span class="tag t-blue">Sample</span>' : ''}</div>
                   <div class="dm mono tr" style="margin-top:3px">${esc(fmtHistSummary(s, u))}</div>
                 </div>
                 <span class="mono dm s0">${op ? '▾' : '▸'}</span>
