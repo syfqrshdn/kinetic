@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.15 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.15');
+test('APP_VERSION is v1.15.1 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.15.1');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -1781,4 +1781,61 @@ test('v1.15 Optional Ramadan / Fasting Mode: Strength Maintenance, Rest Cushion,
   vm.runInContext("state.sesCtx.reEntry = false;", sandbox);
 });
 
-console.log(`\nAll ${passed} KINETIC v1.15 math & coaching tests passed!`);
+
+test('v1.15.1 Configurable Barbell Jump (2.5kg vs 5kg / 5lb vs 10lb): Rounding, Plate Breakdown & Migration', () => {
+  vm.runInContext(`(() => {
+    U.profile.unit = 'kg';
+    U.profile.barStep = 5;
+  })();`, sandbox);
+  assert.strictEqual(vm.runInContext("stepW('kg')", sandbox), 5);
+  assert.strictEqual(vm.runInContext("roundLoad(62.5, 'kg')", sandbox), 65, '62.5kg rounds cleanly to 5kg increment (65kg) when no 1.25kg plates');
+  assert.strictEqual(vm.runInContext("roundLoad(61, 'kg')", sandbox), 60);
+  const pb60 = vm.runInContext("plateBreakdown(60, 'kg')", sandbox);
+  const pb65 = vm.runInContext("plateBreakdown(65, 'kg')", sandbox);
+  assert(!pb60.includes('1.25') && !pb65.includes('1.25'), `Plate breakdown with 5kg barStep must never include 1.25kg plates, got ${pb65}`);
+  assert.strictEqual(pb65, '20 + 2.5 /side');
+  assert.strictEqual(vm.runInContext("equipStepW(findEx('sbd_bp'), 'kg')", sandbox), 5);
+
+  // Switching back to 2.5kg restores 1.25kg plates & 2.5kg rounding
+  vm.runInContext("setBarStep(2.5);", sandbox);
+  assert.strictEqual(vm.runInContext("stepW('kg')", sandbox), 2.5);
+  assert.strictEqual(vm.runInContext("roundLoad(62.5, 'kg')", sandbox), 62.5);
+  assert(vm.runInContext("plateBreakdown(62.5, 'kg')", sandbox).includes('1.25'));
+
+  // LB mode supports 5lb vs 10lb cleanly via migrateProfile
+  const migLb = vm.runInContext("migrateProfile({ unit: 'lb', barStep: 10 }, blankUser('m','M').profile)", sandbox);
+  assert.strictEqual(migLb.barStep, 10);
+  const migKgDef = vm.runInContext("migrateProfile({ unit: 'kg' }, blankUser('m','M').profile)", sandbox);
+  assert.strictEqual(migKgDef.barStep, 2.5);
+});
+
+test('v1.15.1 Improvised Ascending Ramp Guard: 50x2 -> 60x2 -> 70x2 Does Not Trigger False RPE Creep or Cluster Swap', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.barStep = 5;
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.timeCap = 60;
+    U.sbdPrefs.fastSessions = false;
+    U.blockHistory = [];
+    // User improvised 50x2@5.0 -> 60x2@6.0 -> 70x2@7.5 on a flat 2x2 @ 5.5 slot (asc: false)
+    U.history = [
+      { id: 'ir1', date: new Date(now - 1*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 45, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [
+          { weight: 50, planW: 50, reps: 2, effort: 5.0, targetRpe: 5.5, top: false, asc: false },
+          { weight: 60, planW: 50, reps: 2, effort: 6.0, targetRpe: 5.5, top: false, asc: false },
+          { weight: 70, planW: 60, reps: 2, effort: 7.5, targetRpe: 5.5, top: false, asc: false }
+        ] }] }
+    ];
+  })();`, sandbox);
+  const bpTel = vm.runInContext("analyzeLiftHistory('bench', U)", sandbox);
+  assert.strictEqual(bpTel.avgIntraRpeCreep, 0, `Improvised 50->60->70kg ramp must yield 0 RPE creep, got ${bpTel.avgIntraRpeCreep}`);
+  assert.strictEqual(bpTel.avgIntraDropPct, 0, `Improvised ramp must not trigger false e1RM drop-off, got ${bpTel.avgIntraDropPct}`);
+  const nextBp = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 7.5, sets: 2, reps: '2', mode: 'RPE', val: 5.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.notStrictEqual(nextBp.progStyle, 'cluster', 'Improvised ascending ramp must NEVER trigger a false Cluster swap');
+  vm.runInContext("U.profile.barStep = 2.5;", sandbox);
+});
+
+console.log(`\nAll ${passed} KINETIC v1.15.1 math & coaching tests passed!`);
