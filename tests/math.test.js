@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.15.1 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.15.1');
+test('APP_VERSION is v1.16 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.16');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -1838,4 +1838,259 @@ test('v1.15.1 Improvised Ascending Ramp Guard: 50x2 -> 60x2 -> 70x2 Does Not Tri
   vm.runInContext("U.profile.barStep = 2.5;", sandbox);
 });
 
-console.log(`\nAll ${passed} KINETIC v1.15.1 math & coaching tests passed!`);
+
+test('v1.16 Upgrade 1: Learned Gear Ratios, Live 1-Tap Gear Scaling & Comp Raw Projection from Modified Block', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.barStep = 2.5;
+    U.profile.trainMode = 'pl';
+    U.sbdBaselines.squat = 200;
+    U.sbdBaselines.updatedAt = { squat: now - 40*864e5 };
+    // Pair 4 Comp Raw (200kg e1RM) & Beltless (180kg e1RM -> 0.90 true ratio) Squat exposures within 28d
+    U.history = [
+      { id: 'gr8', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 165, reps: 1, effort: 8.0, equipTags: ['beltless'], equipTag: 'beltless' }] }] },
+      { id: 'gr7', date: new Date(now - 5*864e5).toISOString(), bw: 74, unit: 'kg', exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 185, reps: 1, effort: 8.0, equipTags: [], equipTag: null }] }] },
+      { id: 'gr6', date: new Date(now - 9*864e5).toISOString(), bw: 74, unit: 'kg', exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 165, reps: 1, effort: 8.0, equipTags: ['beltless'], equipTag: 'beltless' }] }] },
+      { id: 'gr5', date: new Date(now - 12*864e5).toISOString(), bw: 74, unit: 'kg', exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 185, reps: 1, effort: 8.0, equipTags: [], equipTag: null }] }] },
+      { id: 'gr4', date: new Date(now - 16*864e5).toISOString(), bw: 74, unit: 'kg', exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 165, reps: 1, effort: 8.0, equipTags: ['beltless'], equipTag: 'beltless' }] }] },
+      { id: 'gr3', date: new Date(now - 19*864e5).toISOString(), bw: 74, unit: 'kg', exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 185, reps: 1, effort: 8.0, equipTags: [], equipTag: null }] }] },
+      { id: 'gr2', date: new Date(now - 23*864e5).toISOString(), bw: 74, unit: 'kg', exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 165, reps: 1, effort: 8.0, equipTags: ['beltless'], equipTag: 'beltless' }] }] },
+      { id: 'gr1', date: new Date(now - 26*864e5).toISOString(), bw: 74, unit: 'kg', exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 185, reps: 1, effort: 8.0, equipTags: [], equipTag: null }] }] }
+    ];
+  })();`, sandbox);
+  const gr = vm.runInContext("getGearRatio('squat', 'beltless', U)", sandbox);
+  assert.strictEqual(gr.learned, true);
+  assert(gr.ratio >= 0.88 && gr.ratio <= 0.91, `Expected learned beltless ratio ~0.892, got ${gr.ratio}`);
+
+  // Live 1-tap Gear Scaling when toggling Beltless on an unlogged Squat set
+  vm.runInContext(`(() => {
+    U.activeSession = {
+      dayName: 'Day 1', block: 'Block 1', bw: 74, readiness: { status: 'green', score: 92 },
+      exercises: [{
+        liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', etype: 'RPE', spec: '2×3 @ RPE 7.0', warmW: 160,
+        sets: [
+          { w: 160, planW: 160, r: 3, planR: 3, e: 7.0, planE: 7.0, dn: false, custom: false, equipTags: [], equipTag: null, ctxTag: null },
+          { w: 160, planW: 160, r: 3, planR: 3, e: 7.0, planE: 7.0, dn: false, custom: false, equipTags: [], equipTag: null, ctxTag: null }
+        ]
+      }]
+    };
+    togSetEquip(0, 0, 'beltless');
+  })();`, sandbox);
+  const gSug = vm.runInContext("U.activeSession.exercises[0].gearSug", sandbox);
+  assert(gSug && gSug.toCtx === 'beltless' && gSug.newW < 150, `Expected 1-tap gear scale down from 160kg -> ~142.5kg, got ${JSON.stringify(gSug)}`);
+  vm.runInContext("applyGearSug(0);", sandbox);
+  assert(vm.runInContext("U.activeSession.exercises[0].sets[0].w", sandbox) < 150, 'Applying gear scaling updates unlogged sets');
+  vm.runInContext("undoAutoReg();", sandbox);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[0].sets[0].w", sandbox), 160, '1-tap Undo restores original Comp Raw weights');
+  vm.runInContext("U.activeSession = null;", sandbox);
+
+  // Beltless-only recent block still provides Comp Raw equivalent projection in projectMeetAttempts()
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history = [{
+      id: 'bo1', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg',
+      exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 165, reps: 1, effort: 8.0, equipTags: ['beltless'], equipTag: 'beltless' }] }]
+    }];
+  })();`, sandbox);
+  const proj = vm.runInContext("projectMeetAttempts('squat', U)", sandbox);
+  assert.strictEqual(proj.ctx, 'beltless');
+  assert(proj.rawProj && proj.rawProj.third > proj.third + 5, `Expected Comp Raw equivalent > beltless 3rd, got ${JSON.stringify(proj)}`);
+});
+
+test('v1.16 Upgrade 2: Personal Recovery Speed & Compounding Multi-Session Fatigue', () => {
+  // 1) Fast Quad recoverer (sharp RPE & e1RM on 24h turnarounds) learns persMult < 1.0
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.sysSens = 1.0;
+    const mk = (id, hrsAgo) => ({
+      id, date: new Date(now - hrsAgo*36e5).toISOString(), bw: 74, unit: 'kg', totalCentral: 5.0, readiness: { status: 'green', score: 92 },
+      exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, muscle: 'Quads', effortType: 'RPE', sets: [{ weight: 160, reps: 3, effort: 6.5, targetRpe: 6.5 }] }]
+    });
+    U.history = [mk('pr5', 12), mk('pr4', 36), mk('pr3', 60), mk('pr2', 84), mk('pr1', 108)];
+  })();`, sandbox);
+  const fastRec = vm.runInContext("learnPersonalRecovery(U)['Quads']", sandbox);
+  assert(fastRec.mult < 0.92, `Fast 24h turnaround recoverer should learn mult < 0.92, got ${fastRec.mult}`);
+  assert(vm.runInContext("computeMuscleRecovery()['Quads'].persMult", sandbox) < 0.92);
+
+  // 2) Compounding fatigue across 3+ consecutive hot sessions with rising central load triggers dynamic pivot & Polarized protection
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.blockState = { blockNum: 1, weekNum: 4, blockWeeks: 4, weekSessionsDone: 3, cycleMode: 'dynamic', phase: 'peak', peakWeekByLift: {}, peakSysByLift: {}, liftTools: {}, startBaselines: {} };
+    U.history = [
+      { id: 'cf5', date: new Date(now - 1*864e5).toISOString(), bw: 74, unit: 'kg', totalCentral: 12, readiness: { status: 'green', score: 82 }, exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 160, reps: 3, effort: 8.0, targetRpe: 7.0 }] }] },
+      { id: 'cf4', date: new Date(now - 3*864e5).toISOString(), bw: 74, unit: 'kg', totalCentral: 12, readiness: { status: 'green', score: 84 }, exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 160, reps: 3, effort: 8.0, targetRpe: 7.0 }] }] },
+      { id: 'cf3', date: new Date(now - 5*864e5).toISOString(), bw: 74, unit: 'kg', totalCentral: 12, readiness: { status: 'green', score: 85 }, exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 160, reps: 3, effort: 7.5, targetRpe: 7.0 }] }] },
+      { id: 'cf2', date: new Date(now - 12*864e5).toISOString(), bw: 74, unit: 'kg', totalCentral: 5, readiness: { status: 'green', score: 92 }, exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 160, reps: 3, effort: 7.0, targetRpe: 7.0 }] }] },
+      { id: 'cf1', date: new Date(now - 18*864e5).toISOString(), bw: 74, unit: 'kg', totalCentral: 5, readiness: { status: 'green', score: 92 }, exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 160, reps: 3, effort: 7.0, targetRpe: 7.0 }] }] }
+    ];
+  })();`, sandbox);
+  const cf = vm.runInContext("computeCompoundingFatigue(U)", sandbox);
+  assert.strictEqual(cf.ready, true);
+  assert.strictEqual(cf.status, 'compounding', `Expected compounding fatigue status, got ${JSON.stringify(cf)}`);
+  const gate = vm.runInContext("evaluateDynamicWeekGate(U)", sandbox);
+  assert.strictEqual(gate.shouldPivot, true, 'Compounding fatigue must trigger dynamic pivot before a miss occurs');
+});
+
+test('v1.16 Upgrade 3: Per-Lift Stress Sensitivity (Resilient Deadlift vs Fragile Bench on Amber Readiness)', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'strict';
+    U.profile.sbdMode = 'auto';
+    U.profile.ramadanMode = 'off';
+    U.blockState = { blockNum: 1, weekNum: 2, blockWeeks: 4, weekSessionsDone: 0, cycleMode: 'fixed', phase: 'build', peakWeekByLift: {}, peakSysByLift: {}, liftTools: {}, startBaselines: {} };
+    state.sesCtx = { reEntry: false, lowStrain: false, guestGym: false };
+    // Deadlift hits target cleanly on Amber/short-sleep days; Bench overshoots +1.5 RPE & strips bar under stress
+    const mk = (id, d, st, slp, dlRpe, bpRpe, bpW) => ({
+      id, date: new Date(now - d*864e5).toISOString(), bw: 74, unit: 'kg',
+      readiness: { status: st, score: st === 'green' ? 92 : 66, ci: { sleep: slp, fatigue: st === 'green' ? 2 : 4, energy: st === 'green' ? 4 : 2 } },
+      exercises: [
+        { liftId: 'sbd_dl', compKey: 'deadlift', isSbd: true, effortType: 'RPE', sets: [{ weight: 190, planW: 190, reps: 1, effort: dlRpe, targetRpe: 7.5 }] },
+        { liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: bpW, planW: 100, reps: 1, effort: bpRpe, targetRpe: 7.5 }] }
+      ]
+    });
+    U.history = [
+      mk('ss5', 2,  'amber', 5.5, 7.5, 9.0, 92.5),
+      mk('ss4', 5,  'green', 7.5, 7.5, 7.5, 100),
+      mk('ss3', 9,  'amber', 5.5, 7.5, 9.0, 92.5),
+      mk('ss2', 13, 'green', 7.5, 7.5, 7.5, 100),
+      mk('ss1', 17, 'amber', 5.5, 7.5, 9.0, 92.5)
+    ];
+  })();`, sandbox);
+  const dlSens = vm.runInContext("computeLiftStressSensitivity('deadlift', U)", sandbox);
+  const bpSens = vm.runInContext("computeLiftStressSensitivity('bench', U)", sandbox);
+  assert.strictEqual(dlSens.level, 'resilient');
+  assert.strictEqual(bpSens.level, 'fragile');
+
+  const amb = "{ status: 'amber', score: 66, cappedPatterns: new Set() }";
+  const dlSlot = vm.runInContext(`adjSlot({ liftId: 'sbd_dl', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 7.5, sets: 3, reps: '2', mode: 'RPE', val: 6.0 }, ${amb}, false, false)`, sandbox);
+  const bpSlot = vm.runInContext(`adjSlot({ liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 7.5, sets: 3, reps: '3', mode: 'RPE', val: 6.5 }, ${amb}, false, false)`, sandbox);
+  assert.strictEqual(dlSlot.topRpe, 7.5, 'Resilient Deadlift preserves top single RPE on mild Amber day');
+  assert.strictEqual(dlSlot.sets, 3, 'Resilient Deadlift keeps planned sets on mild Amber day');
+  assert.strictEqual(bpSlot.topRpe, 6.5, 'Fragile Bench gets extra Amber protection (-1.0 RPE)');
+  assert.strictEqual(bpSlot.sets, 2, 'Fragile Bench trims volume on Amber day');
+});
+
+test('v1.16 Upgrade 4: Final Warm-Up Speed Readout (Fast / Normal / Heavy + Light-Day Speed Guardrail)', () => {
+  vm.runInContext(`(() => {
+    U.profile.unit = 'kg';
+    U.profile.barStep = 2.5;
+    U.profile.autoRegLoad = false;
+    U.activeSession = {
+      dayName: 'Day 1', block: 'Block 1', bw: 74, readiness: { status: 'green', score: 92 },
+      exercises: [
+        {
+          liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', etype: 'RPE', method: 'anchor', spec: '1×1 @ RPE 8.0 + 2×3 @ RPE 6.0', warmW: 160, warmOpen: true,
+          sets: [
+            { w: 160, planW: 160, r: 1, planR: 1, e: 8.0, planE: 8.0, dn: false, top: true, custom: false },
+            { w: 135, planW: 135, r: 3, planR: 3, e: 6.0, planE: 6.0, dn: false, top: false, custom: false }
+          ]
+        },
+        {
+          liftId: 'sbd_bp', name: 'Comp Bench', isSbd: true, isComp: true, compKey: 'bench', etype: 'RPE', method: 'polarized', spec: '3×3 @ RPE 5.5', warmW: 80, warmOpen: true,
+          sets: [
+            { w: 80, planW: 80, r: 3, planR: 3, e: 5.5, planE: 5.5, dn: false, top: false, custom: false }
+          ]
+        }
+      ]
+    };
+  })();`, sandbox);
+
+  // 1) Heavy day + Warm-up felt Heavy -> proactively suggests trim before Working Set 1 & Apply scales Set 1+ cleanly
+  vm.runInContext("setWarmFeel(0, 'heavy');", sandbox);
+  const sqH = vm.runInContext("U.activeSession.exercises[0].autoSug", sandbox);
+  assert(sqH && sqH.fromWarmup && sqH.type === 'drop' && sqH.newW < 160, `Expected warm-up Heavy drop suggestion, got ${JSON.stringify(sqH)}`);
+  vm.runInContext("applyAutoSug(0, 'apply');", sandbox);
+  assert(vm.runInContext("U.activeSession.exercises[0].sets[0].w", sandbox) < 160, 'Applying warm-up drop scales Set 1');
+  vm.runInContext("undoAutoReg();", sandbox);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[0].sets[0].w", sandbox), 160);
+
+  // 2) Heavy Green day + Warm-up felt Fast -> offers modest +2.5% bump
+  vm.runInContext("setWarmFeel(0, 'fast');", sandbox);
+  const sqF = vm.runInContext("U.activeSession.exercises[0].autoSug", sandbox);
+  assert(sqF && sqF.fromWarmup && sqF.type === 'bump' && sqF.newW > 160, `Expected +2.5% bump on heavy Green day, got ${JSON.stringify(sqF)}`);
+
+  // 3) Light/Speed day (RPE 5.5) + Warm-up felt Fast -> NEVER suggests adding weight!
+  vm.runInContext("setWarmFeel(1, 'fast');", sandbox);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[1].autoSug", sandbox), null, 'Light/speed day Fast warm-up must NEVER suggest adding weight');
+
+  // 4) Light/Speed day + Warm-up felt Heavy -> still catches sluggish neural day & offers trim
+  vm.runInContext("setWarmFeel(1, 'heavy');", sandbox);
+  const bpH = vm.runInContext("U.activeSession.exercises[1].autoSug", sandbox);
+  assert(bpH && bpH.fromWarmup && bpH.type === 'drop' && bpH.newW < 80, 'Light/speed day Heavy warm-up should still offer a small trim');
+  vm.runInContext("U.activeSession = null;", sandbox);
+});
+
+test('v1.16 Upgrade 5: Volume-Agnostic Accessory-to-Main-Lift Transfer Memory (1-Set & Multi-Set Compatible)', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.trainMode = 'pl';
+    U.profile.unit = 'kg';
+    U.blockHistory = [];
+    // Block 1 (high Squat gain +5%): 1-set high-frequency Hack Squat (Lengthened)
+    // Block 2 (flat Squat +0.5%): 3-set Leg Extension (Shortened)
+    U.history = [
+      { id: 'at_b2_2', date: new Date(now - 2*864e5).toISOString(), blockNum: 2, blockTag: 'Block 2 · Wk 3', bw: 74, unit: 'kg', readiness: { status: 'green', score: 90 },
+        exercises: [{ liftId: 'ex_q4', name: 'Leg Extension', isSbd: false, effortType: 'RIR', sets: [{ weight: 55, reps: 10, effort: 1 }, { weight: 55, reps: 10, effort: 1 }, { weight: 55, reps: 10, effort: 1 }] }] },
+      { id: 'at_b2_1', date: new Date(now - 8*864e5).toISOString(), blockNum: 2, blockTag: 'Block 2 · Wk 2', bw: 74, unit: 'kg', readiness: { status: 'green', score: 90 },
+        exercises: [{ liftId: 'ex_q4', name: 'Leg Extension', isSbd: false, effortType: 'RIR', sets: [{ weight: 55, reps: 10, effort: 1 }, { weight: 55, reps: 10, effort: 1 }, { weight: 55, reps: 10, effort: 1 }] }] },
+      { id: 'at_b1_3', date: new Date(now - 24*864e5).toISOString(), blockNum: 1, blockTag: 'Block 1 · Wk 3', bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'ex_q1', name: 'Hack Squat', isSbd: false, effortType: 'RIR', sets: [{ weight: 100, reps: 8, effort: 1 }] }] },
+      { id: 'at_b1_2', date: new Date(now - 28*864e5).toISOString(), blockNum: 1, blockTag: 'Block 1 · Wk 2', bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'ex_q1', name: 'Hack Squat', isSbd: false, effortType: 'RIR', sets: [{ weight: 100, reps: 8, effort: 1 }] }] },
+      { id: 'at_b1_1', date: new Date(now - 32*864e5).toISOString(), blockNum: 1, blockTag: 'Block 1 · Wk 1', bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'ex_q1', name: 'Hack Squat', isSbd: false, effortType: 'RIR', sets: [{ weight: 100, reps: 8, effort: 1 }] }] }
+    ];
+    const bs1 = { weekNum: 3, startBaselines: { squat: 170 }, peakWeekByLift: { squat: 3 }, peakSysByLift: { squat: 180 }, liftTools: { squat: { exposures: 6, progCounts: { straight: 6 }, topCounts: { fresh_1: 6 }, varUses: 0, rpeDriftSum: 0, rpeDriftN: 6, missCount: 0, techCount: 0, readySum: 550, readyN: 6 } } };
+    const bs2 = { weekNum: 3, startBaselines: { squat: 180 }, peakWeekByLift: { squat: 3 }, peakSysByLift: { squat: 181 }, liftTools: { squat: { exposures: 6, progCounts: { straight: 6 }, topCounts: { fresh_1: 6 }, varUses: 0, rpeDriftSum: 0, rpeDriftN: 6, missCount: 0, techCount: 0, readySum: 540, readyN: 6 } } };
+    archiveCompletedBlock(1, bs1, U);
+    archiveCompletedBlock(2, bs2, U);
+  })();`, sandbox);
+  const tr = vm.runInContext("getAccessoryTransferInsights('squat', U)", sandbox);
+  assert.strictEqual(tr.ready, true);
+  assert.strictEqual(tr.bestBlockNum, 1);
+  assert.strictEqual(tr.dominantProfile, 'lengthened');
+  assert(tr.summary.includes('Hack Squat') && tr.summary.includes('Lengthened'), `Expected Hack Squat + Lengthened transfer insight, got ${tr.summary}`);
+  const reasonHtml = vm.runInContext("buildCoachReasonHTML('squat', 'Level 0 Hold', '')", sandbox);
+  assert(reasonHtml.includes('Accessory Transfer:') && reasonHtml.includes('Signal Confidence') && reasonHtml.includes('Stress &amp; Recovery Profile'), 'Coach Reasoning modal must display v1.16 intelligence receipts');
+});
+
+test('v1.16 Upgrade 6: Confidence-Scaled Decisions (Holds Quiet on Noisy/Thin Data While Keeping Safety Rails Active)', () => {
+  const lowC = vm.runInContext("computeSignalConfidence({ count: 1, effErrCount: 1, recentMissCount: 0, recentTechCount: 0, shieldedRecentCount: 2, daysSinceLatest: 25, gainPct: null, avgEffError: 0 })", sandbox);
+  const hiC = vm.runInContext("computeSignalConfidence({ count: 4, effErrCount: 3, recentMissCount: 0, recentTechCount: 0, shieldedRecentCount: 0, daysSinceLatest: 2, gainPct: 2.0, avgEffError: 0 })", sandbox);
+  assert.strictEqual(lowC.tier, 'low', `Expected low confidence on 1 stale shielded session, got ${JSON.stringify(lowC)}`);
+  assert.strictEqual(hiC.tier, 'high', `Expected high confidence on 4 clean recent sessions, got ${JSON.stringify(hiC)}`);
+
+  // Low-confidence noisy/shielded Set-1 overshoot stays quiet instead of prematurely deploying Fatigued 1x1,
+  // while Acute Joint-Watch (>= 5.0) STILL fires immediately regardless of low confidence!
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.timeCap = 60;
+    U.sbdPrefs.fastSessions = false;
+    U.blockHistory = [];
+    U.history = [
+      { id: 'lc2', date: new Date(now - 24*864e5).toISOString(), bw: 74, unit: 'kg', badContext: true, readiness: { status: 'green', score: 90 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [
+          { weight: 92.5, planW: 92.5, reps: 1, effort: 9.0, targetRpe: 7.5, top: true },
+          { weight: 80, planW: 80, reps: 3, effort: 6.0, targetRpe: 6.0, top: false }
+        ] }] },
+      { id: 'lc1', date: new Date(now - 28*864e5).toISOString(), bw: 74, unit: 'kg', badContext: true, readiness: { status: 'green', score: 90 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [
+          { weight: 92.5, planW: 92.5, reps: 1, effort: 8.5, targetRpe: 7.5, top: true },
+          { weight: 80, planW: 80, reps: 3, effort: 6.0, targetRpe: 6.0, top: false }
+        ] }] }
+    ];
+  })();`, sandbox);
+  const jointSafe = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 7.5, sets: 3, reps: '3', mode: 'RPE', val: 6.0, progStyle: 'straight' }, { status: 'amber', score: 65, cappedPatterns: new Set(['bench']) }, false, U, false)", sandbox);
+  assert.strictEqual(jointSafe.coachRule, 'joint', 'Hard safety rails must ALWAYS bypass confidence gating');
+  vm.runInContext("U.blockHistory = [];", sandbox);
+});
+
+console.log(`\nAll ${passed} KINETIC v1.16 math & coaching tests passed!`);
