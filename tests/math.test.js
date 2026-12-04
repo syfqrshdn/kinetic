@@ -1984,14 +1984,14 @@ test('v1.16 Upgrade 4: Final Warm-Up Speed Readout (Fast / Normal / Heavy + Ligh
       dayName: 'Day 1', block: 'Block 1', bw: 74, readiness: { status: 'green', score: 92 },
       exercises: [
         {
-          liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', etype: 'RPE', method: 'anchor', spec: '1×1 @ RPE 8.0 + 2×3 @ RPE 6.0', warmW: 160, warmOpen: true,
+          liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', etype: 'RPE', method: 'anchor', spec: '1×1 @ RPE 8.0 + 2×3 @ RPE 6.0', warmW: 160, warmOpen: true, autoSug: null,
           sets: [
             { w: 160, planW: 160, r: 1, planR: 1, e: 8.0, planE: 8.0, dn: false, top: true, custom: false },
             { w: 135, planW: 135, r: 3, planR: 3, e: 6.0, planE: 6.0, dn: false, top: false, custom: false }
           ]
         },
         {
-          liftId: 'sbd_bp', name: 'Comp Bench', isSbd: true, isComp: true, compKey: 'bench', etype: 'RPE', method: 'polarized', spec: '3×3 @ RPE 5.5', warmW: 80, warmOpen: true,
+          liftId: 'sbd_bp', name: 'Comp Bench', isSbd: true, isComp: true, compKey: 'bench', etype: 'RPE', method: 'polarized', spec: '3×3 @ RPE 5.5', warmW: 80, warmOpen: true, autoSug: null,
           sets: [
             { w: 80, planW: 80, r: 3, planR: 3, e: 5.5, planE: 5.5, dn: false, top: false, custom: false }
           ]
@@ -2030,6 +2030,7 @@ test('v1.16 Upgrade 5: Volume-Agnostic Accessory-to-Main-Lift Transfer Memory (1
     const now = Date.now();
     U.profile.trainMode = 'pl';
     U.profile.unit = 'kg';
+    U.exConfig = {};
     U.blockHistory = [];
     // Block 1 (high Squat gain +5%): 1-set high-frequency Hack Squat (Lengthened)
     // Block 2 (flat Squat +0.5%): 3-set Leg Extension (Shortened)
