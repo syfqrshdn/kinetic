@@ -1,5 +1,5 @@
-// KINETIC Service Worker — v1.15 (Re-Entry, Low-Strain, Guest Gym, Freestyle, Ramadan, <50% Advisory Recovery)
-const CACHE_NAME = 'kinetic-v1.15';
+// KINETIC Service Worker — v1.15.1 (Barbell Jump Setting + Improvised Ramp Creep Guard)
+const CACHE_NAME = 'kinetic-v1.15.1';
 const CORE_ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', event => {

@@ -604,7 +604,7 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.15';
+    const APP_VERSION = 'v1.15.1';
     const RES_PROFILES = [['lengthened','Lengthened'],['mid','Mid-Range'],['shortened','Shortened']];
     const DEF_RES_PROFILE = {
       ex_q1:'lengthened', ex_q2:'lengthened', ex_q3:'lengthened', ex_q4:'shortened', ex_q5:'lengthened', ex_q6:'lengthened',
@@ -1114,7 +1114,17 @@
     const esc = v => v == null ? '' : String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
     const escJs = v => String(v || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
     const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
-    const stepW = u => u === 'lb' ? 5 : 2.5;
+    const normBarStep = (v, u = 'kg') => {
+      const n = Number(v);
+      return u === 'lb' ? (n >= 10 ? 10 : 5) : (n >= 5 ? 5 : 2.5);
+    };
+    const stepW = (u, userObj = U) => {
+      const un = (u || userObj?.profile?.unit) === 'lb' ? 'lb' : 'kg';
+      if (userObj?.profile && (userObj.profile.unit || 'kg') === un) {
+        return normBarStep(userObj.profile.barStep, un);
+      }
+      return un === 'lb' ? 5 : 2.5;
+    };
     const stepBeltW = u => u === 'lb' ? 2.5 : 1.25;
     const roundLoad = (v, u) => { const n = Number(v); if (!n || n <= 0) return 0; const s = stepW(u || U?.profile?.unit); return Math.max(s, Math.round(n / s) * s); };
     const roundBeltLoad = (v, u) => { const n = Number(v); if (Number.isNaN(n)) return 0; const s = stepBeltW(u || U?.profile?.unit); return +(Math.round(n / s) * s).toFixed(2); };
@@ -1358,7 +1368,7 @@
       const days = ['1','2','3'].map(l => ({ id: uid('d'), name: `Day ${l}`, weekday: null, sbdSlots: [], items: [] }));
       return {
         v: 8, id, username: name, onboarded: false,
-        profile: { displayName: name, unit: 'kg', bw: 74, weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], trainMode: 'hyp', isPowerlifter: false, sbdMode: 'auto', coachStyle: 'guided', fullAutoAcc: 'ai', fullAutoAccReps: 'auto', autoTuneAcc: false, strictAccDdp: false, ramadanMode: 'off', sysSens: 1.0, autoRegLoad: false, restMode: 'auto', manualRestSec: 180, compDate: null, compName: '', ttpHistory: defTtpHistory() },
+        profile: { displayName: name, unit: 'kg', barStep: 2.5, bw: 74, weeklyDays: 3, timeCap: 60, recovery: 'Moderate', jointFlags: [], trainMode: 'hyp', isPowerlifter: false, sbdMode: 'auto', coachStyle: 'guided', fullAutoAcc: 'ai', fullAutoAccReps: 'auto', autoTuneAcc: false, strictAccDdp: false, ramadanMode: 'off', sysSens: 1.0, autoRegLoad: false, restMode: 'auto', manualRestSec: 180, compDate: null, compName: '', ttpHistory: defTtpHistory() },
         sbdPrefs: { avoidSingles: false, fastSessions: false, volPref: 'Moderate', method: 'anchor', levers: { topReps: 1, topPos: 'fresh', progStyle: 'straight' }, autoExcluded: {}, autoFreqLock: {}, freq: { squat: 1, bench: 2, deadlift: 1, muscleup: 2, pullup: 2, dip: 2 } },
         sbdBaselines: defBase(),
         blockState: defBlockState(null, 'adaptive'),
@@ -1383,6 +1393,7 @@
       merged.autoTuneAcc = !!rawProf?.autoTuneAcc;
       merged.strictAccDdp = !!rawProf?.strictAccDdp;
       merged.ramadanMode = normRamadanMode(rawProf?.ramadanMode);
+      merged.barStep = normBarStep(rawProf?.barStep, u);
       merged.bw = (Number(rawProf?.bw) > 20) ? +Number(rawProf.bw).toFixed(1) : defaultBW(u);
       merged.autoRegLoad = !!rawProf?.autoRegLoad;
       merged.restMode = rawProf?.restMode === 'manual' ? 'manual' : 'auto';
@@ -3113,7 +3124,8 @@
       const bar = u === 'lb' ? 45 : 20;
       let side = (Number(totalW) - bar) / 2;
       if (!Number.isFinite(side) || side <= 0.01) return 'Bar only';
-      const plates = u === 'lb' ? [45, 25, 10, 5, 2.5] : [20, 15, 10, 5, 2.5, 1.25];
+      const bs = stepW(u);
+      const plates = u === 'lb' ? (bs >= 10 ? [45, 25, 10, 5] : [45, 25, 10, 5, 2.5]) : (bs >= 5 ? [20, 15, 10, 5, 2.5] : [20, 15, 10, 5, 2.5, 1.25]);
       const parts = [];
       plates.forEach(p => {
         const cnt = Math.floor((side + 0.01) / p);
@@ -3723,7 +3735,7 @@
           expCnt++;
           const et = ex.effortType || 'RPE';
           const sets = ex.sets || [];
-          const workE1s = [], workRpes = [];
+          const workE1s = [], workRpes = [], workSysWs = [];
           sets.forEach((st, idx) => {
             const logRpe = et === 'RIR' ? (10 - Number(st.effort)) : Number(st.effort);
             if (st.ctxTag === 'grind' && logRpe <= 8.0) under += 1.0;
@@ -3734,15 +3746,16 @@
             }
             if (st.ctxTag !== 'miss') {
               const e1 = calcTotalSysE1RM(st.weight, st.reps, st.effort, et, !!meta.usesBW, bw, ex.liftId);
-              if (!st.top && e1 > 0) { workE1s.push(e1); workRpes.push(logRpe); }
+              const aSys = (meta.usesBW ? bw : 0) + (Number(st.weight) || 0);
+              if (!st.top && e1 > 0) { workE1s.push(e1); workRpes.push(logRpe); workSysWs.push(aSys); }
               const cleanSet = !st.ctxTag;
               const pSys = (st.planW != null && Number(st.planW) > 0) ? ((meta.usesBW ? bw : 0) + Number(st.planW)) : 0;
-              const aSys = (meta.usesBW ? bw : 0) + (Number(st.weight) || 0);
               const beatPlan = pSys > 0 && aSys >= pSys * 1.02;
               if (cleanSet && logRpe >= 8.0 && beatPlan) over += 1.0;
             }
           });
-          if (workE1s.length >= 2 && workE1s[0] > 0) {
+          const isBiasRamp = workSysWs.length >= 2 && workSysWs[workSysWs.length - 1] > workSysWs[0] + 0.01;
+          if (!isBiasRamp && workE1s.length >= 2 && workE1s[0] > 0) {
             const dropPct = ((workE1s[0] - workE1s[workE1s.length - 1]) / workE1s[0]) * 100;
             const creep = workRpes[workRpes.length - 1] - workRpes[0];
             if (dropPct >= 5.0 && workRpes[0] <= 7.0) under += 1.0;
@@ -3841,10 +3854,11 @@
           let driftSum = 0, driftN = 0, effErrSum = 0, effErrN = 0;
           let set1Drift = null, backDriftSum = 0, backDriftN = 0, loadRealSum = 0, loadRealN = 0;
           let hasGrind = false, hasTech = false;
-          const workSysE1s = [], workDriftSeq = [], rawFlatRpes = [], restGaps = [];
+          const workSeq = [], restGaps = [];
           validSets.forEach((st, idx) => {
             const fatAdj = st.topPos === 'fatigued' ? (1 / FATIGUED_SINGLE_DISCOUNT) : 1.0;
             const sysE1 = calcTotalSysE1RM(st.weight, st.reps, st.effort, ex.effortType || 'RPE', !!meta.usesBW, bw, ex.liftId) * fatAdj;
+            const sysW = (meta.usesBW ? bw : 0) + (Number(st.weight) || 0);
             const ec = setEquipCtx(st);
             if (!ctxBest[ec] || sysE1 > ctxBest[ec]) ctxBest[ec] = sysE1;
             const logRpe = (ex.effortType || 'RPE') === 'RIR' ? (10 - Number(st.effort)) : Number(st.effort);
@@ -3855,29 +3869,27 @@
             let loadPen = 0;
             if (st.planW != null && Number.isFinite(Number(st.planW))) {
               const pSys = (meta.usesBW ? bw : 0) + Number(st.planW);
-              const aSys = (meta.usesBW ? bw : 0) + (Number(st.weight) || 0);
-              if (pSys > 0 && aSys > 0) {
-                const ratio = aSys / pSys;
+              if (pSys > 0 && sysW > 0) {
+                const ratio = sysW / pSys;
                 loadRealSum += ratio; loadRealN++;
                 loadPen = (1 - ratio) * 40; // -5% bar strip => +2.0 effective effort penalty
               }
             }
             const hasTarget = st.targetRpe != null && Number.isFinite(Number(st.targetRpe));
+            const rawDrift = hasTarget ? (logRpe - Number(st.targetRpe)) : null;
             if (hasTarget) {
-              const d = (logRpe - Number(st.targetRpe)) + grindPen;
+              const d = rawDrift + grindPen;
               driftSum += d; driftN++;
               effErrSum += d + loadPen; effErrN++;
               if (idx === 0 && (st.top || validSets.length > 1) && st.topPos !== 'fatigued') set1Drift = d;
               else if (!st.top) { backDriftSum += d; backDriftN++; }
-              if (!st.top) workDriftSeq.push(logRpe - Number(st.targetRpe));
             } else if (grindPen > 0 || Math.abs(loadPen) > 0.25) {
               driftSum += grindPen; driftN++;
               effErrSum += grindPen + loadPen; effErrN++;
             }
-            // Signal 4: Intra-session e1RM drop-off & unintended RPE creep (Audit Fix 2: ignores intentional st.asc ramps)
+            // Signal 4: Intra-session e1RM drop-off & unintended RPE creep (ignores planned & improvised ascending weight ramps)
             if (!st.top && sysE1 > 0) {
-              workSysE1s.push(sysE1);
-              if (!st.asc) rawFlatRpes.push(logRpe);
+              workSeq.push({ sysW, sysE1, rpe: logRpe, drift: rawDrift, asc: !!st.asc });
             }
             // Signal 3: Actual inter-set rest from loggedAt timestamps
             if (idx > 0 && st.loggedAt && validSets[idx - 1]?.loggedAt) {
@@ -3885,11 +3897,31 @@
               if (dtSec >= 15 && dtSec <= 600) restGaps.push(dtSec);
             }
           });
-          const intraDropPct = (workSysE1s.length >= 2 && workSysE1s[0] > 0)
-            ? +(((workSysE1s[0] - workSysE1s[workSysE1s.length - 1]) / workSysE1s[0]) * 100).toFixed(2) : null;
-          const intraRpeCreep = workDriftSeq.length >= 2
-            ? +(workDriftSeq[workDriftSeq.length - 1] - workDriftSeq[0]).toFixed(2)
-            : (rawFlatRpes.length >= 2 ? +(rawFlatRpes[rawFlatRpes.length - 1] - rawFlatRpes[0]).toFixed(2) : null);
+          // Only flag intra-session drop-off & RPE creep when load stayed equal or lighter (never misread an ascending ramp like 50->60->70kg as fatigue creep)
+          let intraDropPct = null, intraRpeCreep = null;
+          if (workSeq.length >= 2) {
+            const firstW = workSeq[0], lastW = workSeq[workSeq.length - 1];
+            const isAscendingLoad = lastW.sysW > firstW.sysW + 0.01;
+            if (!isAscendingLoad) {
+              if (firstW.sysE1 > 0) intraDropPct = +(((firstW.sysE1 - lastW.sysE1) / firstW.sysE1) * 100).toFixed(2);
+              if (firstW.drift !== null && lastW.drift !== null) intraRpeCreep = +(lastW.drift - firstW.drift).toFixed(2);
+              else if (!workSeq.some(x => x.asc)) intraRpeCreep = +(lastW.rpe - firstW.rpe).toFixed(2);
+            } else {
+              // Check for flat/drop pairs inside a mixed session (e.g. ramped up then repeated same weight); pure ramps yield 0 creep
+              let maxFlatCreep = null;
+              for (let i = 0; i < workSeq.length - 1; i++) {
+                for (let j = i + 1; j < workSeq.length; j++) {
+                  if (workSeq[j].sysW <= workSeq[i].sysW + 0.01 && !workSeq[j].asc) {
+                    const c = (workSeq[i].drift !== null && workSeq[j].drift !== null)
+                      ? +(workSeq[j].drift - workSeq[i].drift).toFixed(2)
+                      : +(workSeq[j].rpe - workSeq[i].rpe).toFixed(2);
+                    if (maxFlatCreep === null || c > maxFlatCreep) maxFlatCreep = c;
+                  }
+                }
+              }
+              intraRpeCreep = maxFlatCreep !== null ? maxFlatCreep : 0;
+            }
+          }
           const equipCtx = ctxBest.raw > 0 ? 'raw' : (Object.keys(ctxBest).sort((a, b) => ctxBest[b] - ctxBest[a])[0] || 'raw');
           const bestSys = ctxBest[equipCtx] || 0;
           const badCtx = isBadCircumstanceSession(s);
@@ -4818,7 +4850,9 @@
       if (draftP.unit === newU) return;
       const oldU = draftP.unit, b = draftP.base || defBase();
       const hasAny = ALL_COMP_KEYS.some(k => isValidBaseline(k, b[k]) && Number(b[k]) !== 0) || Number(draftP.bw) > 20;
+      const wasWide = (oldU === 'lb' ? Number(draftP.barStep) >= 10 : Number(draftP.barStep) >= 5);
       draftP.unit = newU;
+      draftP.barStep = newU === 'lb' ? (wasWide ? 10 : 5) : (wasWide ? 5 : 2.5);
       draftP._unitConv = hasAny ? { from: oldU, to: newU } : null;
       renProfM(first);
     }
@@ -4851,9 +4885,15 @@
             <div style="font-weight:800">Convert Bodyweight &amp; saved 1RMs from ${p._unitConv.from.toUpperCase()} → ${p._unitConv.to.toUpperCase()}?</div>
             <div class="g2" style="gap:6px"><button type="button" class="btn bsm b-blue" onclick="applyUnitConv(true,${first})">Convert All</button><button type="button" class="btn bsm b-white" onclick="applyUnitConv(false,${first})">Keep Raw</button></div>
           </div>` : ''}
-          <div>
-            <label class="lbl">Bodyweight Baseline (${p.unit})</label>
-            <div class="row"><input class="inp ism mono f1" type="number" step="0.5" min="30" max="350" value="${p.bw || defaultBW(p.unit)}" oninput="onDraftBwIn(this.value,'${p.unit}')" /><span class="mono dm">${p.unit}</span></div>
+          <div class="g2" style="gap:8px">
+            <div>
+              <label class="lbl">Bodyweight (${p.unit})</label>
+              <div class="row"><input class="inp ism mono f1" type="number" step="0.5" min="30" max="350" value="${p.bw || defaultBW(p.unit)}" oninput="onDraftBwIn(this.value,'${p.unit}')" /><span class="mono dm">${p.unit}</span></div>
+            </div>
+            <div>
+              <label class="lbl">Barbell Jump</label>
+              <div class="g2" style="gap:4px">${(p.unit === 'lb' ? [5, 10] : [2.5, 5]).map(v => `<button type="button" class="btn bsm mono ${normBarStep(p.barStep, p.unit) === v ? 'b-blue' : 'b-white'}" onclick="draftP.barStep=${v};renProfM(${first})">${v}${p.unit}</button>`).join('')}</div>
+            </div>
           </div>
           <div><label class="lbl">Weekly Days (2–6)</label><div class="g5">${[2,3,4,5,6].map(d => `<button type="button" class="btn bsm mono ${Number(p.weeklyDays) === d ? 'b-blue' : 'b-white'}" onclick="draftP.weeklyDays=${d};renProfM(${first})">${d}d</button>`).join('')}</div></div>
           <div>
@@ -10020,6 +10060,12 @@
       save(); renderKeepScroll(null); toast(`Bodyweight saved (${U.profile.bw}${U.profile.unit})`, 'mint');
     }
 
+    function setBarStep(val) {
+      const u = U.profile.unit || 'kg';
+      U.profile.barStep = normBarStep(val, u);
+      save(); renderKeepScroll(null);
+      toast(`Barbell jump set to ${U.profile.barStep}${u}`, 'mint');
+    }
     function renderAccount() {
       const p = U.profile, u = p.unit, st = stepW(u), demoN = (U.history || []).filter(s => s.isSample).length;
       const mode = getTrainMode(), showComp = mode !== 'hyp', keys = activeCompKeys(mode);
@@ -10041,6 +10087,10 @@
           <div class="sub rb">
             <div class="mw0"><div class="h3">Bodyweight Baseline</div><div class="dm">Auto-converts with KG ↔ LB · used for BW + Belt lifts</div></div>
             <div class="row s0" style="gap:5px"><input class="inp ism mono" type="number" step="0.1" min="30" max="350" style="width:76px;text-align:center" value="${curBW}" onchange="setAcctBW(this.value)" /><span class="mono dm">${u}</span></div>
+          </div>
+          <div class="sub rb">
+            <div class="mw0"><div class="h3">Barbell Jump</div><div class="dm">${u === 'lb' ? 'Use 10lb if gym lacks 2.5lb plates' : 'Use 5kg if gym lacks 1.25kg plates'}</div></div>
+            <div class="row s0" style="gap:4px">${(u === 'lb' ? [5, 10] : [2.5, 5]).map(v => `<button type="button" class="bxs mono ${st === v ? 'b-blue' : 'b-white'}" onclick="setBarStep(${v})">${v}${u}</button>`).join('')}</div>
           </div>
           <div class="sub col" style="gap:7px">
             <div class="rb"><div class="h3">Training Mode</div><span class="tag t-blue">${TRAIN_MODES.find(x => x.id === mode)?.lbl || 'Hypertrophy'}</span></div>
