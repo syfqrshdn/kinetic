@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.16 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.16');
+test('APP_VERSION is v1.16.1 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.16.1');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -954,12 +954,12 @@ test('v1.11 Comp Lift Variations & Last-Resort AI Gate (Polarized First) + Auto-
   assert(!html.includes('onclick="openAutoArrangeM()"'), 'Auto-Arrange button should be removed from UI');
 
   // 2) New SBD & MPDS variations exist with proper compKey/usesBW/isBallistic and are excluded from main-lift tonnage
-  ['sbd_tsq', 'sbd_pinsq', 'sbd_spoto', 'sbd_larsen', 'sbd_tbp', 'sbd_defdl', 'sbd_blkdl', 'sbd_tdl', 'sl_smu', 'sl_cbmu', 'sl_tpu', 'sl_ipu', 'sl_tdip', 'sl_pindip'].forEach(id => {
+  ['sbd_tsq', 'sbd_pinsq', 'sbd_spoto', 'sbd_larsen', 'sbd_tbp', 'sbd_defdl', 'sbd_blkdl', 'sbd_tdl', 'sl_hmu', 'sl_tpu', 'sl_chin', 'sl_tdip', 'sl_rdip'].forEach(id => {
     const ex = vm.runInContext(`findEx('${id}')`, sandbox);
     assert(ex && ex.isComp && ex.compKey, `Expected variation ${id} to be registered as comp variation`);
     assert.strictEqual(vm.runInContext(`isMainCompLift('${id}')`, sandbox), false, `Variation ${id} must not pollute main-lift-only tonnage`);
   });
-  assert.strictEqual(vm.runInContext("findEx('sl_smu').isBallistic && findEx('sl_smu').usesBW", sandbox), true);
+  assert.strictEqual(vm.runInContext("findEx('sl_hmu').isBallistic && findEx('sl_hmu').usesBW", sandbox), true);
   assert.strictEqual(vm.runInContext("findEx('sl_tpu').usesBW", sandbox), true);
 
   // 3) Standard 22-day plateau with 0 stalled blocks stays on Main Lift (Polarized + Hypertrophy stays king)
@@ -1011,7 +1011,7 @@ test('v1.12 Technical Breakdown Sub-Tags: Targeted AI Variation Selection, Live 
   assert.strictEqual(vm.runInContext("pickCompVariation('bench', 'sbd_bp', 'tech', 'lockout')", sandbox), 'ex_cgb');
   assert.strictEqual(vm.runInContext("pickCompVariation('bench', 'sbd_bp', 'tech', 'chest')", sandbox), 'sbd_spoto');
   assert.strictEqual(vm.runInContext("pickCompVariation('squat', 'sbd_sq', 'tech', 'descent')", sandbox), 'sbd_tsq');
-  assert.strictEqual(vm.runInContext("pickCompVariation('muscleup', 'sl_mu', 'tech', 'transition')", sandbox), 'sl_smu');
+  assert.strictEqual(vm.runInContext("pickCompVariation('muscleup', 'sl_mu', 'tech', 'transition')", sandbox), 'sl_hmu');
   // Fallback when no sub-tag selected stays safe Pause / High-Pull default
   assert.strictEqual(vm.runInContext("pickCompVariation('deadlift', 'sbd_dl', 'tech', null)", sandbox), 'sbd_pdl');
 
@@ -1552,19 +1552,19 @@ test('v1.14 Multi-Select Gear Modifiers & Retroactive History Editing (Squat Sle
 
 test('v1.14 Expanded PL/SL Tech Breakdowns, New Variations & Opt-In Toggle (togAcceptVar)', () => {
   // 1) All newly added PL & SL variations exist, have compKey, and stay excluded from main-lift tonnage
-  ['sbd_fsq','sbd_hbsq','sbd_boxsq','sbd_2pbp','sbd_pinbp','sbd_brdbp','sbd_haltdl','sl_ecmu','sl_musbd','sl_mpup','sl_chin','sl_c2bpu','sl_sbdip','sl_topdip','sl_rdip'].forEach(id => {
+  ['sbd_fsq','sbd_hbsq','sbd_boxsq','sbd_pinbp','sl_hmu','sl_chin','sl_rdip'].forEach(id => {
     const ex = vm.runInContext(`findEx('${id}')`, sandbox);
-    assert(ex && ex.isComp && ex.compKey, `Expected new variation ${id}`);
+    assert(ex && ex.isComp && ex.compKey, `Expected practical variation ${id}`);
     assert.strictEqual(vm.runInContext(`isMainCompLift('${id}')`, sandbox), false);
   });
-  // 2) New tech breakdown -> variation mappings across PL & SL
+  // 2) Tech breakdown -> practical variation mappings across PL & SL
   assert.strictEqual(vm.runInContext("pickCompVariation('squat', 'sbd_sq', 'tech', 'pitch')", sandbox), 'sbd_fsq');
   assert.strictEqual(vm.runInContext("pickCompVariation('squat', 'sbd_sq', 'tech', 'depth')", sandbox), 'sbd_boxsq');
   assert.strictEqual(vm.runInContext("pickCompVariation('bench', 'sbd_bp', 'tech', 'mid')", sandbox), 'sbd_pinbp');
-  assert.strictEqual(vm.runInContext("pickCompVariation('deadlift', 'sbd_dl', 'tech', 'wedge')", sandbox), 'sbd_haltdl');
-  assert.strictEqual(vm.runInContext("pickCompVariation('muscleup', 'sl_mu', 'tech', 'dip')", sandbox), 'sl_musbd');
-  assert.strictEqual(vm.runInContext("pickCompVariation('pullup', 'sl_pu', 'tech', 'mid')", sandbox), 'sl_mpup');
-  assert.strictEqual(vm.runInContext("pickCompVariation('dip', 'sl_dip', 'tech', 'lockout')", sandbox), 'sl_sbdip');
+  assert.strictEqual(vm.runInContext("pickCompVariation('deadlift', 'sbd_dl', 'tech', 'wedge')", sandbox), 'sbd_pdl');
+  assert.strictEqual(vm.runInContext("pickCompVariation('muscleup', 'sl_mu', 'tech', 'dip')", sandbox), 'sl_hmu');
+  assert.strictEqual(vm.runInContext("pickCompVariation('pullup', 'sl_pu', 'tech', 'mid')", sandbox), 'sl_chin');
+  assert.strictEqual(vm.runInContext("pickCompVariation('dip', 'sl_dip', 'tech', 'lockout')", sandbox), 'sl_pdip');
 
   // 3) togAcceptVar flips opt-in acceptance cleanly ON and OFF
   vm.runInContext("state.acceptedVars = {}; togAcceptVar('d1_0', 'sbd_fsq');", sandbox);
@@ -2094,4 +2094,92 @@ test('v1.16 Upgrade 6: Confidence-Scaled Decisions (Holds Quiet on Noisy/Thin Da
   vm.runInContext("U.blockHistory = [];", sandbox);
 });
 
-console.log(`\nAll ${passed} KINETIC v1.16 math & coaching tests passed!`);
+
+test('v1.16.1 Movement-Family Catalog: Consolidated Families, New Practical Options & Complete Removal of Impractical Lifts', () => {
+  // 1) All 39 Movement Families map to valid active exercises with unique liftIds
+  const famCheck = vm.runInContext(`(() => {
+    const ids = new Set();
+    let bad = [];
+    EX_FAMILIES.forEach(f => f.opts.forEach(([id]) => {
+      if (!BASE_EX_MAP.has(id) || ids.has(id)) bad.push(id);
+      ids.add(id);
+    }));
+    return { famCount: EX_FAMILIES.length, optCount: ids.size, baseCount: BASE_EX.length, bad };
+  })()`, sandbox);
+  assert.strictEqual(famCheck.famCount, 39, `Expected 39 clean movement families, got ${famCheck.famCount}`);
+  assert.strictEqual(famCheck.bad.length, 0, `Invalid or duplicate family IDs: ${JSON.stringify(famCheck.bad)}`);
+  assert.strictEqual(famCheck.optCount, famCheck.baseCount, 'Every BASE_EX entry must belong to exactly one Movement Family');
+
+  // 2) Removed/merged impractical lifts are completely excluded from allEx() & AI pools, yet still resolve via findEx() for legacy history
+  const removed = ['sl_musbd','sl_sbdip','ex_c5','sbd_haltdl','sbd_brdbp','sl_topdip','sl_smu','sl_cbmu','sl_ecmu','sl_c2bpu','sl_ipu','ex_l3','ex_a3','ex_u2','ex_s2','sl_pindip','sl_mpup','sbd_2pbp','tri_sa_cab','ex_q5','ex_l5','ex_l7','ex_l8','ex_c7'];
+  removed.forEach(id => {
+    assert.strictEqual(vm.runInContext(`allEx().some(e => e.id === '${id}')`, sandbox), false, `Removed lift ${id} must NOT appear in active catalog`);
+    const leg = vm.runInContext(`findEx('${id}')`, sandbox);
+    assert(leg && leg.legacy === true, `Removed lift ${id} must still resolve via LEGACY_EX_MAP for old history`);
+  });
+
+  // 3) Every ID in FAULT_VAR_MAP and SBD_VAR_POOL resolves to an active BASE_EX variation
+  const poolCheck = vm.runInContext(`(() => {
+    const missing = [];
+    Object.values(SBD_VAR_POOL).flat().forEach(id => { if (!BASE_EX_MAP.has(id)) missing.push(id); });
+    Object.values(FAULT_VAR_MAP).forEach(m => Object.values(m).flat().forEach(id => { if (!BASE_EX_MAP.has(id)) missing.push(id); }));
+    return missing;
+  })()`, sandbox);
+  assert.strictEqual(poolCheck.length, 0, `AI pools must not reference removed IDs: ${JSON.stringify(poolCheck)}`);
+});
+
+test('v1.16.1 Biomechanical Additions: Keenan Flap (Frontal/Sagittal), DB Pullover Tricep/Chest Bias, Pec Deck, Cable Fly Angles & Universal L/R', () => {
+  // 1) Keenan Flap Frontal & Sagittal default to Unilateral L/R and Lengthened profile
+  assert.strictEqual(vm.runInContext("isDefaultUnilateral(findEx('ex_l10')) && isDefaultUnilateral(findEx('ex_l11'))", sandbox), true);
+  assert.strictEqual(vm.runInContext("getExResProfile('ex_l10') === 'lengthened' && getExResProfile('ex_l11') === 'lengthened'", sandbox), true);
+
+  // 2) Leg Press, Lat Pulldown, Overhead Tricep Extension (Cable & DB), Cable Fly all support L/R toggle
+  ['ex_q3', 'ex_l1', 'ex_l2', 'tri_oh_cab', 'tri_inc_db', 'tri_cab', 'ex_c6', 'ex_c9', 'ex_c10'].forEach(id => {
+    assert.strictEqual(vm.runInContext(`supportsUnilateral(findEx('${id}'))`, sandbox), true, `Expected ${id} to support L/R unilateral toggle`);
+  });
+  assert.strictEqual(vm.runInContext("supportsUnilateral(findEx('tri_ez'))", sandbox), false, 'EZ-Bar stays bilateral');
+
+  // 3) DB Pullover carries Chest 1.0 + Triceps 0.5 + Lats 0.25 and auto-selects when filtering Triceps in Library
+  const dbP = vm.runInContext("getMuscleWeights(findEx('ex_c0'))", sandbox);
+  assert.strictEqual(dbP.Chest, 1.0);
+  assert.strictEqual(dbP.Triceps, 0.5);
+  assert.strictEqual(dbP.Lats, 0.25);
+  const triPullover = vm.runInContext("buildFamilyEntries({ muscle: 'Triceps' }).find(e => e.id === 'fam_plov')", sandbox);
+  assert(triPullover && triPullover.active.id === 'ex_c0', 'Filtering Triceps must surface Pullover with DB Pullover pre-selected');
+
+  // 4) Pec Deck has both Handles (ex_c11) and Elbow-Padded (ex_c1); Bicep Curl keeps both Recline DB (ex_b1) & Incline DB (ex_b6)
+  assert.strictEqual(vm.runInContext("getExFamily('ex_c11').id === 'fam_pecd' && getExFamily('ex_c1').id === 'fam_pecd'", sandbox), true);
+  assert.strictEqual(vm.runInContext("getExFamily('ex_b1').id === 'fam_bcur' && getExFamily('ex_b6').id === 'fam_bcur'", sandbox), true);
+  assert.strictEqual(vm.runInContext("findEx('sl_hmu').name", sandbox), 'High Pull');
+  assert.strictEqual(vm.runInContext("findEx('ex_l4').name", sandbox), 'Cable Pullover');
+  assert.strictEqual(vm.runInContext("findEx('tri_inc_db').name", sandbox), 'DB Overhead Tricep Extension');
+  assert.strictEqual(vm.runInContext("findEx('tri_cab').name", sandbox), 'Cable Tricep Extension');
+});
+
+test('v1.16.1 Smart Movement-Family Search, Library Option Switching & Isolated Lift-ID History', () => {
+  // 1) Searching specific option ("Bayesian", "Low-to-High", "Keenan") matches parent family with exact option
+  const bay = vm.runInContext("buildFamilyEntries({ q: 'bayesian' })", sandbox);
+  assert.strictEqual(bay.length, 1);
+  assert.strictEqual(bay[0].active.id, 'ex_b2');
+
+  const lth = vm.runInContext("buildFamilyEntries({ q: 'low-to-high' })", sandbox);
+  assert.strictEqual(lth.length, 1);
+  assert.strictEqual(lth[0].active.id, 'ex_c9');
+  assert.strictEqual(vm.runInContext("getExResProfile('ex_c9')", sandbox), 'lengthened');
+  assert.strictEqual(vm.runInContext("getExResProfile('ex_c10')", sandbox), 'shortened');
+
+  // 2) Searching family name ("Lateral Raise") returns all 3 options with distinct IDs so DB / Cable / Machine never collide
+  const lat = vm.runInContext("buildFamilyEntries({ q: 'lateral raise' })", sandbox);
+  assert.strictEqual(lat.length, 1);
+  assert.deepStrictEqual(Array.from(lat[0].opts.map(o => o.ex.id)), ['ex_s8', 'ex_s5', 'ex_s3']);
+
+  // 3) Library HTML renders Movement Family option pills and switches active selection cleanly
+  vm.runInContext("state.libSearch = ''; state.lMuscle = 'Lats'; state.lEquip = 'All'; state.lResProfile = 'All'; state.famSel = {};", sandbox);
+  const latLib = vm.runInContext("renderLibraryRows()", sandbox);
+  assert(latLib.includes('Lat Pulldown') && latLib.includes('Keenan Flap') && latLib.includes('Frontal Plane') && latLib.includes('Sagittal Plane'), 'Lats library must show Lat Pulldown & Keenan Flap option pills');
+  vm.runInContext("pickLibFamOpt('fam_lpd', 'ex_l9');", sandbox);
+  assert.strictEqual(vm.runInContext("state.famSel['fam_lpd']", sandbox), 'ex_l9');
+  vm.runInContext("state.lMuscle = 'All'; state.famSel = {};", sandbox);
+});
+
+console.log(`\nAll ${passed} KINETIC v1.16.1 math & coaching tests passed!`);
