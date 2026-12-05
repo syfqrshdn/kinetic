@@ -604,19 +604,19 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.16';
+    const APP_VERSION = 'v1.16.1';
     const RES_PROFILES = [['lengthened','Lengthened'],['mid','Mid-Range'],['shortened','Shortened']];
     const DEF_RES_PROFILE = {
       ex_q1:'lengthened', ex_q2:'lengthened', ex_q3:'lengthened', ex_q4:'shortened', ex_q5:'lengthened', ex_q6:'lengthened',
       ex_h1:'lengthened', ex_h2:'shortened',  ex_h3:'lengthened', ex_h4:'lengthened',
-      ex_g1:'lengthened', ex_g2:'lengthened', ex_g3:'lengthened', ex_g4:'shortened', ex_g5:'shortened',
+      ex_g1:'lengthened', ex_g2:'lengthened', ex_g3:'lengthened', ex_g4:'shortened', ex_g5:'shortened',  ex_g6:'lengthened', ex_g7:'shortened', ex_g8:'mid',
       ex_a1:'lengthened', ex_a2:'mid',        ex_a3:'lengthened',
-      ex_c0:'lengthened', ex_c1:'lengthened', ex_c2:'mid',        ex_c3:'mid',       ex_c4:'lengthened', ex_c5:'lengthened', ex_c7:'lengthened', ex_c6:'mid',
-      ex_l1:'lengthened', ex_l2:'lengthened', ex_l3:'lengthened', ex_l4:'mid',       ex_l5:'mid',        ex_l7:'mid',        ex_l8:'shortened',  ex_l6:'lengthened',
-      ex_u1:'mid',        ex_u2:'shortened',  ex_u3:'mid',        ex_u4:'mid',       ex_u5:'mid',
-      ex_s1:'lengthened', ex_s2:'lengthened', ex_s3:'shortened',  ex_s4:'mid',       ex_s5:'lengthened',
-      ex_b1:'lengthened', ex_b2:'lengthened', ex_b3:'lengthened', ex_b4:'mid',       ex_b5:'mid',
-      tri_oh_cab:'lengthened', tri_sa_cab:'lengthened', tri_inc_db:'lengthened', tri_ez:'lengthened', tri_mach:'mid', tri_pd_bar:'mid', tri_pd_rope:'shortened', ex_t1:'lengthened', ex_t3:'mid',
+      ex_c0:'lengthened', ex_c1:'lengthened', ex_c11:'lengthened',ex_c2:'mid',       ex_c3:'mid',        ex_c4:'lengthened', ex_c8:'lengthened', ex_c5:'lengthened', ex_c7:'lengthened', ex_c6:'mid', ex_c9:'lengthened', ex_c10:'shortened',
+      ex_l1:'lengthened', ex_l2:'lengthened', ex_l9:'mid',        ex_l10:'lengthened', ex_l11:'lengthened', ex_l3:'lengthened', ex_l4:'mid', ex_l5:'mid', ex_l7:'mid', ex_l8:'shortened', ex_l6:'lengthened',
+      ex_u1:'mid',        ex_u2:'shortened',  ex_u3:'mid',        ex_u6:'mid',       ex_u4:'mid',        ex_u5:'mid',        ex_u7:'mid',
+      ex_s1:'lengthened', ex_s6:'lengthened', ex_s7:'lengthened', ex_s2:'lengthened',ex_s3:'shortened',  ex_s5:'lengthened', ex_s8:'shortened',  ex_s4:'mid', ex_s9:'lengthened', ex_s10:'shortened',
+      ex_b1:'lengthened', ex_b6:'lengthened', ex_b2:'lengthened', ex_b3:'lengthened',ex_b4:'mid',        ex_b5:'mid',
+      tri_oh_cab:'lengthened', tri_cab:'lengthened', tri_sa_cab:'lengthened', tri_inc_db:'lengthened', tri_ez:'lengthened', tri_mach:'mid', tri_pd_bar:'mid', tri_pd_rope:'shortened', ex_t1:'lengthened', ex_t3:'mid',
       ex_k1:'lengthened', ex_k2:'lengthened', ex_k3:'mid'
     };
     function normResProfile(v) {
@@ -1057,7 +1057,7 @@
 
     const FATIGUED_SINGLE_DISCOUNT = 0.96;
     const UNI_EQUIPS = new Set(['Machine', 'Cable', 'Dumbbell']);
-    const INHERENT_UNI_IDS = new Set(['ex_l3', 'tri_sa_cab', 'ex_g3', 'ex_a2']);
+    const INHERENT_UNI_IDS = new Set(['ex_g3', 'ex_a2', 'ex_g8', 'ex_l10', 'ex_l11', 'ex_l3', 'tri_sa_cab']);
     function supportsUnilateral(ex) {
       const m = ex?.liftId ? (findEx(ex.liftId) || ex) : ex;
       return !!(m && !m.isSbd && !m.isComp && UNI_EQUIPS.has(m.equip));
@@ -1159,11 +1159,11 @@
     };
     const FAULT_VAR_MAP = {
       squat:    { descent: ['sbd_tsq','sbd_psq'], bottom: ['sbd_pinsq','sbd_psq'], pitch: ['sbd_fsq','sbd_hbsq','sbd_psq'], depth: ['sbd_boxsq','sbd_psq'] },
-      bench:    { path: ['sbd_tbp','sbd_larsen'], chest: ['sbd_spoto','sbd_2pbp','sbd_pbp'], mid: ['sbd_pinbp','sbd_spoto'], lockout: ['ex_cgb','sbd_brdbp','sbd_pbp'] },
-      deadlift: { floor: ['sbd_defdl','sbd_pdl'], hips: ['sbd_pdl','sbd_tdl'], wedge: ['sbd_haltdl','sbd_pdl'], lockout: ['sbd_blkdl','sbd_pdl'] },
-      muscleup: { height: ['sl_cbmu','sl_hmu'], transition: ['sl_smu','sl_ecmu','sl_hmu'], asym: ['sl_smu','sl_ecmu'], dip: ['sl_musbd','sl_hmu'] },
-      pullup:   { bottom: ['sl_ppu','sl_tpu'], mid: ['sl_mpup','sl_chin','sl_ppu'], top: ['sl_ipu','sl_c2bpu','sl_ppu'] },
-      dip:      { control: ['sl_tdip','sl_pdip'], bottom: ['sl_pindip','sl_pdip'], dump: ['sl_tdip','sl_rdip','sl_pdip'], lockout: ['sl_sbdip','sl_topdip','sl_pdip'] }
+      bench:    { path: ['sbd_tbp','sbd_larsen'], chest: ['sbd_spoto','sbd_pbp'], mid: ['sbd_pinbp','sbd_spoto'], lockout: ['ex_cgb','sbd_pbp'] },
+      deadlift: { floor: ['sbd_defdl','sbd_pdl'], hips: ['sbd_pdl','sbd_tdl'], wedge: ['sbd_pdl','sbd_tdl'], lockout: ['sbd_blkdl','sbd_pdl'] },
+      muscleup: { height: ['sl_hmu'], transition: ['sl_hmu'], asym: ['sl_hmu'], dip: ['sl_hmu'] },
+      pullup:   { bottom: ['sl_ppu','sl_tpu'], mid: ['sl_chin','sl_ppu'], top: ['sl_ppu','sl_chin'] },
+      dip:      { control: ['sl_tdip','sl_pdip'], bottom: ['sl_pdip','sl_tdip'], dump: ['sl_tdip','sl_rdip','sl_pdip'], lockout: ['sl_pdip','sl_rdip'] }
     };
     function allowedFaultsForLift(compKey) {
       return LIFT_TECH_FAULTS[compKey] || [];
@@ -1236,7 +1236,7 @@
     // Multi-Muscle Fractional Map: [id, name, primaryMuscle, synergistsMap, regionLabel, equip, cenMult, eimdTier, overlapKey, sbdKey]
     // Tiers: 1.0 Primary | 0.5 High-Leverage Synergist | 0.25 Low-Leverage / Biarticular / Isometric Helper
     const EX_TUPLES = [
-      // SBD & MPDS Competition Lifts + Close Variations (Tuple tail: ..., overlapKey, compKey, usesBW, isBallistic)
+      // SBD & MPDS Competition Lifts + Practical Variations (Tuple tail: ..., overlapKey, compKey, usesBW, isBallistic)
       ['sbd_sq','Comp Squat','Quads',{Glutes:0.5,Adductors:0.5},'Quads · Glutes · Adductors','Barbell',1.35,'High','squat','squat',false,false],
       ['sbd_bp','Comp Bench','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Triceps · Front Delts','Barbell',1.0,'High','press','bench',false,false],
       ['sbd_dl','Comp Deadlift','Glutes',{Hamstrings:0.5,Adductors:0.5,'Upper Back':0.25},'Glutes · Hamstrings · Adductors · Erectors','Barbell',1.35,'High','hinge','deadlift',false,false],
@@ -1244,104 +1244,99 @@
       ['sbd_tsq','Tempo Squat (3-1-0)','Quads',{Glutes:0.5,Adductors:0.5},'Quads · Glutes · Adductors (Tempo)','Barbell',1.3,'High','squat','squat',false,false],
       ['sbd_pinsq','Pin Squat','Quads',{Glutes:0.5,Adductors:0.5},'Quads · Glutes · Bottom Drive','Barbell',1.3,'Mod','squat','squat',false,false],
       ['sbd_fsq','Front Squat','Quads',{Glutes:0.5,Adductors:0.25,'Upper Back':0.25},'Quads · Upright Torso · Upper Back','Barbell',1.3,'High','squat','squat',false,false],
-      ['sbd_hbsq','High-Bar Comp Squat','Quads',{Glutes:0.5,Adductors:0.5},'Quads · Upright Torso · Glutes','Barbell',1.35,'High','squat','squat',false,false],
+      ['sbd_hbsq','High-Bar Squat','Quads',{Glutes:0.5,Adductors:0.5},'Quads · Upright Torso · Glutes','Barbell',1.35,'High','squat','squat',false,false],
       ['sbd_boxsq','Box Squat','Quads',{Glutes:0.5,Adductors:0.5},'Depth Control · Glutes · Quads','Barbell',1.25,'Mod','squat','squat',false,false],
       ['sbd_pbp','Pause Bench','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Triceps · Front Delts','Barbell',1.0,'High','press','bench',false,false],
       ['sbd_spoto','Spoto Press','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Off-Chest Control','Barbell',1.0,'Mod','press','bench',false,false],
       ['sbd_larsen','Larsen Press','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Strict Upper-Body Press','Barbell',0.95,'Mod','press','bench',false,false],
       ['sbd_tbp','Tempo Bench (3-1-0)','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Triceps (Tempo)','Barbell',0.95,'High','press','bench',false,false],
-      ['sbd_2pbp','Long-Pause Bench (2s)','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Off-Chest Stability','Barbell',1.0,'High','press','bench',false,false],
       ['sbd_pinbp','Pin Bench Press','Chest',{Triceps:0.5,Shoulders:0.5},'Mid-Range Sticking Point · Chest · Triceps','Barbell',1.0,'Mod','press','bench',false,false],
-      ['sbd_brdbp','Board Press','Triceps',{Chest:0.5,Shoulders:0.25},'Triceps · Lockout Overload','Barbell',0.95,'Mod','press','bench',false,false],
       ['ex_cgb','Close-Grip Bench','Triceps',{Chest:0.5,Shoulders:0.25},'Triceps · Mid Chest','Barbell',1.0,'Mod','press','bench',false,false],
       ['sbd_pdl','Pause Deadlift','Glutes',{Hamstrings:0.5,Adductors:0.5,'Upper Back':0.25},'Glutes · Hamstrings · Adductors','Barbell',1.35,'High','hinge','deadlift',false,false],
       ['sbd_defdl','Deficit Deadlift','Glutes',{Hamstrings:0.5,Quads:0.25,'Upper Back':0.25},'Glutes · Hamstrings · Floor Drive','Barbell',1.35,'High','hinge','deadlift',false,false],
       ['sbd_blkdl','Block Pull','Glutes',{Hamstrings:0.5,'Upper Back':0.5},'Glutes · Hamstrings · Lockout','Barbell',1.25,'Mod','hinge','deadlift',false,false],
-      ['sbd_haltdl','Halting Deadlift (Knee)','Glutes',{Hamstrings:0.5,Adductors:0.5,'Upper Back':0.25},'Wedge · Knee-Position Control','Barbell',1.3,'High','hinge','deadlift',false,false],
       ['sbd_tdl','Tempo Deadlift (3-0-0)','Glutes',{Hamstrings:0.5,Adductors:0.5,'Upper Back':0.25},'Glutes · Hamstrings (Controlled Eccentric)','Barbell',1.3,'High','hinge','deadlift',false,false],
       ['sl_mu','Weighted Muscle-Up','Lats',{Triceps:0.5,Chest:0.5,'Upper Back':0.5,Shoulders:0.25,Biceps:0.25},'Lats · Triceps · Chest · Upper Back','Bodyweight',1.25,'Mod','pull','muscleup',true,true],
-      ['sl_pu','Weighted Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Upper Back · Biceps','Bodyweight',1.05,'Mod','pull','pullup',true,false],
-      ['sl_dip','Weighted Dip','Chest',{Triceps:0.5,Shoulders:0.5},'Lower Chest · Triceps · Front Delts','Bodyweight',1.05,'High','press','dip',true,false],
-      ['sl_hmu','High-Pull Muscle-Up','Lats',{Triceps:0.5,Chest:0.5,'Upper Back':0.5,Shoulders:0.25,Biceps:0.25},'Explosive Lats · Upper Back · Triceps','Bodyweight',1.2,'Mod','pull','muscleup',true,true],
-      ['sl_smu','Strict Muscle-Up','Lats',{Triceps:0.5,Chest:0.5,'Upper Back':0.5,Shoulders:0.25,Biceps:0.25},'Strict Transition · Lats · Triceps','Bodyweight',1.2,'Mod','pull','muscleup',true,true],
-      ['sl_cbmu','Explosive Chest-to-Bar Pull','Lats',{'Upper Back':0.5,Biceps:0.5},'Explosive Pull Height · Lats · Upper Back','Bodyweight',1.1,'Mod','pull','muscleup',true,true],
-      ['sl_ecmu','Slow-Eccentric Transition MU','Lats',{Triceps:0.5,Chest:0.5,'Upper Back':0.5,Shoulders:0.25,Biceps:0.25},'Transition Control · Symmetry · Lats','Bodyweight',1.15,'Mod','pull','muscleup',true,true],
-      ['sl_musbd','Weighted Straight-Bar Dip (MU)','Chest',{Triceps:0.5,Shoulders:0.5},'MU Dip Lockout · Triceps · Lower Chest','Bodyweight',1.0,'Mod','press','muscleup',true,false],
+      ['sl_hmu','High Pull','Lats',{Triceps:0.5,Chest:0.5,'Upper Back':0.5,Shoulders:0.25,Biceps:0.25},'Explosive Lats · Upper Back · Pull Height','Bodyweight',1.2,'Mod','pull','muscleup',true,true],
+      ['sl_pu','Weighted Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Upper Back · Biceps (BW or +Belt)','Bodyweight',1.05,'Mod','pull','pullup',true,false],
       ['sl_ppu','Pause Weighted Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Upper Back · Biceps (Deadstop)','Bodyweight',1.05,'Mod','pull','pullup',true,false],
       ['sl_tpu','Tempo Weighted Pull-Up (3-1-0)','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Upper Back · Biceps (Tempo)','Bodyweight',1.0,'Mod','pull','pullup',true,false],
-      ['sl_mpup','Mid-Pause Weighted Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Mid-Range Stick · Lats · Upper Back','Bodyweight',1.05,'Mod','pull','pullup',true,false],
-      ['sl_chin','Weighted Chin-Up (Var)','Lats',{Biceps:0.5,'Upper Back':0.5},'Lats · Mid-Range Pull · Biceps','Bodyweight',1.0,'Mod','pull','pullup',true,false],
-      ['sl_c2bpu','Chest-to-Bar Weighted Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Top Pull Strength · Lats · Upper Back','Bodyweight',1.05,'Mod','pull','pullup',true,false],
-      ['sl_ipu','Top-Hold Weighted Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Top Lockout · Biceps','Bodyweight',1.0,'Mod','pull','pullup',true,false],
+      ['sl_chin','Weighted Chin-Up','Lats',{Biceps:0.5,'Upper Back':0.5},'Lats · Biceps · Upper Back (BW or +Belt)','Bodyweight',1.0,'Mod','pull','pullup',true,false],
+      ['sl_dip','Weighted Dip','Chest',{Triceps:0.5,Shoulders:0.5},'Lower Chest · Triceps · Front Delts (BW or +Belt)','Bodyweight',1.05,'High','press','dip',true,false],
       ['sl_pdip','Pause Weighted Dip','Chest',{Triceps:0.5,Shoulders:0.5},'Lower Chest · Triceps · Front Delts (Pause)','Bodyweight',1.05,'High','press','dip',true,false],
       ['sl_tdip','Tempo Weighted Dip (3-1-0)','Chest',{Triceps:0.5,Shoulders:0.5},'Lower Chest · Triceps · Front Delts (Tempo)','Bodyweight',1.0,'High','press','dip',true,false],
-      ['sl_pindip','Bottom-Start Pin Dip','Chest',{Triceps:0.5,Shoulders:0.5},'Lower Chest · Dead-Stop Bottom Drive','Bodyweight',1.0,'Mod','press','dip',true,false],
-      ['sl_sbdip','Weighted Straight-Bar Dip','Chest',{Triceps:0.5,Shoulders:0.5},'Dip Lockout · Triceps · Lower Chest','Bodyweight',1.0,'Mod','press','dip',true,false],
-      ['sl_topdip','Partial-Top Lockout Dip','Triceps',{Chest:0.5,Shoulders:0.25},'Triceps · Top Lockout Overload','Bodyweight',0.95,'Low','press','dip',true,false],
-      ['sl_rdip','Weighted Ring Dip','Chest',{Triceps:0.5,Shoulders:0.5},'Torso Control · Stability · Chest · Triceps','Bodyweight',1.05,'High','press','dip',true,false],
+      ['sl_rdip','Ring Dip','Chest',{Triceps:0.5,Shoulders:0.5},'Lower Chest · Triceps · Stabilizers (BW or +Belt)','Bodyweight',1.05,'High','press','dip',true,false],
       // Quads
       ['ex_q1','Hack Squat','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'Mod','squat'],
       ['ex_q2','Pendulum Squat','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'Mod','squat'],
+      ['ex_q6','Smith Machine Squat','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'Mod','squat'],
       ['ex_q3','Leg Press','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'Mod','squat'],
       ['ex_q4','Leg Extension','Quads',null,'Quads · Rectus Femoris','Machine',0.75,'Low'],
-      ['ex_q5','High-Bar Squat','Quads',{Glutes:0.5,Adductors:0.5},'Quads · Glutes · Adductors','Barbell',1.35,'High','squat'],
-      ['ex_q6','Smith Machine Squat','Quads',{Glutes:0.5,Adductors:0.25},'Quads · Glutes','Machine',1.0,'Mod','squat'],
       // Hamstrings
       ['ex_h1','Stiff-Legged Deadlift (SLDL)','Hamstrings',{Glutes:0.5,Adductors:0.25},'Hamstrings · Glutes','Barbell',1.35,'High','hinge'],
-      ['ex_h2','Lying Hamstring Curl','Hamstrings',null,'Hamstrings','Machine',0.75,'Low'],
-      ['ex_h3','Seated Leg Curl','Hamstrings',null,'Hamstrings','Machine',0.75,'High'],
       ['ex_h4','DB SLDL','Hamstrings',{Glutes:0.5,Adductors:0.25},'Hamstrings · Glutes','Dumbbell',1.0,'High','hinge'],
+      ['ex_h3','Seated Leg Curl','Hamstrings',null,'Hamstrings','Machine',0.75,'High'],
+      ['ex_h2','Lying Hamstring Curl','Hamstrings',null,'Hamstrings','Machine',0.75,'Low'],
       // Glutes
       ['ex_g1','Romanian Deadlift (RDL)','Glutes',{Hamstrings:0.5,Adductors:0.25},'Glutes · Hamstrings','Barbell',1.25,'High','hinge'],
+      ['ex_g6','DB Romanian Deadlift (RDL)','Glutes',{Hamstrings:0.5,Adductors:0.25},'Glutes · Hamstrings','Dumbbell',1.0,'High','hinge'],
+      ['ex_g5','Hip Thrust Machine','Glutes',null,'Glute Max','Machine',0.75,'Low'],
+      ['ex_g7','Barbell Hip Thrust','Glutes',null,'Glute Max','Barbell',1.0,'Low'],
+      ['ex_g4','Hip Abductor Machine','Glutes',null,'Upper Glutes · Glute Medius','Machine',0.75,'Low'],
+      ['ex_g8','Cable Hip Abduction','Glutes',null,'Upper Glutes · Glute Medius','Cable',0.75,'Low'],
       ['ex_g2','45° Back Extension','Glutes',{Hamstrings:0.5,Adductors:0.25},'Glutes · Hamstrings','Machine',1.0,'High','hinge'],
       ['ex_g3','Bulgarian Split Squat','Glutes',{Quads:0.5,Adductors:0.25},'Glutes · Quads','Dumbbell',1.25,'High','squat'],
-      ['ex_g4','Hip Abductor Machine','Glutes',null,'Upper Glutes · Glute Medius','Machine',0.75,'Low'],
-      ['ex_g5','Hip Thrust Machine','Glutes',null,'Glute Max','Machine',0.75,'Low'],
       // Adductors
       ['ex_a1','Hip Adductor Machine','Adductors',null,'Adductors','Machine',0.75,'Mod'],
       ['ex_a2','Cable Hip Adduction','Adductors',null,'Adductors','Cable',0.75,'Low'],
-      ['ex_a3','Sumo DB Squat','Adductors',{Glutes:0.5,Quads:0.5},'Adductors · Glutes · Quads','Dumbbell',1.0,'High','squat'],
       // Chest
-      ['ex_c0','Top-Half DB Pullover','Chest',{Triceps:0.25,Lats:0.25},'Lower Chest · Triceps Long Head · Lats','Dumbbell',0.75,'Mod'],
-      ['ex_c1','Elbow-Padded Pec Deck','Chest',null,'Mid Chest','Machine',0.75,'High'],
+      ['ex_c8','Flat DB Press','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Triceps · Front Delts','Dumbbell',1.0,'High','press'],
+      ['ex_c4','Incline DB Press','Chest',{Shoulders:0.5,Triceps:0.5},'Upper Chest · Front Delts · Triceps','Dumbbell',1.0,'High','press'],
       ['ex_c2','Flat Machine Press','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Triceps · Front Delts','Machine',0.75,'Mod','press'],
       ['ex_c3','Incline Machine Press','Chest',{Shoulders:0.5,Triceps:0.5},'Upper Chest · Front Delts · Triceps','Machine',0.75,'Mod','press'],
-      ['ex_c4','Incline DB Press','Chest',{Shoulders:0.5,Triceps:0.5},'Upper Chest · Front Delts · Triceps','Dumbbell',1.0,'High','press'],
-      ['ex_c5','Weighted Dip (Accessory)','Chest',{Triceps:0.5,Shoulders:0.5},'Lower Chest · Triceps · Front Delts','Bodyweight',1.0,'High','press',null,true,false],
-      ['ex_c7','Ring Dip','Chest',{Triceps:0.5,Shoulders:0.5},'Lower Chest · Triceps · Stabilizers','Bodyweight',1.05,'High','press',null,true,false],
-      ['ex_c6','Seated Cable Fly','Chest',null,'Mid Chest','Cable',0.75,'High'],
-      // Lats
+      ['ex_c6','Cable Fly (Mid)','Chest',null,'Mid Chest','Cable',0.75,'High'],
+      ['ex_c9','Low-to-High Cable Fly','Chest',{Shoulders:0.25},'Upper Chest · Clavicular Fibers','Cable',0.75,'High'],
+      ['ex_c10','High-to-Low Cable Fly','Chest',null,'Lower Chest · Sternal Fibers','Cable',0.75,'Mod'],
+      ['ex_c11','Pec Deck','Chest',null,'Mid Chest (Handles)','Machine',0.75,'High'],
+      ['ex_c1','Elbow-Padded Pec Deck','Chest',null,'Mid Chest (Elbow-Padded)','Machine',0.75,'High'],
+      // Lats & Pullovers
       ['ex_l1','Wide-Grip Lat Pulldown','Lats',{'Upper Back':0.5,Biceps:0.5},'Upper Lats · Teres Major','Cable',0.75,'Mod'],
       ['ex_l2','Neutral-Grip Lat Pulldown','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Mid Back · Biceps','Cable',0.75,'Mod'],
-      ['ex_l3','Single-Arm Cable Pulldown','Lats',{'Upper Back':0.5,Biceps:0.5},'Lower Lats · Upper Back · Biceps','Cable',0.75,'Mod'],
-      ['ex_l4','Straight-Arm Cable Pulldown','Lats',{Triceps:0.25,Chest:0.25},'Lats · Triceps Long Head','Cable',0.75,'Mod'],
-      ['ex_l5','Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Upper Back · Biceps','Bodyweight',1.0,'Mod',null,null,true,false],
-      ['ex_l7','Weighted Chin-Up','Lats',{Biceps:0.5,'Upper Back':0.5},'Lats · Biceps · Upper Back','Bodyweight',1.0,'Mod',null,null,true,false],
-      ['ex_l8','Chest-to-Bar Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Upper Lats · Mid Back · Biceps','Bodyweight',1.0,'Mod',null,null,true,false],
+      ['ex_l9','Underhand Lat Pulldown','Lats',{Biceps:0.5,'Upper Back':0.5},'Lower Lats · Biceps','Cable',0.75,'Mod'],
+      ['ex_l10','Keenan Flap (Frontal)','Lats',{'Upper Back':0.25},'Lats · Shoulder Adduction (Cuffed)','Cable',0.75,'Mod'],
+      ['ex_l11','Keenan Flap (Sagittal)','Lats',{'Upper Back':0.25},'Lats · Shoulder Extension (Cuffed)','Cable',0.75,'Mod'],
+      ['ex_c0','DB Pullover','Chest',{Triceps:0.5,Lats:0.25},'Lower Chest · Triceps Long Head · Lats','Dumbbell',0.75,'Mod'],
+      ['ex_l4','Cable Pullover','Lats',{Triceps:0.25,Chest:0.25},'Lats · Triceps Long Head · Chest','Cable',0.75,'Mod'],
       ['ex_l6','Machine Pullover','Lats',{Triceps:0.25,Chest:0.25},'Lats · Lower Chest · Triceps','Machine',0.75,'Mod'],
       // Upper Back
-      ['ex_u1','Chest-Supported T-Bar Row','Upper Back',{Lats:0.5,Biceps:0.5,Shoulders:0.25},'Mid Traps · Rhomboids · Lats','Machine',1.0,'Mod'],
-      ['ex_u2','Kelso Shrug','Upper Back',null,'Mid Traps · Rhomboids','Machine',0.75,'Low'],
       ['ex_u3','Seated Wide Cable Row','Upper Back',{Shoulders:0.5,Biceps:0.5,Lats:0.25},'Mid Traps · Rhomboids · Rear Delts','Cable',1.0,'Mod'],
+      ['ex_u6','Seated Neutral Cable Row','Upper Back',{Lats:0.5,Biceps:0.5},'Mid Traps · Rhomboids · Lats','Cable',1.0,'Mod'],
+      ['ex_u1','Chest-Supported T-Bar Row','Upper Back',{Lats:0.5,Biceps:0.5,Shoulders:0.25},'Mid Traps · Rhomboids · Lats','Machine',1.0,'Mod'],
       ['ex_u4','Chest-Supported DB Row','Upper Back',{Lats:0.5,Biceps:0.5,Shoulders:0.25},'Mid Traps · Rhomboids · Lats','Dumbbell',1.0,'Mod'],
       ['ex_u5','Pendlay Barbell Row','Upper Back',{Lats:0.5,Biceps:0.5,Shoulders:0.25},'Mid Traps · Rhomboids · Lats','Barbell',1.25,'Mod','hinge'],
+      ['ex_u7','Bent-Over Barbell Row','Upper Back',{Lats:0.5,Biceps:0.5,Shoulders:0.25},'Mid Traps · Rhomboids · Lats','Barbell',1.25,'Mod','hinge'],
       // Shoulders
       ['ex_s1','Machine Shoulder Press','Shoulders',{Triceps:0.5},'Front · Side Delts · Triceps','Machine',0.75,'Mod'],
-      ['ex_s2','Cable Y-Raise','Shoulders',null,'Side Delts','Cable',0.75,'Low'],
+      ['ex_s6','DB Shoulder Press','Shoulders',{Triceps:0.5},'Front · Side Delts · Triceps','Dumbbell',1.0,'Mod','press'],
+      ['ex_s7','Barbell Overhead Press','Shoulders',{Triceps:0.5},'Front · Side Delts · Triceps','Barbell',1.15,'Mod','press'],
+      ['ex_s8','DB Lateral Raise','Shoulders',null,'Side Delts','Dumbbell',0.75,'Low'],
+      ['ex_s5','Cable Lateral Raise','Shoulders',null,'Side Delts','Cable',0.75,'Low'],
       ['ex_s3','Lateral Raise Machine','Shoulders',null,'Side Delts','Machine',0.75,'Low'],
       ['ex_s4','Rear Delt Fly','Shoulders',{'Upper Back':0.25},'Rear Delts · Mid Traps','Machine',0.75,'Low'],
-      ['ex_s5','Cable Lateral Raise','Shoulders',null,'Side Delts','Cable',0.75,'Low'],
+      ['ex_s9','Cable Rear Delt Fly','Shoulders',{'Upper Back':0.25},'Rear Delts · Mid Traps','Cable',0.75,'Low'],
+      ['ex_s10','DB Rear Delt Fly','Shoulders',{'Upper Back':0.25},'Rear Delts · Mid Traps','Dumbbell',0.75,'Low'],
       // Biceps
-      ['ex_b1','Recline DB Curl','Biceps',null,'Biceps Long Head','Dumbbell',0.75,'High'],
+      ['ex_b1','Recline DB Curl','Biceps',null,'Biceps Long Head (0° Shoulder Braced)','Dumbbell',0.75,'High'],
+      ['ex_b6','Incline DB Curl','Biceps',null,'Biceps Long Head (Shoulder Extended)','Dumbbell',0.75,'High'],
       ['ex_b2','Bayesian Cable Curl','Biceps',null,'Biceps Long Head','Cable',0.75,'High'],
       ['ex_b3','Preacher Curl','Biceps',null,'Biceps Short Head · Brachialis','Machine',0.75,'Mod'],
       ['ex_b4','Hammer Curl','Biceps',null,'Brachialis · Forearms','Dumbbell',0.75,'Mod'],
       ['ex_b5','EZ-Bar Curl','Biceps',null,'Biceps','Barbell',0.75,'Mod'],
-      // Triceps — Distinct Extensions (Long-Head Bias) vs. Pushdowns (Lateral/Medial Bias)
+      // Triceps
       ['tri_oh_cab','Overhead Cable Tricep Extension','Triceps',null,'Triceps Long Head','Cable',0.75,'High'],
-      ['tri_sa_cab','Single-Arm Cable Tricep Extension','Triceps',null,'Triceps Long · Lateral Head','Cable',0.75,'High'],
-      ['tri_inc_db','Incline DB Tricep Extension','Triceps',null,'Triceps Long Head','Dumbbell',0.75,'High'],
-      ['tri_ez','EZ-Bar Tricep Extension','Triceps',null,'Triceps Long · Medial Head','Barbell',0.85,'High'],
+      ['tri_inc_db','DB Overhead Tricep Extension','Triceps',null,'Triceps Long Head','Dumbbell',0.75,'High'],
+      ['tri_ez','EZ-Bar Overhead Tricep Extension','Triceps',null,'Triceps Long · Medial Head','Barbell',0.85,'High'],
+      ['tri_cab','Cable Tricep Extension','Triceps',null,'Triceps Long · Lateral Head','Cable',0.75,'High'],
       ['tri_mach','Machine Tricep Extension','Triceps',null,'Triceps Lateral · Medial Head','Machine',0.75,'Mod'],
       ['tri_pd_bar','Cable Tricep Pushdown','Triceps',null,'Triceps Lateral · Medial Head','Cable',0.75,'Low'],
       ['tri_pd_rope','Rope Pushdown','Triceps',null,'Triceps Lateral · Medial Head','Cable',0.75,'Low'],
@@ -1353,7 +1348,35 @@
       ['ex_k3','Cable Crunch','Calves/Core',null,'Abs','Cable',0.75,'Low']
     ];
 
-    const BASE_EX = EX_TUPLES.map(([id, name, m1, syn, reg, eq, cen, eimd, ov, comp, usesBW, isBallistic]) => {
+    // Silent legacy catalog so past workout history & JSON backups for removed/merged IDs still resolve cleanly
+    const LEGACY_EX_TUPLES = [
+      ['sbd_2pbp','Long-Pause Bench (2s)','Chest',{Triceps:0.5,Shoulders:0.5},'Mid Chest · Off-Chest Stability','Barbell',1.0,'High','press','bench',false,false],
+      ['sbd_brdbp','Board Press','Triceps',{Chest:0.5,Shoulders:0.25},'Triceps · Lockout Overload','Barbell',0.95,'Mod','press','bench',false,false],
+      ['sbd_haltdl','Halting Deadlift (Knee)','Glutes',{Hamstrings:0.5,Adductors:0.5,'Upper Back':0.25},'Wedge · Knee-Position Control','Barbell',1.3,'High','hinge','deadlift',false,false],
+      ['sl_smu','Strict Muscle-Up','Lats',{Triceps:0.5,Chest:0.5,'Upper Back':0.5,Shoulders:0.25,Biceps:0.25},'Strict Transition · Lats · Triceps','Bodyweight',1.2,'Mod','pull','muscleup',true,true],
+      ['sl_cbmu','Explosive Chest-to-Bar Pull','Lats',{'Upper Back':0.5,Biceps:0.5},'Explosive Pull Height · Lats · Upper Back','Bodyweight',1.1,'Mod','pull','muscleup',true,true],
+      ['sl_ecmu','Slow-Eccentric Transition MU','Lats',{Triceps:0.5,Chest:0.5,'Upper Back':0.5,Shoulders:0.25,Biceps:0.25},'Transition Control · Symmetry · Lats','Bodyweight',1.15,'Mod','pull','muscleup',true,true],
+      ['sl_musbd','Weighted Straight-Bar Dip (MU)','Chest',{Triceps:0.5,Shoulders:0.5},'MU Dip Lockout · Triceps · Lower Chest','Bodyweight',1.0,'Mod','press','muscleup',true,false],
+      ['sl_mpup','Mid-Pause Weighted Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Mid-Range Stick · Lats · Upper Back','Bodyweight',1.05,'Mod','pull','pullup',true,false],
+      ['sl_c2bpu','Chest-to-Bar Weighted Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Top Pull Strength · Lats · Upper Back','Bodyweight',1.05,'Mod','pull','pullup',true,false],
+      ['sl_ipu','Top-Hold Weighted Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Top Lockout · Biceps','Bodyweight',1.0,'Mod','pull','pullup',true,false],
+      ['sl_pindip','Bottom-Start Pin Dip','Chest',{Triceps:0.5,Shoulders:0.5},'Lower Chest · Dead-Stop Bottom Drive','Bodyweight',1.0,'Mod','press','dip',true,false],
+      ['sl_sbdip','Weighted Straight-Bar Dip','Chest',{Triceps:0.5,Shoulders:0.5},'Dip Lockout · Triceps · Lower Chest','Bodyweight',1.0,'Mod','press','dip',true,false],
+      ['sl_topdip','Partial-Top Lockout Dip','Triceps',{Chest:0.5,Shoulders:0.25},'Triceps · Top Lockout Overload','Bodyweight',0.95,'Low','press','dip',true,false],
+      ['ex_q5','High-Bar Squat','Quads',{Glutes:0.5,Adductors:0.5},'Quads · Glutes · Adductors','Barbell',1.35,'High','squat'],
+      ['ex_a3','Sumo DB Squat','Adductors',{Glutes:0.5,Quads:0.5},'Adductors · Glutes · Quads','Dumbbell',1.0,'High','squat'],
+      ['ex_c5','Weighted Dip (Accessory)','Chest',{Triceps:0.5,Shoulders:0.5},'Lower Chest · Triceps · Front Delts','Bodyweight',1.0,'High','press',null,true,false],
+      ['ex_c7','Ring Dip','Chest',{Triceps:0.5,Shoulders:0.5},'Lower Chest · Triceps · Stabilizers','Bodyweight',1.05,'High','press',null,true,false],
+      ['ex_l3','Single-Arm Cable Pulldown','Lats',{'Upper Back':0.5,Biceps:0.5},'Lower Lats · Upper Back · Biceps','Cable',0.75,'Mod'],
+      ['ex_l5','Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Upper Back · Biceps','Bodyweight',1.0,'Mod',null,null,true,false],
+      ['ex_l7','Weighted Chin-Up','Lats',{Biceps:0.5,'Upper Back':0.5},'Lats · Biceps · Upper Back','Bodyweight',1.0,'Mod',null,null,true,false],
+      ['ex_l8','Chest-to-Bar Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Upper Lats · Mid Back · Biceps','Bodyweight',1.0,'Mod',null,null,true,false],
+      ['ex_u2','Kelso Shrug','Upper Back',null,'Mid Traps · Rhomboids','Machine',0.75,'Low'],
+      ['ex_s2','Cable Y-Raise','Shoulders',null,'Side Delts','Cable',0.75,'Low'],
+      ['tri_sa_cab','Single-Arm Cable Tricep Extension','Triceps',null,'Triceps Long · Lateral Head','Cable',0.75,'High']
+    ];
+
+    function buildExFromTuple([id, name, m1, syn, reg, eq, cen, eimd, ov, comp, usesBW, isBallistic], legacy = false) {
       const muscles = { [m1]: 1.0, ...(syn || {}) };
       const secList = syn ? Object.keys(syn) : [];
       const isComp = !!comp && (id.startsWith('sbd_') || id.startsWith('sl_'));
@@ -1361,9 +1384,82 @@
         id, name, muscle: m1, secMuscle: secList[0] || null, muscles, region: reg, equip: eq,
         cenMult: cen, eimdTier: eimd || 'Mod', overlap: ov || null,
         compKey: comp || null, sbdKey: comp || null, isComp, isSbd: isComp,
-        usesBW: !!usesBW, isBallistic: !!isBallistic, resProfile: isComp ? null : (DEF_RES_PROFILE[id] || 'mid')
+        usesBW: !!usesBW, isBallistic: !!isBallistic, legacy: !!legacy,
+        resProfile: isComp ? null : (DEF_RES_PROFILE[id] || 'mid')
       };
+    }
+
+    const BASE_EX = EX_TUPLES.map(t => buildExFromTuple(t, false));
+    const BASE_EX_MAP = new Map(BASE_EX.map(e => [e.id, e]));
+    const LEGACY_EX_MAP = new Map(LEGACY_EX_TUPLES.map(t => { const o = buildExFromTuple(t, true); return [o.id, o]; }));
+
+    // Movement Families (39 clean base movements with selectable Equipment / Grip / Angle options)
+    const EX_FAMILIES = [
+      // Competition Lift Families
+      { id: 'fam_sq',   name: 'Squat',                     isCompFam: true, compKey: 'squat',    opts: [['sbd_sq','Comp'],['sbd_psq','Pause'],['sbd_tsq','Tempo'],['sbd_pinsq','Pin'],['sbd_fsq','Front'],['sbd_hbsq','High-Bar'],['sbd_boxsq','Box']] },
+      { id: 'fam_bp',   name: 'Bench Press',               isCompFam: true, compKey: 'bench',    opts: [['sbd_bp','Comp'],['sbd_pbp','Pause'],['sbd_spoto','Spoto'],['sbd_larsen','Larsen'],['sbd_tbp','Tempo'],['sbd_pinbp','Pin'],['ex_cgb','Close-Grip']] },
+      { id: 'fam_dl',   name: 'Deadlift',                  isCompFam: true, compKey: 'deadlift', opts: [['sbd_dl','Comp'],['sbd_pdl','Pause'],['sbd_defdl','Deficit'],['sbd_blkdl','Block Pull'],['sbd_tdl','Tempo']] },
+      { id: 'fam_mu',   name: 'Muscle-Up',                 isCompFam: true, compKey: 'muscleup', opts: [['sl_mu','Weighted MU'],['sl_hmu','High Pull']] },
+      { id: 'fam_pu',   name: 'Pull-Up',                   isCompFam: true, compKey: 'pullup',   opts: [['sl_pu','Weighted / BW'],['sl_ppu','Pause'],['sl_tpu','Tempo'],['sl_chin','Chin-Up']] },
+      { id: 'fam_dip',  name: 'Dip',                       isCompFam: true, compKey: 'dip',      opts: [['sl_dip','Weighted / BW'],['sl_pdip','Pause'],['sl_tdip','Tempo'],['sl_rdip','Ring Dip']] },
+      // Quads
+      { id: 'fam_hack', name: 'Hack Squat',                opts: [['ex_q1','Machine']] },
+      { id: 'fam_pend', name: 'Pendulum Squat',            opts: [['ex_q2','Machine']] },
+      { id: 'fam_smth', name: 'Smith Squat',               opts: [['ex_q6','Machine']] },
+      { id: 'fam_lprs', name: 'Leg Press',                 opts: [['ex_q3','Machine']] },
+      { id: 'fam_lext', name: 'Leg Extension',             opts: [['ex_q4','Machine']] },
+      // Hamstrings
+      { id: 'fam_sldl', name: 'SLDL',                      opts: [['ex_h1','Barbell'],['ex_h4','Dumbbell']] },
+      { id: 'fam_lcur', name: 'Leg Curl',                  opts: [['ex_h3','Seated'],['ex_h2','Lying']] },
+      // Glutes
+      { id: 'fam_rdl',  name: 'Romanian Deadlift (RDL)',   opts: [['ex_g1','Barbell'],['ex_g6','Dumbbell']] },
+      { id: 'fam_hthr', name: 'Hip Thrust',                opts: [['ex_g5','Machine'],['ex_g7','Barbell']] },
+      { id: 'fam_habd', name: 'Hip Abduction',             opts: [['ex_g4','Machine'],['ex_g8','Cable']] },
+      { id: 'fam_bext', name: '45° Back Extension',        opts: [['ex_g2','Machine']] },
+      { id: 'fam_bss',  name: 'Bulgarian Split Squat',     opts: [['ex_g3','Dumbbell']] },
+      // Adductors
+      { id: 'fam_hadd', name: 'Hip Adduction',             opts: [['ex_a1','Machine'],['ex_a2','Cable']] },
+      // Chest
+      { id: 'fam_cprs', name: 'Chest Press',               opts: [['ex_c8','Flat DB'],['ex_c4','Incline DB'],['ex_c2','Flat Machine'],['ex_c3','Incline Machine']] },
+      { id: 'fam_cfly', name: 'Cable Fly',                 opts: [['ex_c6','Mid'],['ex_c9','Low-to-High'],['ex_c10','High-to-Low']] },
+      { id: 'fam_pecd', name: 'Pec Deck',                  opts: [['ex_c11','Handles'],['ex_c1','Elbow-Padded']] },
+      // Lats & Pullovers
+      { id: 'fam_lpd',  name: 'Lat Pulldown',              opts: [['ex_l1','Wide Grip'],['ex_l2','Neutral Grip'],['ex_l9','Underhand']] },
+      { id: 'fam_kflp', name: 'Keenan Flap',               opts: [['ex_l10','Frontal Plane'],['ex_l11','Sagittal Plane']] },
+      { id: 'fam_plov', name: 'Pullover',                  opts: [['ex_c0','Dumbbell'],['ex_l4','Cable'],['ex_l6','Machine']] },
+      // Upper Back
+      { id: 'fam_scro', name: 'Seated Cable Row',          opts: [['ex_u3','Wide Grip'],['ex_u6','Neutral Grip']] },
+      { id: 'fam_csro', name: 'Chest-Supported Row',       opts: [['ex_u1','T-Bar / Machine'],['ex_u4','Dumbbell']] },
+      { id: 'fam_bbro', name: 'Barbell Row',               opts: [['ex_u5','Pendlay'],['ex_u7','Bent-Over']] },
+      // Shoulders
+      { id: 'fam_ohp',  name: 'Shoulder Press',            opts: [['ex_s1','Machine'],['ex_s6','Dumbbell'],['ex_s7','Barbell']] },
+      { id: 'fam_latr', name: 'Lateral Raise',             opts: [['ex_s8','Dumbbell'],['ex_s5','Cable'],['ex_s3','Machine']] },
+      { id: 'fam_rdf',  name: 'Rear Delt Fly',             opts: [['ex_s4','Machine'],['ex_s9','Cable'],['ex_s10','Dumbbell']] },
+      // Biceps
+      { id: 'fam_bcur', name: 'Bicep Curl',                opts: [['ex_b1','Recline DB'],['ex_b6','Incline DB'],['ex_b2','Bayesian Cable'],['ex_b3','Preacher'],['ex_b4','Hammer DB'],['ex_b5','EZ-Bar']] },
+      // Triceps
+      { id: 'fam_ohte', name: 'Overhead Tricep Extension', opts: [['tri_oh_cab','Cable'],['tri_inc_db','Dumbbell'],['tri_ez','EZ-Bar']] },
+      { id: 'fam_text', name: 'Tricep Extension',          opts: [['tri_cab','Cable'],['tri_mach','Machine']] },
+      { id: 'fam_tpd',  name: 'Tricep Pushdown',           opts: [['tri_pd_bar','Bar'],['tri_pd_rope','Rope']] },
+      { id: 'fam_jm',   name: 'JM Press',                  opts: [['ex_t1','Barbell']] },
+      { id: 'fam_sdip', name: 'Seated Dip Machine',        opts: [['ex_t3','Machine']] },
+      // Calves/Core
+      { id: 'fam_calf', name: 'Calf Raise',                opts: [['ex_k1','Standing'],['ex_k2','Seated']] },
+      { id: 'fam_crun', name: 'Cable Crunch',              opts: [['ex_k3','Cable']] }
+    ];
+    const EX_FAM_BY_LIFT = new Map();
+    EX_FAMILIES.forEach(f => {
+      f.opts.forEach(([id, lbl]) => {
+        const ex = BASE_EX_MAP.get(id);
+        if (ex) { ex.famId = f.id; ex.famName = f.name; ex.optLabel = lbl; }
+        EX_FAM_BY_LIFT.set(id, f);
+      });
     });
+    function getExFamily(exOrId) {
+      const id = typeof exOrId === 'string' ? exOrId : (exOrId?.liftId || exOrId?.id || null);
+      return id ? (EX_FAM_BY_LIFT.get(id) || null) : null;
+    }
+
     const COMP_META = {
       muscleup: { key: 'muscleup', name: 'Weighted Muscle-Up', short: 'MU', tag: 'MPDS', mainId: 'sl_mu', altId: 'sl_hmu', usesBW: true, isBallistic: true },
       pullup:   { key: 'pullup',   name: 'Weighted Pull-Up',   short: 'Pull-Up', tag: 'MPDS', mainId: 'sl_pu', altId: 'sl_ppu', usesBW: true, isBallistic: false },
@@ -1378,11 +1474,11 @@
     const SBD_ALT = { squat: 'sbd_psq', bench: 'sbd_pbp', deadlift: 'sbd_pdl', muscleup: 'sl_hmu', pullup: 'sl_ppu', dip: 'sl_pdip' };
     const SBD_VAR_POOL = {
       squat:    ['sbd_psq', 'sbd_tsq', 'sbd_pinsq', 'sbd_fsq', 'sbd_hbsq', 'sbd_boxsq'],
-      bench:    ['sbd_pbp', 'sbd_spoto', 'sbd_2pbp', 'sbd_pinbp', 'sbd_larsen', 'sbd_tbp', 'ex_cgb', 'sbd_brdbp'],
-      deadlift: ['sbd_pdl', 'sbd_defdl', 'sbd_haltdl', 'sbd_blkdl', 'sbd_tdl'],
-      muscleup: ['sl_hmu', 'sl_smu', 'sl_cbmu', 'sl_ecmu', 'sl_musbd'],
-      pullup:   ['sl_ppu', 'sl_tpu', 'sl_mpup', 'sl_chin', 'sl_c2bpu', 'sl_ipu'],
-      dip:      ['sl_pdip', 'sl_tdip', 'sl_pindip', 'sl_sbdip', 'sl_topdip', 'sl_rdip']
+      bench:    ['sbd_pbp', 'sbd_spoto', 'sbd_pinbp', 'sbd_larsen', 'sbd_tbp', 'ex_cgb'],
+      deadlift: ['sbd_pdl', 'sbd_defdl', 'sbd_blkdl', 'sbd_tdl'],
+      muscleup: ['sl_hmu'],
+      pullup:   ['sl_ppu', 'sl_tpu', 'sl_chin'],
+      dip:      ['sl_pdip', 'sl_tdip', 'sl_rdip']
     };
     function pickCompVariation(liftKey, currentId = null, reason = 'stall', fault = null) {
       const fPool = (fault && FAULT_VAR_MAP[liftKey]?.[fault]) ? FAULT_VAR_MAP[liftKey][fault] : null;
@@ -1438,7 +1534,7 @@
     const state = {
       auth: 'signin', tab: 'train', dayId: null, dayManual: false, block: 'Block 1', optCI: false, ovr: false, fullAutoToday: false, keepAccToday: false, includeTaperAcc: false,
       ci: { sleep: 7.0, fatigue: 2, energy: 4, time: 60, bw: 74, joints: {} },
-      libSearch: '', lMuscle: 'All', lEquip: 'All', lResProfile: 'All', swapResProfile: 'All', acceptedVars: {}, acceptLocalEase: {}, sesCtx: { reEntry: false, lowStrain: false, guestGym: false }, sesCtxOpen: false, coachSetupOpen: false, liveAddQ: '', liveAddMuscle: 'All', lastAddDayId: null,
+      libSearch: '', lMuscle: 'All', lEquip: 'All', lResProfile: 'All', swapResProfile: 'All', famSel: {}, acceptedVars: {}, acceptLocalEase: {}, sesCtx: { reEntry: false, lowStrain: false, guestGym: false }, sesCtxOpen: false, coachSetupOpen: false, liveAddQ: '', liveAddMuscle: 'All', lastAddDayId: null,
       pSearch: '', pMuscle: 'All', pEquip: 'All', pLift: null, pMetric: 'e1rm', pWin: 'all', pNode: null, pWeekMetric: 'sets',
       volOpen: true, openSetPlan: new Set(),
       arrScope: 'both', arrDay: 'all', arrTarget: 'both', undoArrange: null, lastAutoUndo: null, lastCrossUndo: null,
@@ -1787,7 +1883,53 @@
     }
 
     const allEx = () => [...BASE_EX, ...(U?.customEx || [])];
-    const findEx = id => allEx().find(e => e.id === id) || null;
+    const findEx = id => BASE_EX_MAP.get(id) || (U?.customEx || []).find(e => e.id === id) || LEGACY_EX_MAP.get(id) || null;
+    function buildFamilyEntries({ q = '', muscle = 'All', equip = 'All', rp = 'All', excludeId = null, preferCompKey = null, swapMuscle = null } = {}) {
+      const ql = String(q || '').trim().toLowerCase();
+      const entries = [];
+      EX_FAMILIES.forEach(fam => {
+        const famNameHit = !!(ql && fam.name.toLowerCase().includes(ql));
+        const matched = [];
+        fam.opts.forEach(([id, lbl]) => {
+          if (excludeId && id === excludeId) return;
+          const ex = BASE_EX_MAP.get(id); if (!ex) return;
+          if (equip !== 'All' && ex.equip !== equip) return;
+          if (rp !== 'All' && getExResProfile(ex) !== rp) return;
+          const mw = getMuscleWeights(ex);
+          if (muscle !== 'All' && !(mw[muscle] >= 0.5)) return;
+          if (swapMuscle && !ql) {
+            const sameComp = !!(preferCompKey && ex.compKey === preferCompKey);
+            if (!sameComp && !((mw[swapMuscle] || 0) >= 0.5)) return;
+          }
+          if (ql && !famNameHit) {
+            const hit = ex.name.toLowerCase().includes(ql) || lbl.toLowerCase().includes(ql) || (ex.region || '').toLowerCase().includes(ql) || (ex.equip || '').toLowerCase().includes(ql) || Object.keys(mw).some(m => m.toLowerCase().includes(ql));
+            if (!hit) return;
+          }
+          matched.push({ ex, lbl, mw });
+        });
+        if (!matched.length) return;
+        let activeObj = null;
+        const savedId = state.famSel?.[fam.id];
+        if (savedId && !ql) activeObj = matched.find(o => o.ex.id === savedId) || null;
+        if (!activeObj && muscle !== 'All') {
+          activeObj = [...matched].sort((a, b) => (b.mw[muscle] || 0) - (a.mw[muscle] || 0))[0];
+        }
+        if (!activeObj) activeObj = matched[0];
+        const groupMuscle = muscle !== 'All' ? muscle : activeObj.ex.muscle;
+        entries.push({ id: fam.id, name: fam.name, isCompFam: !!fam.isCompFam, compKey: fam.compKey || null, custom: false, allOptCount: fam.opts.length, opts: matched, active: activeObj.ex, activeLbl: activeObj.lbl, groupMuscle });
+      });
+      (U?.customEx || []).forEach(ex => {
+        if (excludeId && ex.id === excludeId) return;
+        if (equip !== 'All' && ex.equip !== equip) return;
+        if (rp !== 'All' && getExResProfile(ex) !== rp) return;
+        const mw = getMuscleWeights(ex);
+        if (muscle !== 'All' && !(mw[muscle] >= 0.5)) return;
+        if (swapMuscle && !ql && !((mw[swapMuscle] || 0) >= 0.5)) return;
+        if (ql && !ex.name.toLowerCase().includes(ql) && !(ex.region || '').toLowerCase().includes(ql) && !Object.keys(mw).some(m => m.toLowerCase().includes(ql))) return;
+        entries.push({ id: ex.id, name: ex.name, isCompFam: false, compKey: null, custom: true, allOptCount: 1, opts: [{ ex, lbl: ex.equip || 'Custom', mw }], active: ex, activeLbl: ex.equip || 'Custom', groupMuscle: muscle !== 'All' ? muscle : ex.muscle });
+      });
+      return entries;
+    }
     const fmtNum = n => { const v = Number(n) || 0; return Number.isInteger(v) ? v.toLocaleString() : (+v.toFixed(1)).toLocaleString(); };
     const fmtSetNum = v => { const r = Math.round((Number(v) || 0) * 10) / 10; return Number.isInteger(r) ? String(r) : r.toFixed(1); };
     function getMuscleWeights(ex) {
@@ -5955,18 +6097,21 @@
     }
 
     function renderLiveAddExList() {
-      const q = (state.liveAddQ || '').trim().toLowerCase(), mf = state.liveAddMuscle || 'All';
-      const filt = allEx().filter(ex => {
-        const mw = getMuscleWeights(ex);
-        if (mf !== 'All' && !(mw[mf] >= 0.5)) return false;
-        if (q && !ex.name.toLowerCase().includes(q) && !ex.muscle.toLowerCase().includes(q) && !(ex.region || '').toLowerCase().includes(q)) return false;
-        return true;
-      }).slice(0, 60);
-      if (!filt.length) return '<div class="empty">No matching exercises found.</div>';
-      return filt.map(c => `<button type="button" class="sub-white rb bf" style="padding:9px 11px;text-align:left" onclick="addLiveExercise('${escJs(c.id)}')">
-        <div class="mw0"><div class="h3 tr">${esc(c.name)}</div><div class="dm">${esc(c.region || c.muscle)} · ${esc(c.equip)}${!c.isComp && getExResProfile(c) ? ` · ${esc(resProfileLabel(getExResProfile(c)))}` : ''}</div></div>
-        <span class="bxs b-blue-p s0">+ Add</span>
-      </button>`).join('');
+      const entries = buildFamilyEntries({ q: state.liveAddQ || '', muscle: state.liveAddMuscle || 'All' }).slice(0, 45);
+      if (!entries.length) return '<div class="empty">No matching exercises found.</div>';
+      return entries.map(ent => {
+        if (ent.opts.length === 1) {
+          const c = ent.active;
+          return `<button type="button" class="sub-white rb bf" style="padding:9px 11px;text-align:left" onclick="addLiveExercise('${escJs(c.id)}')">
+            <div class="mw0"><div class="h3 tr">${esc(c.name)}</div><div class="dm">${esc(c.region || c.muscle)} · ${esc(c.equip)}${!c.isComp && getExResProfile(c) ? ` · ${esc(resProfileLabel(getExResProfile(c)))}` : ''}</div></div>
+            <span class="bxs b-blue-p s0">+ Add</span>
+          </button>`;
+        }
+        return `<div class="sub-white col" style="gap:6px;padding:9px 11px">
+          <div class="mw0"><div class="h3 tr">${esc(ent.name)}</div><div class="dm">${esc(ent.active.region || ent.active.muscle)}</div></div>
+          <div class="ctx-row">${ent.opts.map(o => `<button type="button" class="ctx-pill on-raw" onclick="addLiveExercise('${escJs(o.ex.id)}')">+ ${esc(o.lbl)}</button>`).join('')}</div>
+        </div>`;
+      }).join('');
     }
     function handleLiveAddSearch(val) {
       state.liveAddQ = val;
@@ -6578,13 +6723,34 @@
     }
     function renderSwapList(ei) {
       const ex = U.activeSession?.exercises?.[ei]; if (!ex) return '';
-      const isAcc = !(ex.isSbd || ex.isComp);
-      const cands = swapCandidates(ex, state.swapQ, isAcc ? (state.swapResProfile || 'All') : 'All');
-      if (!cands.length) return '<div class="empty">No matching exercises found.</div>';
-      return cands.map(c => `<button type="button" class="sub-white rb bf" style="padding:9px 11px;text-align:left" onclick="doSwapEx(${ei},'${escJs(c.id)}')">
-        <div class="mw0"><div class="h3 tr">${esc(c.name)}</div><div class="dm">${esc(c.region || c.muscle)} · ${esc(c.equip)}${!c.isComp && getExResProfile(c) ? ` · ${esc(resProfileLabel(getExResProfile(c)))}` : ''}</div></div>
-        <span class="bxs b-blue-p s0">Use Today</span>
-      </button>`).join('');
+      const isAcc = !(ex.isSbd || ex.isComp), curMeta = findEx(ex.liftId);
+      const entries = buildFamilyEntries({
+        q: state.swapQ || '',
+        rp: isAcc ? (state.swapResProfile || 'All') : 'All',
+        excludeId: ex.liftId,
+        preferCompKey: curMeta?.compKey || null,
+        swapMuscle: ex.muscle
+      }).sort((a, b) => {
+        const aC = (curMeta?.compKey && a.compKey === curMeta.compKey) ? 0 : 1;
+        const bC = (curMeta?.compKey && b.compKey === curMeta.compKey) ? 0 : 1;
+        if (aC !== bC) return aC - bC;
+        const aP = a.active.muscle === ex.muscle ? 0 : 1, bP = b.active.muscle === ex.muscle ? 0 : 1;
+        return aP - bP || a.name.localeCompare(b.name);
+      });
+      if (!entries.length) return '<div class="empty">No matching exercises found.</div>';
+      return entries.map(ent => {
+        if (ent.opts.length === 1) {
+          const c = ent.active;
+          return `<button type="button" class="sub-white rb bf" style="padding:9px 11px;text-align:left" onclick="doSwapEx(${ei},'${escJs(c.id)}')">
+            <div class="mw0"><div class="h3 tr">${esc(c.name)}</div><div class="dm">${esc(c.region || c.muscle)} · ${esc(c.equip)}${!c.isComp && getExResProfile(c) ? ` · ${esc(resProfileLabel(getExResProfile(c)))}` : ''}</div></div>
+            <span class="bxs b-blue-p s0">Use Today</span>
+          </button>`;
+        }
+        return `<div class="sub-white col" style="gap:6px;padding:9px 11px">
+          <div class="mw0"><div class="h3 tr">${esc(ent.name)}</div><div class="dm">${esc(ent.active.region || ent.active.muscle)}</div></div>
+          <div class="ctx-row">${ent.opts.map(o => `<button type="button" class="ctx-pill on-raw" onclick="doSwapEx(${ei},'${escJs(o.ex.id)}')">${esc(o.lbl)}</button>`).join('')}</div>
+        </div>`;
+      }).join('');
     }
     function handleSwapSearch(ei, val) {
       state.swapQ = val;
@@ -8253,9 +8419,10 @@
     const rmIt = (dId, i) => { const d = U.days.find(x => x.id === dId); if (d) { d.items.splice(i, 1); save(); renderKeepScroll(); } };
     function openEditIt(dId, i) {
       const it = U.days.find(x => x.id === dId)?.items?.[i], ex = it ? findEx(it.liftId) : null; if (!it || !ex) return;
-      const canUni = supportsUnilateral(ex), lCfg = getExLoadConfig(ex);
-      openM(`<div class="mhead"><h3 class="h2 tr">${esc(ex.name)}</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
+      const canUni = supportsUnilateral(ex), lCfg = getExLoadConfig(ex), fam = getExFamily(ex);
+      openM(`<div class="mhead"><div class="mw0"><h3 class="h2 tr">${esc(ex.name)}</h3><div class="dm">${esc(ex.region || ex.muscle)}</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <form onsubmit="saveEdIt(event,'${dId}',${i})"><div class="mbody">
+          ${fam && fam.opts.length > 1 ? `<div><label class="lbl">${esc(fam.name)} Option</label><select class="sel ism" name="lid">${fam.opts.map(([oid, olbl]) => `<option value="${oid}" ${it.liftId === oid ? 'selected' : ''}>${esc(olbl)} (${esc(findEx(oid)?.equip || '')})</option>`).join('')}</select></div>` : ''}
           <div class="g2"><div><label class="lbl">Sets${canUni ? ' (per side if L/R)' : ''}</label><input class="inp ism mono" type="number" name="s" min="1" max="12" value="${it.sets}" /></div><div><label class="lbl">Rep / Range</label><input class="inp ism mono" name="r" placeholder="e.g. 6 or 6-10" value="${esc(it.repRange)}" /></div></div>
           <div class="g2"><div><label class="lbl">Metric</label><select class="sel ism" name="t"><option value="RIR" ${it.effortType === 'RIR' ? 'selected' : ''}>RIR</option><option value="RPE" ${it.effortType === 'RPE' ? 'selected' : ''}>RPE</option></select></div><div><label class="lbl">Target (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="10" name="e" value="${it.effort}" /></div></div>
           ${lCfg.supported ? `<div class="sub-flat col" style="gap:6px;padding:8px 10px">
@@ -8268,6 +8435,8 @@
     }
     function saveEdIt(e, dId, i) {
       e.preventDefault(); const fd = new FormData(e.target), it = U.days.find(x => x.id === dId)?.items?.[i]; if (!it) return;
+      const nextLid = fd.get('lid');
+      if (nextLid && findEx(String(nextLid))) it.liftId = String(nextLid);
       it.sets = Math.max(1, Number(fd.get('s')) || 1); it.repRange = String(fd.get('r') || '4-6').trim(); it.effortType = String(fd.get('t')); it.effort = snapHalf(fd.get('e'), 0, 10);
       const ex = findEx(it.liftId); it.unilateral = !!(supportsUnilateral(ex) && fd.get('uni') === '1');
       if (!U.exConfig) U.exConfig = {};
@@ -9058,36 +9227,46 @@
        - Equipment & Muscle filters update #lib-list in-place without scrolling
        - Adding an exercise updates #day-builder-list in-place & keeps exact scroll
        ===================================================================== */
+    function pickLibFamOpt(famId, optId) {
+      if (!state.famSel) state.famSel = {};
+      state.famSel[famId] = optId;
+      const listEl = document.getElementById('lib-list');
+      if (listEl) {
+        const y = listEl.scrollTop;
+        listEl.innerHTML = renderLibraryRows();
+        listEl.scrollTop = y;
+      }
+    }
     function renderLibraryRows() {
-      const list = allEx(), q = (state.libSearch || '').trim().toLowerCase(), mf = state.lMuscle, ef = state.lEquip, rpf = state.lResProfile || 'All';
-      const filt = list.filter(ex => {
-        if (ef !== 'All' && ex.equip !== ef) return false;
-        if (rpf !== 'All' && getExResProfile(ex) !== rpf) return false;
-        const mw = getMuscleWeights(ex);
-        if (mf !== 'All' && !(mw[mf] >= 0.5)) return false;
-        if (q && !ex.name.toLowerCase().includes(q) && !Object.keys(mw).some(m => m.toLowerCase().includes(q)) && !(ex.region || '').toLowerCase().includes(q)) return false;
-        return true;
-      });
+      const entries = buildFamilyEntries({ q: state.libSearch || '', muscle: state.lMuscle, equip: state.lEquip, rp: state.lResProfile || 'All' });
       const grp = new Map();
-      filt.forEach(ex => {
-        const key = mf !== 'All' ? mf : ex.muscle;
+      entries.forEach(ent => {
+        const key = ent.groupMuscle;
         if (!grp.has(key)) grp.set(key, []);
-        grp.get(key).push(ex);
+        grp.get(key).push(ent);
       });
       if (!grp.size) return '<div class="empty">No exercises match this filter. Tap <strong>+ Custom</strong> to add one.</div>';
       return [...grp.entries()].map(([m, arr]) => `
         <div class="col" style="gap:7px">
           <div class="rb" style="padding:0 2px"><span class="c-blue" style="font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:0.04em">${esc(m)}</span><span class="mono dm">${arr.length}</span></div>
-          ${arr.map(ex => `<div class="sub-white rb" style="padding:10px 12px">
-            <div class="mw0">
-              <div class="h3 tr">${esc(ex.name)}</div>
-              <div class="dm" style="margin-top:2px">${esc(ex.region)}${!ex.isComp && getExResProfile(ex) ? ` · <span style="color:var(--blue-d);font-weight:800">${esc(resProfileLabel(getExResProfile(ex)))}</span>` : ''}</div>
-            </div>
-            <div class="row s0" style="gap:5px">
-              ${ex.custom ? `<button class="bxs b-red-p" onclick="delCust('${ex.id}')">✕</button>` : ''}
-              <button id="addbtn_${ex.id}" class="bxs b-blue-p" onclick="openAsgM('${ex.id}')">+ Day</button>
-            </div>
-          </div>`).join('')}
+          ${arr.map(ent => {
+            const ex = ent.active, multi = ent.opts.length > 1;
+            const titleTxt = multi ? ent.name : ex.name;
+            const rpTxt = !ex.isComp && getExResProfile(ex) ? ` · <span style="color:var(--blue-d);font-weight:800">${esc(resProfileLabel(getExResProfile(ex)))}</span>` : '';
+            return `<div class="sub-white col" style="gap:7px;padding:10px 12px">
+              <div class="rb" style="gap:8px">
+                <div class="mw0">
+                  <div class="h3 tr">${esc(titleTxt)}</div>
+                  <div class="dm" style="margin-top:2px">${esc(ex.region)}${rpTxt}</div>
+                </div>
+                <div class="row s0" style="gap:5px">
+                  ${ent.custom ? `<button class="bxs b-red-p" onclick="delCust('${ex.id}')">✕</button>` : ''}
+                  <button id="addbtn_${ex.id}" class="bxs b-blue-p" onclick="openAsgM('${ex.id}')">+ Day</button>
+                </div>
+              </div>
+              ${multi ? `<div class="ctx-row">${ent.opts.map(o => `<button type="button" class="ctx-pill ${o.ex.id === ex.id ? 'on-raw' : ''}" onclick="pickLibFamOpt('${escJs(ent.id)}','${escJs(o.ex.id)}')">${esc(o.lbl)}</button>`).join('')}</div>` : ''}
+            </div>`;
+          }).join('')}
         </div>`).join('');
     }
 
@@ -9122,7 +9301,7 @@
       const list = allEx(), mf = state.lMuscle, ef = state.lEquip, rpf = state.lResProfile || 'All';
       return `<section class="card col">
         <div class="rb">
-          <div><h2 class="h2">Exercise Library</h2><div class="dm">${list.length} exercises · equipment, muscle &amp; resistance profile</div></div>
+          <div><h2 class="h2">Exercise Library</h2><div class="dm">${EX_FAMILIES.length + (U?.customEx?.length || 0)} movements (${list.length} options) · muscle, gear &amp; profile</div></div>
           <button class="btn bsm b-blue s0" onclick="openCustM()">+ Custom</button>
         </div>
         <input id="lib-search-input" class="inp ism" type="search" autocomplete="off" placeholder="Search exercise or muscle region..." value="${esc(state.libSearch)}" oninput="handleLibSearch(this.value)" />
@@ -9134,15 +9313,26 @@
     }
 
     // FIX 2: Capture window.scrollY and #lib-list scrollTop before opening modal; update day builder & button without resetting scroll
-    function openAsgM(id) {
+    function pickAsgOption(optId) {
+      const f = document.getElementById('asgForm');
+      const keep = f ? { d: f.elements.d?.value, s: f.elements.s?.value, r: f.elements.r?.value, e: f.elements.e?.value } : null;
+      const fam = getExFamily(optId);
+      if (fam) { if (!state.famSel) state.famSel = {}; state.famSel[fam.id] = optId; }
+      openAsgM(optId, keep, true);
+    }
+    function openAsgM(id, keepVals = null, keepScroll = false) {
       const ex = findEx(id); if (!ex) return;
-      savedModalScroll = { winY: window.scrollY, boxY: document.getElementById('lib-list')?.scrollTop || 0 };
-      const preDay = (state.lastAddDayId && U.days.some(d => d.id === state.lastAddDayId)) ? state.lastAddDayId : U.days[0]?.id;
-      const canUni = supportsUnilateral(ex), defUni = isDefaultUnilateral(ex), lCfg = getExLoadConfig(ex);
-      openM(`<div class="mhead"><div class="mw0"><h3 class="h2 tr">Add "${esc(ex.name)}"</h3><div class="dm">${esc(ex.region)}</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
-        <form onsubmit="doAsg(event,'${id}')"><div class="mbody">
+      if (!keepScroll) savedModalScroll = { winY: window.scrollY, boxY: document.getElementById('lib-list')?.scrollTop || 0 };
+      const preDay = (keepVals?.d && U.days.some(d => d.id === keepVals.d)) ? keepVals.d : ((state.lastAddDayId && U.days.some(d => d.id === state.lastAddDayId)) ? state.lastAddDayId : U.days[0]?.id);
+      const preSets = keepVals?.s || '1';
+      const preReps = keepVals?.r || (normCoachStyle(U.profile.coachStyle) === 'full' && U.profile.fullAutoAccReps && U.profile.fullAutoAccReps !== 'auto' ? U.profile.fullAutoAccReps : '4-6');
+      const preRir = keepVals?.e ?? '1';
+      const fam = getExFamily(ex), canUni = supportsUnilateral(ex), defUni = isDefaultUnilateral(ex), lCfg = getExLoadConfig(ex);
+      openM(`<div class="mhead"><div class="mw0"><h3 class="h2 tr">Add "${esc(ex.name)}"</h3><div class="dm">${esc(ex.region)} · ${esc(ex.equip)}</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <form id="asgForm" onsubmit="doAsg(event,'${id}')"><div class="mbody">
+          ${fam && fam.opts.length > 1 ? `<div class="sub-flat col" style="gap:5px;padding:8px 10px"><div class="lbl" style="margin:0">${esc(fam.name)} Option</div><div class="ctx-row">${fam.opts.map(([oid, olbl]) => `<button type="button" class="ctx-pill ${oid === id ? 'on-raw' : ''}" onclick="pickAsgOption('${escJs(oid)}')">${esc(olbl)}</button>`).join('')}</div></div>` : ''}
           <div><label class="lbl">Training Day</label><select class="sel" name="d">${U.days.map(d => `<option value="${d.id}" ${d.id === preDay ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
-          <div class="g3"><div><label class="lbl">Sets</label><input class="inp ism mono" type="number" name="s" min="1" max="12" value="1" /></div><div><label class="lbl">Reps</label><input class="inp ism mono" name="r" placeholder="e.g. 6 or 6-10" value="${esc(normCoachStyle(U.profile.coachStyle) === 'full' && U.profile.fullAutoAccReps && U.profile.fullAutoAccReps !== 'auto' ? U.profile.fullAutoAccReps : '4-6')}" /></div><div><label class="lbl">RIR (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="5" name="e" value="1" /></div></div>
+          <div class="g3"><div><label class="lbl">Sets</label><input class="inp ism mono" type="number" name="s" min="1" max="12" value="${esc(preSets)}" /></div><div><label class="lbl">Reps</label><input class="inp ism mono" name="r" placeholder="e.g. 6 or 6-10" value="${esc(preReps)}" /></div><div><label class="lbl">RIR (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="5" name="e" value="${esc(preRir)}" /></div></div>
           ${lCfg.supported ? `<div class="sub-flat col" style="gap:6px;padding:8px 10px">
             <div><label class="lbl">Machine Loading</label><select class="sel ism" name="lt" onchange="const pr=document.getElementById('asgPinRow');if(pr)pr.style.display=this.value==='pin'?'':'none'"><option value="pin" ${lCfg.loadType === 'pin' ? 'selected' : ''}>Pin-Loaded (Stack)</option><option value="plate" ${lCfg.loadType === 'plate' ? 'selected' : ''}>Plate-Loaded (${U.profile.unit.toUpperCase()})</option></select></div>
             <div id="asgPinRow" class="g2" style="${lCfg.loadType === 'pin' ? '' : 'display:none'}"><div><label class="lbl">Pin Unit</label><select class="sel ism" name="pu" onchange="const ps=document.getElementById('asgPinStep');if(ps)ps.value=this.value==='lb'?'10':'5'"><option value="kg" ${lCfg.unit === 'kg' ? 'selected' : ''}>KG</option><option value="lb" ${lCfg.unit === 'lb' ? 'selected' : ''}>LB</option></select></div><div><label class="lbl">Stack Jump</label><input id="asgPinStep" class="inp ism mono" type="number" step="0.5" min="0.5" max="25" name="ps" value="${lCfg.step}" /></div></div>
@@ -10713,7 +10903,7 @@
         const exs = [];
         if (t === 'A') {
           exs.push({ liftId:'sbd_sq', name:'Comp Squat', isSbd:true, muscle:'Quads', secMuscle:'Glutes', equip:'Barbell', cenMult:1.35, eimdTier:'High', effortType:'RPE', sets:[mk(sq*.89*p,1,7.5,'RPE',1.35,true,true), mk(sq*.74*p,3,6.0,'RPE',1.35,true), mk(sq*.74*p,3,6.5,'RPE',1.35,true)] });
-          exs.push({ liftId:'ex_c0', name:'Top-Half DB Pullover', isSbd:false, muscle:'Chest', secMuscle:'Triceps', equip:'Dumbbell', cenMult:.75, eimdTier:'Mod', effortType:'RIR', sets:[mk(32*sc*p,6,1,'RIR',.75,false), mk(32*sc*p,5,0.5,'RIR',.75,false)] });
+          exs.push({ liftId:'ex_c0', name:'DB Pullover', isSbd:false, muscle:'Chest', secMuscle:'Triceps', equip:'Dumbbell', cenMult:.75, eimdTier:'Mod', effortType:'RIR', sets:[mk(32*sc*p,6,1,'RIR',.75,false), mk(32*sc*p,5,0.5,'RIR',.75,false)] });
           exs.push({ liftId:'tri_oh_cab', name:'Overhead Cable Tricep Extension', isSbd:false, muscle:'Triceps', secMuscle:null, equip:'Cable', cenMult:.75, eimdTier:'High', effortType:'RIR', sets:[mk(35*sc*p,8,1,'RIR',.75,false)] });
         } else if (t === 'B') {
           exs.push({ liftId:'sbd_bp', name:'Comp Bench', isSbd:true, muscle:'Chest', secMuscle:'Triceps', equip:'Barbell', cenMult:1.0, eimdTier:'High', effortType:'RPE', sets:[mk(bp*.89*p,1,7.5,'RPE',1.0,true,true), mk(bp*.75*p,3,6.0,'RPE',1.0,true), mk(bp*.75*p,3,6.5,'RPE',1.0,true)] });
