@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.16.2 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.16.2');
+test('APP_VERSION is v1.17 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.17');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -2212,4 +2212,183 @@ test('v1.16.2 Catalog Accuracy: Evidence-Clean Bicep/Tricep Labels, Muscle-Up BW
   vm.runInContext("U.exConfig = {};", sandbox);
 });
 
-console.log(`\nAll ${passed} KINETIC v1.16.2 math & coaching tests passed!`);
+
+test('v1.17 UX & Catalog: Permanent Weekly Sets per Muscle, Optional PL Bodyweight & Pure-Lat Keenan Flap', () => {
+  // 1) Weekly Sets per Muscle stays permanently expanded on Program tab (non-collapsible)
+  vm.runInContext("state.volOpen = false;", sandbox);
+  const volCard = vm.runInContext("renderWeeklyVolumeCard()", sandbox);
+  assert(!volCard.includes('onclick="togWeeklyVol()"') && !volCard.includes('weekly-vol-chev'), 'Weekly Sets per Muscle must stay non-collapsible');
+  assert(volCard.includes('Submax sets'), 'Weekly Sets body must always render expanded');
+  vm.runInContext("state.volOpen = true;", sandbox);
+
+  // 2) Powerlifting mode enables optional pre-session BW UI & live BW pill while distinguishing from SL belt math
+  vm.runInContext("U.profile.trainMode = 'pl'; U.profile.isPowerlifter = true;", sandbox);
+  const plDay = { id: 'd_pl', name: 'Day 1', sbdSlots: [{ liftId: 'sbd_sq' }], items: [{ liftId: 'ex_q4', sets: 1 }] };
+  assert.strictEqual(vm.runInContext(`needsBodyweightUI(${JSON.stringify(plDay)})`, sandbox), true, 'PL mode must show optional BW input');
+  assert.strictEqual(vm.runInContext(`hasUsesBwLift(${JSON.stringify(plDay)})`, sandbox), false, 'Pure PL day without usesBW lifts shows optional BW subtitle');
+
+  // 3) Keenan Flap Frontal & Sagittal credit ONLY Lats (no Upper Back synergist, no Cuffed/Plane tags in region)
+  ['ex_l10', 'ex_l11'].forEach(id => {
+    const mw = vm.runInContext(`getMuscleWeights(findEx('${id}'))`, sandbox);
+    assert.deepStrictEqual(Object.assign({}, mw), { Lats: 1.0 }, `Expected pure Lats on ${id}, got ${JSON.stringify(mw)}`);
+    assert.strictEqual(vm.runInContext(`findEx('${id}').region`, sandbox), 'Lats');
+  });
+});
+
+test('v1.17 AI Brain 1: Shielded & Guest Gym Sessions Never Leak into RPE Bias, Slope, Variation Ratio, Meet Attempts or Accessory DDP', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.coachStyle = 'guided';
+    U.exConfig = { ex_q1: { loadType: 'plate' } };
+    // 1) Accessory DDP: Clean Green 100kgx8 followed by shielded Low-Strain/Red eased 90kgx6 -> next Green session snaps back to 100kg!
+    U.history = [
+      { id: 'sh_acc', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', lowStrain: true, badContext: true, readiness: { status: 'red', score: 42 },
+        exercises: [{ liftId: 'ex_q1', name: 'Hack Squat', unit: 'kg', loadType: 'plate', effortType: 'RIR', sets: [{ weight: 90, reps: 6, effort: 2.0, targetRpe: 8.0 }] }] },
+      { id: 'cl_acc', date: new Date(now - 6*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'ex_q1', name: 'Hack Squat', unit: 'kg', loadType: 'plate', effortType: 'RIR', sets: [{ weight: 100, reps: 8, effort: 1.0, targetRpe: 9.0 }] }] }
+    ];
+  })();`, sandbox);
+  const ddpAfterShield = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_q1', sets: 1, repRange: '6-10', effortType: 'RIR', effort: 1 }, findEx('ex_q1'), { status: 'green', score: 92 }, 74, U)", sandbox);
+  assert.strictEqual(ddpAfterShield.rows[0].w, 100, 'DDP must anchor to last clean 100kg session instead of shielded 90kg off-day');
+  assert.strictEqual(ddpAfterShield.rows[0].r, 9, 'DDP climbs +1 rep from clean 8 -> 9');
+
+  // 2) RPE Bias & Meet Attempt Projections ignore Guest Gym & shielded sessions
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    const mkBad = (id, d, extra) => ({
+      id, date: new Date(now - d*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 90 }, ...extra,
+      exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 120, planW: 95, reps: 1, effort: 7.5, targetRpe: 7.5, ctxTag: 'grind' }] }]
+    });
+    U.history = [
+      mkBad('gb4', 2, { guestGym: true }),
+      mkBad('gb3', 5, { badContext: true }),
+      mkBad('gb2', 8, { ramadanMode: 'pre' }),
+      mkBad('gb1', 11, { lowStrain: true })
+    ];
+  })();`, sandbox);
+  const bias = vm.runInContext("computeLiftRpeBias('bench', U)", sandbox);
+  assert.strictEqual(bias.samples, 0, 'Shielded & Guest Gym sessions must not enter RPE bias calibration');
+  assert.strictEqual(bias.ready, false);
+
+  // Guest Gym 250kg squat must not inflate Meet Attempt Projection over home 180kg baseline
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.sbdBaselines.squat = 180;
+    U.history = [{ id: 'gg_meet', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', guestGym: true,
+      exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 230, reps: 1, effort: 8.0 }] }] }];
+  })();`, sandbox);
+  const sqProj = vm.runInContext("projectMeetAttempts('squat', U)", sandbox);
+  assert.strictEqual(sqProj.third, 180, 'Guest Gym squat must not inflate Meet Attempt Projection');
+});
+
+test('v1.17 AI Brain 2: Powerlifting Weight-Cut Awareness (Caps Bench/Squat RPE, Protects Relative Strength, Keeps Deadlift Resilient)', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.timeCap = 60;
+    U.blockHistory = [];
+    U.blockState = defBlockState(U.sbdBaselines, 'full');
+    state.ci.bw = 72.0; // -2.7% cut from 74.0kg over 21 days!
+    // Flat absolute Bench 100kg across 22d while BW dropped 74 -> 72kg (+2.8% relative strength gain!)
+    U.history = [
+      { id: 'wc4', date: new Date(now - 2*864e5).toISOString(), bw: 72.0, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 92.5, planW: 92.5, reps: 1, effort: 8.0, targetRpe: 8.0, top: true }] }] },
+      { id: 'wc3', date: new Date(now - 8*864e5).toISOString(), bw: 73.0, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 92.5, planW: 92.5, reps: 1, effort: 8.0, targetRpe: 8.0, top: true }] }] },
+      { id: 'wc2', date: new Date(now - 15*864e5).toISOString(), bw: 74.0, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 92.5, planW: 92.5, reps: 1, effort: 8.0, targetRpe: 8.0, top: true }] }] },
+      { id: 'wc1', date: new Date(now - 22*864e5).toISOString(), bw: 74.0, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 92.5, planW: 92.5, reps: 1, effort: 8.0, targetRpe: 8.0, top: true }] }] }
+    ];
+  })();`, sandbox);
+  const bpH = vm.runInContext("analyzeLiftHistory('bench', U)", sandbox);
+  assert(bpH.bwDeltaPct <= -2.0, `Expected <= -2% BW shift, got ${bpH.bwDeltaPct}`);
+  assert(bpH.relGainPct >= 2.0, `Expected relative strength gain >= +2%, got ${bpH.relGainPct}`);
+  const bpCut = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.5, sets: 3, reps: '3', mode: 'RPE', val: 6.0, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(bpCut.topRpe, 7.5, 'Bench top single capped to RPE 7.5 during active weight cut');
+  assert.strictEqual(bpCut.coachRule, 'bw_cut');
+  assert.strictEqual(bpCut.suggestedVar, null, 'Relative strength gain during weight cut must NOT trigger false plateau variation');
+  // Deadlift stays resilient (not capped by plWeightCut)
+  const dlCut = vm.runInContext("evaluateAdaptiveSlot('deadlift', { liftId: 'sbd_dl', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 2, reps: '2', mode: 'RPE', val: 6.0, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(dlCut.topRpe, 8.0, 'Deadlift remains resilient during weight cut');
+  vm.runInContext("state.ci.bw = 74;", sandbox);
+});
+
+test('v1.17 AI Brain 3: Rest-Aware Live Autoregulation (Rushed Rest Prompts Full Rest Instead of Auto-Stripping Load)', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.barStep = 2.5;
+    U.profile.autoRegLoad = true; // Even with auto-adjust ON, rushed rest must NOT silently strip the bar!
+    U.activeSession = {
+      dayName: 'Day 1', block: 'Block 1', bw: 74, readiness: { status: 'green', score: 92 },
+      exercises: [{
+        liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', cenMult: 1.35, etype: 'RPE', autoSug: null,
+        sets: [
+          { w: 150, planW: 150, r: 3, planR: 3, e: 6.5, planE: 6.5, dn: true, loggedAt: now - 60000, custom: false },
+          { w: 150, planW: 150, r: 3, planR: 3, e: 8.0, planE: 6.5, dn: true, loggedAt: now, custom: false },
+          { w: 150, planW: 150, r: 3, planR: 3, e: 6.5, planE: 6.5, dn: false, custom: false }
+        ]
+      }]
+    };
+    evalAutoreg(0, 1);
+  })();`, sandbox);
+  const sug = vm.runInContext("U.activeSession.exercises[0].autoSug", sandbox);
+  assert(sug && sug.type === 'rest' && sug.restSec === 60, `Expected rest-aware suggestion for 60s rest, got ${JSON.stringify(sug)}`);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[0].sets[2].w", sandbox), 150, 'Set 3 weight must NOT be auto-stripped after a rushed 60s rest');
+  const cardHtml = vm.runInContext("renderLiveExerciseCard(0)", sandbox);
+  assert(cardHtml.includes('Keep &amp; Rest') && cardHtml.includes('Trim Anyway'), 'Rest-aware banner must offer Keep & Rest + optional Trim Anyway');
+  vm.runInContext("U.activeSession = null; U.profile.autoRegLoad = false;", sandbox);
+});
+
+test('v1.17 AI Brain 4: Per-Lift 1-Session Mini-Pivot at Personal TTP Without Resetting Climbing Lifts', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.timeCap = 60;
+    U.profile.ttpHistory.deadlift = [3, 3];
+    U.profile.ttpHistory.bench = [5, 6];
+    U.blockState = { blockNum: 2, weekNum: 3, blockWeeks: 4, weekSessionsDone: 1, cycleMode: 'dynamic', phase: 'peak', peakWeekByLift: {}, peakSysByLift: {}, liftTools: {}, startBaselines: {} };
+    // Deadlift hits personal TTP (Wk 3) + positive RPE drift; Bench is climbing cleanly and far from its Wk 5-6 TTP
+    U.history = [
+      { id: 'mp3', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [
+          { liftId: 'sbd_dl', compKey: 'deadlift', isSbd: true, effortType: 'RPE', sets: [{ weight: 190, planW: 190, reps: 2, effort: 8.5, targetRpe: 7.0 }] },
+          { liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 95, planW: 95, reps: 1, effort: 7.5, targetRpe: 7.5, top: true }] }
+        ] },
+      { id: 'mp2', date: new Date(now - 6*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [
+          { liftId: 'sbd_dl', compKey: 'deadlift', isSbd: true, effortType: 'RPE', sets: [{ weight: 190, planW: 190, reps: 2, effort: 8.0, targetRpe: 7.0 }] },
+          { liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 92.5, planW: 92.5, reps: 1, effort: 7.5, targetRpe: 7.5, top: true }] }
+        ] },
+      { id: 'mp1', date: new Date(now - 10*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 50, readiness: { status: 'green', score: 92 },
+        exercises: [
+          { liftId: 'sbd_dl', compKey: 'deadlift', isSbd: true, effortType: 'RPE', sets: [{ weight: 190, planW: 190, reps: 2, effort: 7.0, targetRpe: 7.0 }] },
+          { liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 90, planW: 90, reps: 1, effort: 7.5, targetRpe: 7.5, top: true }] }
+        ] }
+    ];
+  })();`, sandbox);
+
+  const dlPivot = vm.runInContext("evaluateAdaptiveSlot('deadlift', { liftId: 'sbd_dl', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '2', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  const bpClimb = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(dlPivot.coachRule, 'lift_pivot', 'Deadlift at personal TTP Wk 3 + drift should take a 1-session mini-pivot');
+  assert.strictEqual(dlPivot.topReps, 0);
+  assert.strictEqual(dlPivot.val, 5.5);
+  assert.strictEqual(bpClimb.coachRule, null, 'Climbing Bench far from its TTP must remain completely untouched');
+  assert.strictEqual(bpClimb.topReps, 1);
+
+  // Guard: once a lift_pivot session is logged, the next session must NOT loop another mini-pivot back-to-back
+  vm.runInContext("U.history[0].exercises[0].coachRule = 'lift_pivot';", sandbox);
+  const dlAfterPivot = vm.runInContext("evaluateAdaptiveSlot('deadlift', { liftId: 'sbd_dl', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '2', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.notStrictEqual(dlAfterPivot.coachRule, 'lift_pivot', 'Mini-pivot must never loop back-to-back');
+  vm.runInContext("U.blockState = defBlockState(U.sbdBaselines, 'guided'); U.profile.ttpHistory = defTtpHistory();", sandbox);
+});
+
+console.log(`\nAll ${passed} KINETIC v1.17 math & coaching tests passed!`);
