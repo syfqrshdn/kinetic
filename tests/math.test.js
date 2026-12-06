@@ -2340,7 +2340,7 @@ test('v1.17 AI Brain 3: Rest-Aware Live Autoregulation (Rushed Rest Prompts Full
   const sug = vm.runInContext("U.activeSession.exercises[0].autoSug", sandbox);
   assert(sug && sug.type === 'rest' && sug.restSec === 60, `Expected rest-aware suggestion for 60s rest, got ${JSON.stringify(sug)}`);
   assert.strictEqual(vm.runInContext("U.activeSession.exercises[0].sets[2].w", sandbox), 150, 'Set 3 weight must NOT be auto-stripped after a rushed 60s rest');
-  const cardHtml = vm.runInContext("renderLiveExerciseCard(0)", sandbox);
+  const cardHtml = vm.runInContext("renderLiveExerciseCard(U.activeSession.exercises[0], 0)", sandbox);
   assert(cardHtml.includes('Keep &amp; Rest') && cardHtml.includes('Trim Anyway'), 'Rest-aware banner must offer Keep & Rest + optional Trim Anyway');
   vm.runInContext("U.activeSession = null; U.profile.autoRegLoad = false;", sandbox);
 });
