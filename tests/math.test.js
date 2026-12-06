@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.16.1 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.16.1');
+test('APP_VERSION is v1.16.2 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.16.2');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -2182,4 +2182,34 @@ test('v1.16.1 Smart Movement-Family Search, Library Option Switching & Isolated 
   vm.runInContext("state.lMuscle = 'All'; state.famSel = {};", sandbox);
 });
 
-console.log(`\nAll ${passed} KINETIC v1.16.1 math & coaching tests passed!`);
+
+test('v1.16.2 Catalog Accuracy: Evidence-Clean Bicep/Tricep Labels, Muscle-Up BW Option & Standard Pec Deck Profile', () => {
+  // 1) Biceps curls avoid unsupported Long Head / Short Head isolation claims
+  ['ex_b1', 'ex_b6', 'ex_b2', 'ex_b3', 'ex_b5'].forEach(id => {
+    const reg = vm.runInContext(`findEx('${id}').region`, sandbox);
+    assert(!/long head|short head/i.test(reg), `Bicep curl ${id} should not claim head isolation: ${reg}`);
+  });
+  assert(vm.runInContext("findEx('ex_b4').region", sandbox).includes('Brachialis'));
+
+  // 2) Triceps arm-by-side pushdowns/extensions reflect all 3 heads instead of excluding the long head
+  ['tri_cab', 'tri_mach', 'tri_pd_bar', 'tri_pd_rope'].forEach(id => {
+    const reg = vm.runInContext(`findEx('${id}').region`, sandbox);
+    assert(reg.includes('All 3 Heads'), `Expected All 3 Heads on ${id}, got ${reg}`);
+  });
+  assert(vm.runInContext("findEx('tri_oh_cab').region", sandbox).includes('Long-Length Stretch'));
+
+  // 3) Muscle-Up family option matches Pull-Up & Dip as "Weighted / BW" and accepts 0 = BW
+  assert.strictEqual(vm.runInContext("findEx('sl_mu').optLabel", sandbox), 'Weighted / BW');
+  assert(vm.runInContext("findEx('sl_mu').region", sandbox).includes('BW or +Belt'));
+  assert.strictEqual(vm.runInContext("fmtBeltWeight(0, true, 'kg')", sandbox), 'BW');
+
+  // 4) Standard Pec Deck defaults to Shortened while Elbow-Padded stays Lengthened, and user override still works
+  vm.runInContext("U.exConfig = {};", sandbox);
+  assert.strictEqual(vm.runInContext("getExResProfile('ex_c11', U)", sandbox), 'shortened');
+  assert.strictEqual(vm.runInContext("getExResProfile('ex_c1', U)", sandbox), 'lengthened');
+  vm.runInContext("U.exConfig['ex_c11'] = { resProfile: 'lengthened' };", sandbox);
+  assert.strictEqual(vm.runInContext("getExResProfile('ex_c11', U)", sandbox), 'lengthened', 'User override must flip Pec Deck to lengthened');
+  vm.runInContext("U.exConfig = {};", sandbox);
+});
+
+console.log(`\nAll ${passed} KINETIC v1.16.2 math & coaching tests passed!`);
