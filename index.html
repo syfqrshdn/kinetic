@@ -604,14 +604,14 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.16.1';
+    const APP_VERSION = 'v1.16.2';
     const RES_PROFILES = [['lengthened','Lengthened'],['mid','Mid-Range'],['shortened','Shortened']];
     const DEF_RES_PROFILE = {
       ex_q1:'lengthened', ex_q2:'lengthened', ex_q3:'lengthened', ex_q4:'shortened', ex_q5:'lengthened', ex_q6:'lengthened',
       ex_h1:'lengthened', ex_h2:'shortened',  ex_h3:'lengthened', ex_h4:'lengthened',
       ex_g1:'lengthened', ex_g2:'lengthened', ex_g3:'lengthened', ex_g4:'shortened', ex_g5:'shortened',  ex_g6:'lengthened', ex_g7:'shortened', ex_g8:'mid',
       ex_a1:'lengthened', ex_a2:'mid',        ex_a3:'lengthened',
-      ex_c0:'lengthened', ex_c1:'lengthened', ex_c11:'lengthened',ex_c2:'mid',       ex_c3:'mid',        ex_c4:'lengthened', ex_c8:'lengthened', ex_c5:'lengthened', ex_c7:'lengthened', ex_c6:'mid', ex_c9:'lengthened', ex_c10:'shortened',
+      ex_c0:'lengthened', ex_c1:'lengthened', ex_c11:'shortened', ex_c2:'mid',       ex_c3:'mid',        ex_c4:'lengthened', ex_c8:'lengthened', ex_c5:'lengthened', ex_c7:'lengthened', ex_c6:'mid', ex_c9:'lengthened', ex_c10:'shortened',
       ex_l1:'lengthened', ex_l2:'lengthened', ex_l9:'mid',        ex_l10:'lengthened', ex_l11:'lengthened', ex_l3:'lengthened', ex_l4:'mid', ex_l5:'mid', ex_l7:'mid', ex_l8:'shortened', ex_l6:'lengthened',
       ex_u1:'mid',        ex_u2:'shortened',  ex_u3:'mid',        ex_u6:'mid',       ex_u4:'mid',        ex_u5:'mid',        ex_u7:'mid',
       ex_s1:'lengthened', ex_s6:'lengthened', ex_s7:'lengthened', ex_s2:'lengthened',ex_s3:'shortened',  ex_s5:'lengthened', ex_s8:'shortened',  ex_s4:'mid', ex_s9:'lengthened', ex_s10:'shortened',
@@ -1256,7 +1256,7 @@
       ['sbd_defdl','Deficit Deadlift','Glutes',{Hamstrings:0.5,Quads:0.25,'Upper Back':0.25},'Glutes · Hamstrings · Floor Drive','Barbell',1.35,'High','hinge','deadlift',false,false],
       ['sbd_blkdl','Block Pull','Glutes',{Hamstrings:0.5,'Upper Back':0.5},'Glutes · Hamstrings · Lockout','Barbell',1.25,'Mod','hinge','deadlift',false,false],
       ['sbd_tdl','Tempo Deadlift (3-0-0)','Glutes',{Hamstrings:0.5,Adductors:0.5,'Upper Back':0.25},'Glutes · Hamstrings (Controlled Eccentric)','Barbell',1.3,'High','hinge','deadlift',false,false],
-      ['sl_mu','Weighted Muscle-Up','Lats',{Triceps:0.5,Chest:0.5,'Upper Back':0.5,Shoulders:0.25,Biceps:0.25},'Lats · Triceps · Chest · Upper Back','Bodyweight',1.25,'Mod','pull','muscleup',true,true],
+      ['sl_mu','Weighted Muscle-Up','Lats',{Triceps:0.5,Chest:0.5,'Upper Back':0.5,Shoulders:0.25,Biceps:0.25},'Lats · Triceps · Chest · Upper Back (BW or +Belt)','Bodyweight',1.25,'Mod','pull','muscleup',true,true],
       ['sl_hmu','High Pull','Lats',{Triceps:0.5,Chest:0.5,'Upper Back':0.5,Shoulders:0.25,Biceps:0.25},'Explosive Lats · Upper Back · Pull Height','Bodyweight',1.2,'Mod','pull','muscleup',true,true],
       ['sl_pu','Weighted Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Upper Back · Biceps (BW or +Belt)','Bodyweight',1.05,'Mod','pull','pullup',true,false],
       ['sl_ppu','Pause Weighted Pull-Up','Lats',{'Upper Back':0.5,Biceps:0.5},'Lats · Upper Back · Biceps (Deadstop)','Bodyweight',1.05,'Mod','pull','pullup',true,false],
@@ -1297,7 +1297,7 @@
       ['ex_c6','Cable Fly (Mid)','Chest',null,'Mid Chest','Cable',0.75,'High'],
       ['ex_c9','Low-to-High Cable Fly','Chest',{Shoulders:0.25},'Upper Chest · Clavicular Fibers','Cable',0.75,'High'],
       ['ex_c10','High-to-Low Cable Fly','Chest',null,'Lower Chest · Sternal Fibers','Cable',0.75,'Mod'],
-      ['ex_c11','Pec Deck','Chest',null,'Mid Chest (Handles)','Machine',0.75,'High'],
+      ['ex_c11','Pec Deck','Chest',null,'Mid Chest (Handles)','Machine',0.75,'Mod'],
       ['ex_c1','Elbow-Padded Pec Deck','Chest',null,'Mid Chest (Elbow-Padded)','Machine',0.75,'High'],
       // Lats & Pullovers
       ['ex_l1','Wide-Grip Lat Pulldown','Lats',{'Upper Back':0.5,Biceps:0.5},'Upper Lats · Teres Major','Cable',0.75,'Mod'],
@@ -1326,20 +1326,20 @@
       ['ex_s9','Cable Rear Delt Fly','Shoulders',{'Upper Back':0.25},'Rear Delts · Mid Traps','Cable',0.75,'Low'],
       ['ex_s10','DB Rear Delt Fly','Shoulders',{'Upper Back':0.25},'Rear Delts · Mid Traps','Dumbbell',0.75,'Low'],
       // Biceps
-      ['ex_b1','Recline DB Curl','Biceps',null,'Biceps Long Head (0° Shoulder Braced)','Dumbbell',0.75,'High'],
-      ['ex_b6','Incline DB Curl','Biceps',null,'Biceps Long Head (Shoulder Extended)','Dumbbell',0.75,'High'],
-      ['ex_b2','Bayesian Cable Curl','Biceps',null,'Biceps Long Head','Cable',0.75,'High'],
-      ['ex_b3','Preacher Curl','Biceps',null,'Biceps Short Head · Brachialis','Machine',0.75,'Mod'],
-      ['ex_b4','Hammer Curl','Biceps',null,'Brachialis · Forearms','Dumbbell',0.75,'Mod'],
-      ['ex_b5','EZ-Bar Curl','Biceps',null,'Biceps','Barbell',0.75,'Mod'],
+      ['ex_b1','Recline DB Curl','Biceps',null,'Biceps (0° Shoulder Braced)','Dumbbell',0.75,'High'],
+      ['ex_b6','Incline DB Curl','Biceps',null,'Biceps (Shoulder Extended)','Dumbbell',0.75,'High'],
+      ['ex_b2','Bayesian Cable Curl','Biceps',null,'Biceps (Cable Stretch)','Cable',0.75,'High'],
+      ['ex_b3','Preacher Curl','Biceps',null,'Biceps · Brachialis','Machine',0.75,'Mod'],
+      ['ex_b4','Hammer Curl','Biceps',null,'Brachialis · Brachioradialis · Biceps','Dumbbell',0.75,'Mod'],
+      ['ex_b5','EZ-Bar Curl','Biceps',null,'Biceps · Forearms','Barbell',0.75,'Mod'],
       // Triceps
-      ['tri_oh_cab','Overhead Cable Tricep Extension','Triceps',null,'Triceps Long Head','Cable',0.75,'High'],
-      ['tri_inc_db','DB Overhead Tricep Extension','Triceps',null,'Triceps Long Head','Dumbbell',0.75,'High'],
-      ['tri_ez','EZ-Bar Overhead Tricep Extension','Triceps',null,'Triceps Long · Medial Head','Barbell',0.85,'High'],
-      ['tri_cab','Cable Tricep Extension','Triceps',null,'Triceps Long · Lateral Head','Cable',0.75,'High'],
-      ['tri_mach','Machine Tricep Extension','Triceps',null,'Triceps Lateral · Medial Head','Machine',0.75,'Mod'],
-      ['tri_pd_bar','Cable Tricep Pushdown','Triceps',null,'Triceps Lateral · Medial Head','Cable',0.75,'Low'],
-      ['tri_pd_rope','Rope Pushdown','Triceps',null,'Triceps Lateral · Medial Head','Cable',0.75,'Low'],
+      ['tri_oh_cab','Overhead Cable Tricep Extension','Triceps',null,'Triceps (Overhead · Long-Length Stretch)','Cable',0.75,'High'],
+      ['tri_inc_db','DB Overhead Tricep Extension','Triceps',null,'Triceps (Overhead · Long-Length Stretch)','Dumbbell',0.75,'High'],
+      ['tri_ez','EZ-Bar Overhead Tricep Extension','Triceps',null,'Triceps (Overhead · Long-Length Stretch)','Barbell',0.85,'High'],
+      ['tri_cab','Cable Tricep Extension','Triceps',null,'Triceps (Arm-by-Side · All 3 Heads)','Cable',0.75,'High'],
+      ['tri_mach','Machine Tricep Extension','Triceps',null,'Triceps (All 3 Heads)','Machine',0.75,'Mod'],
+      ['tri_pd_bar','Cable Tricep Pushdown','Triceps',null,'Triceps (Arm-by-Side · All 3 Heads)','Cable',0.75,'Low'],
+      ['tri_pd_rope','Rope Pushdown','Triceps',null,'Triceps (Arm-by-Side · All 3 Heads)','Cable',0.75,'Low'],
       ['ex_t1','JM Press','Triceps',{Chest:0.5,Shoulders:0.25},'Triceps · Chest','Barbell',1.0,'Mod'],
       ['ex_t3','Seated Dip Machine','Triceps',{Chest:0.5,Shoulders:0.25},'Triceps · Lower Chest','Machine',0.75,'Mod'],
       // Calves/Core
@@ -1399,7 +1399,7 @@
       { id: 'fam_sq',   name: 'Squat',                     isCompFam: true, compKey: 'squat',    opts: [['sbd_sq','Comp'],['sbd_psq','Pause'],['sbd_tsq','Tempo'],['sbd_pinsq','Pin'],['sbd_fsq','Front'],['sbd_hbsq','High-Bar'],['sbd_boxsq','Box']] },
       { id: 'fam_bp',   name: 'Bench Press',               isCompFam: true, compKey: 'bench',    opts: [['sbd_bp','Comp'],['sbd_pbp','Pause'],['sbd_spoto','Spoto'],['sbd_larsen','Larsen'],['sbd_tbp','Tempo'],['sbd_pinbp','Pin'],['ex_cgb','Close-Grip']] },
       { id: 'fam_dl',   name: 'Deadlift',                  isCompFam: true, compKey: 'deadlift', opts: [['sbd_dl','Comp'],['sbd_pdl','Pause'],['sbd_defdl','Deficit'],['sbd_blkdl','Block Pull'],['sbd_tdl','Tempo']] },
-      { id: 'fam_mu',   name: 'Muscle-Up',                 isCompFam: true, compKey: 'muscleup', opts: [['sl_mu','Weighted MU'],['sl_hmu','High Pull']] },
+      { id: 'fam_mu',   name: 'Muscle-Up',                 isCompFam: true, compKey: 'muscleup', opts: [['sl_mu','Weighted / BW'],['sl_hmu','High Pull']] },
       { id: 'fam_pu',   name: 'Pull-Up',                   isCompFam: true, compKey: 'pullup',   opts: [['sl_pu','Weighted / BW'],['sl_ppu','Pause'],['sl_tpu','Tempo'],['sl_chin','Chin-Up']] },
       { id: 'fam_dip',  name: 'Dip',                       isCompFam: true, compKey: 'dip',      opts: [['sl_dip','Weighted / BW'],['sl_pdip','Pause'],['sl_tdip','Tempo'],['sl_rdip','Ring Dip']] },
       // Quads
