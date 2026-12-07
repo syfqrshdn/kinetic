@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.17 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.17');
+test('APP_VERSION is v1.17.1 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.17.1');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -2391,4 +2391,143 @@ test('v1.17 AI Brain 4: Per-Lift 1-Session Mini-Pivot at Personal TTP Without Re
   vm.runInContext("U.blockState = defBlockState(U.sbdBaselines, 'guided'); U.profile.ttpHistory = defTtpHistory();", sandbox);
 });
 
-console.log(`\nAll ${passed} KINETIC v1.17 math & coaching tests passed!`);
+
+test('v1.17.1 Live Exercise Order (⇅ Order), Automatic Off-Order Flagging & Smart AI Handling', () => {
+  vm.runInContext(`(() => {
+    U.profile.unit = 'kg';
+    U.profile.barStep = 2.5;
+    U.activeSession = {
+      dayName: 'Day 2', block: 'Block 1', bw: 74, readiness: { status: 'green', score: 92 },
+      exercises: [
+        { liftId: 'sbd_bp', name: 'Comp Bench', isSbd: true, isComp: true, compKey: 'bench', muscle: 'Chest', cenMult: 1.0, origIdx: 0, offOrder: false, offOrderManual: null, offOrderSug: null, etype: 'RPE', sets: [{ w: 80, planW: 80, r: 3, planR: 3, e: 7.0, planE: 7.0, dn: false, custom: false }] },
+        { liftId: 'ex_c1', name: 'Elbow-Padded Pec Deck', isSbd: false, isComp: false, muscle: 'Chest', cenMult: 0.75, origIdx: 1, offOrder: false, etype: 'RIR', sets: [{ w: 60, planW: 60, r: 8, planR: 8, e: 1.0, planE: 1.0, dn: false, custom: false }] }
+      ]
+    };
+    // Move Comp Bench down behind Pec Deck -> automatically flags Off-Order & offers optional -2.5% ease
+    mvLiveEx(0, 1);
+  })();`, sandbox);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[1].liftId", sandbox), 'sbd_bp');
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[1].offOrder", sandbox), true, 'Moving comp lift down must auto-flag Off-Order');
+  assert(vm.runInContext("U.activeSession.exercises[1].offOrderSug && U.activeSession.exercises[1].offOrderSug.newW < 80", sandbox), 'Synergistic lift ahead of Off-Order comp lift must offer optional -2.5% ease');
+
+  // Moving Comp Bench back to position 0 clears Off-Order & banner automatically
+  vm.runInContext("mvLiveEx(1, -1);", sandbox);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[0].offOrder", sandbox), false);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[0].offOrderSug", sandbox), null);
+  vm.runInContext("U.activeSession = null;", sandbox);
+
+  // AI Anchor & RPE Bias: On-target Off-Order PR counts at full value, while sluggish Off-Order dip is noise-filtered!
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.sbdBaselines.bench = 90;
+    U.sbdBaselines.updatedAt = { bench: now - 30*864e5 };
+    U.history = [
+      { id: 'oo_dip', date: new Date(now - 1*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, offOrder: true, effortType: 'RPE', sets: [{ weight: 80, reps: 1, effort: 8.0, equipTag: 'raw', ctxTag: null }] }] },
+      { id: 'oo_cln', date: new Date(now - 5*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, offOrder: false, effortType: 'RPE', sets: [{ weight: 92.5, reps: 1, effort: 8.0, equipTag: 'raw', ctxTag: null }] }] }
+    ];
+  })();`, sandbox);
+  const bpDipAnc = vm.runInContext("lastSessionCompE1RM('bench', U)", sandbox);
+  assert.strictEqual(bpDipAnc.filtered, true, 'Sluggish Off-Order dip must be noise-filtered');
+  assert(bpDipAnc.val >= 97.5, `Off-Order dip must stay anchored near clean 100kg (>=97.5kg), got ${bpDipAnc.val}`);
+
+  // On-target / PR Off-Order session updates immediately at full value
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history.unshift({
+      id: 'oo_pr', date: new Date(now - 1000).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+      exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, offOrder: true, effortType: 'RPE', sets: [{ weight: 97.5, reps: 1, effort: 8.0, equipTag: 'raw', ctxTag: null }] }]
+    });
+  })();`, sandbox);
+  const bpPrAnc = vm.runInContext("lastSessionCompE1RM('bench', U)", sandbox);
+  assert.strictEqual(bpPrAnc.filtered, false, 'On-target Off-Order PR must count in full with zero penalty');
+  assert(bpPrAnc.val >= 105, `Expected fresh Off-Order PR anchor ~105kg, got ${bpPrAnc.val}`);
+});
+
+test('v1.17.1 Retroactive Logged Session Reordering & Off-Order Toggle in Session History', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history = [{
+      id: 'h_ord1', date: new Date(now - 3600000).toISOString(), dayName: 'Day 2', blockTag: 'Block 1', unit: 'kg', bw: 74, totalSets: 2,
+      exercises: [
+        { liftId: 'sbd_bp', name: 'Comp Bench', isSbd: true, isComp: true, compKey: 'bench', offOrder: false, effortType: 'RPE', sets: [{ weight: 80, reps: 3, effort: 7.0, e1rm: 95 }] },
+        { liftId: 'ex_b1', name: 'Recline DB Curl', isSbd: false, isComp: false, effortType: 'RIR', sets: [{ weight: 14, reps: 8, effort: 1.0, e1rm: 18 }] }
+      ]
+    }];
+    mvHistEx('h_ord1', 0, 1);
+    togHistOffOrder('h_ord1', 1);
+  })();`, sandbox);
+  assert.strictEqual(vm.runInContext("U.history[0].exercises[0].liftId", sandbox), 'ex_b1');
+  assert.strictEqual(vm.runInContext("U.history[0].exercises[1].liftId", sandbox), 'sbd_bp');
+  assert.strictEqual(vm.runInContext("U.history[0].exercises[1].offOrder", sandbox), true);
+});
+
+test('v1.17.1 Full-Stack Machine Mode A: Higher Rep Range Strictly Capped at 10 Reps Max', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.coachStyle = 'guided';
+    U.exConfig = { ex_q4: { loadType: 'pin', pinUnit: 'kg', pinStep: 5, maxStack: 100, fullStackMode: 'reps' } };
+    // 1) Hit 100kg x 6 cleanly on a 4-6 range at full stack -> climbs to 7 reps instead of impossible 105kg
+    U.history = [{
+      id: 'fs1', date: new Date(now - 3*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+      exercises: [{ liftId: 'ex_q4', name: 'Leg Extension', unit: 'kg', loadType: 'pin', effortType: 'RIR', sets: [{ weight: 100, reps: 6, effort: 1.0, targetRpe: 9.0 }] }]
+    }];
+  })();`, sandbox);
+  const fsClimb = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_q4', sets: 1, repRange: '4-6', effortType: 'RIR', effort: 1 }, findEx('ex_q4'), { status: 'green', score: 92 }, 74, U)", sandbox);
+  assert.strictEqual(fsClimb.rows[0].w, 100, 'Must stay locked at maxStack 100kg');
+  assert.strictEqual(fsClimb.rows[0].r, 7, 'Must climb reps 6 -> 7 toward 10-rep cap');
+  assert.strictEqual(fsClimb.ddpAction, 'full_stack_rep');
+
+  // 2) Hit 100kg x 10 cleanly -> caps strictly at 10 (NEVER 11..20!) and nudges to Gym Pin + Plate or L/R
+  vm.runInContext("U.history[0].exercises[0].sets[0].reps = 10;", sandbox);
+  const fsCap = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_q4', sets: 1, repRange: '4-6', effortType: 'RIR', effort: 1 }, findEx('ex_q4'), { status: 'green', score: 92 }, 74, U)", sandbox);
+  assert.strictEqual(fsCap.rows[0].w, 100);
+  assert.strictEqual(fsCap.rows[0].r, 10, 'Full-stack rep mode must NEVER exceed 10 reps');
+  assert.strictEqual(fsCap.ddpAction, 'full_stack_cap');
+  assert(fsCap.ddpNote && fsCap.ddpNote.includes('Gym Pin'), `Expected Gym Pin nudge at 10 reps, got ${fsCap.ddpNote}`);
+});
+
+test('v1.17.1 Full-Stack Machine Mode B: Gym Pin + KG Plate on Mixed-Unit LB Stack, DDP Bump & Live Stepper Transitions', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.coachStyle = 'guided';
+    // 200 lb commercial stack + 2.5 kg Gym Pin plates!
+    U.exConfig = { ex_l1: { loadType: 'pin', pinUnit: 'lb', pinStep: 10, maxStack: 200, fullStackMode: 'gympin', gymPinUnit: 'kg', gymPinStep: 2.5 } };
+    U.history = [{
+      id: 'gp1', date: new Date(now - 3*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+      exercises: [{ liftId: 'ex_l1', name: 'Wide-Grip Lat Pulldown', unit: 'lb', loadType: 'pin', effortType: 'RIR', sets: [{ weight: 200, pinAdd: 0, reps: 8, effort: 1.0, targetRpe: 9.0 }] }]
+    }];
+  })();`, sandbox);
+
+  // 1) Hit full 200lb stack x 8 on 6-8 range -> DDP bumps via Gym Pin +2.5kg (~205.51lb total) & resets to 6 reps
+  const gpDdp = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_l1', sets: 1, repRange: '6-8', effortType: 'RIR', effort: 1 }, findEx('ex_l1'), { status: 'green', score: 92 }, 74, U)", sandbox);
+  assert.strictEqual(gpDdp.ddpAction, 'gympin_bump');
+  assert.strictEqual(gpDdp.rows[0].pinAdd, 2.5);
+  assert.strictEqual(gpDdp.rows[0].r, 6);
+  assert(gpDdp.rows[0].w > 205 && gpDdp.rows[0].w < 206, `Expected 200lb + 2.5kg ~= 205.51lb, got ${gpDdp.rows[0].w}`);
+  assert(gpDdp.ddpNote && gpDdp.ddpNote.includes('200lb + 2.5kg'), `Expected mixed-unit Gym Pin note, got ${gpDdp.ddpNote}`);
+
+  // 2) Live Gym Pin stepper: stepping + adds 2.5kg plate; stepping - from 0 drops back below full stack (190lb)
+  vm.runInContext(`(() => {
+    U.activeSession = {
+      dayName: 'Day 1', block: 'Block 1', bw: 74, readiness: { status: 'green', score: 92 },
+      exercises: [{
+        liftId: 'ex_l1', name: 'Wide-Grip Lat Pulldown', isSbd: false, isComp: false, usesBW: false, unit: 'lb', loadType: 'pin', etype: 'RIR',
+        sets: [{ w: 200, pinAdd: 0, planW: 200, r: 6, planR: 6, e: 1.0, planE: 1.0, dn: false, custom: false }]
+      }]
+    };
+    stpS(0, 0, 'pinAdd', 2.5);
+  })();`, sandbox);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[0].sets[0].pinAdd", sandbox), 2.5);
+  const gpCard = vm.runInContext("renderLiveExerciseCard(U.activeSession.exercises[0], 0)", sandbox);
+  assert(gpCard.includes('Gym Pin (+kg)') && gpCard.includes('Pin+KG'), 'Live card must show Gym Pin (+kg) stepper and Pin+KG badge');
+  vm.runInContext("stpS(0, 0, 'pinAdd', -2.5); stpS(0, 0, 'pinAdd', -2.5);", sandbox);
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[0].sets[0].w", sandbox), 190, 'Stepping below +0 Gym Pin drops cleanly back to 190lb stack');
+  assert.strictEqual(vm.runInContext("U.activeSession.exercises[0].sets[0].pinAdd", sandbox), null);
+  vm.runInContext("U.activeSession = null; U.exConfig = {};", sandbox);
+});
+
+console.log(`\nAll ${passed} KINETIC v1.17.1 math & coaching tests passed!`);
