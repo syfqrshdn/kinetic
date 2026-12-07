@@ -1,5 +1,5 @@
-// KINETIC Service Worker — v1.17 (Gear Ratios, Personal Recovery, Stress Sensitivity, Warm-Up Feel, Acc Transfer & Confidence)
-const CACHE_NAME = 'kinetic-v1.17';
+// KINETIC Service Worker — v1.17.1 (Gear Ratios, Personal Recovery, Stress Sensitivity, Warm-Up Feel, Acc Transfer & Confidence)
+const CACHE_NAME = 'kinetic-v1.17.1';
 const CORE_ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', event => {

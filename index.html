@@ -604,7 +604,7 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.17';
+    const APP_VERSION = 'v1.17.1';
     const RES_PROFILES = [['lengthened','Lengthened'],['mid','Mid-Range'],['shortened','Shortened']];
     const DEF_RES_PROFILE = {
       ex_q1:'lengthened', ex_q2:'lengthened', ex_q3:'lengthened', ex_q4:'shortened', ex_q5:'lengthened', ex_q6:'lengthened',
@@ -653,18 +653,74 @@
       const profU = userObj?.profile?.unit === 'lb' ? 'lb' : 'kg';
       if (!ex || !supportsLoadConfig(ex)) {
         const step = ex?.usesBW ? stepBeltW(profU) : ((ex?.isSbd || ex?.isComp || ex?.equip === 'Barbell') ? stepW(profU) : (profU === 'lb' ? 2.5 : 1));
-        return { supported: false, loadType: null, unit: profU, step };
+        return { supported: false, loadType: null, unit: profU, step, maxStack: null, fullStackMode: 'reps', gymPinUnit: profU, gymPinStep: profU === 'lb' ? 5 : 2.5 };
       }
       const saved = userObj?.exConfig?.[ex.id] || null;
       const defType = (ex.equip === 'Cable' || !PLATE_MACHINE_IDS.has(ex.id)) ? 'pin' : 'plate';
       const loadType = (saved?.loadType === 'plate' || saved?.loadType === 'pin') ? saved.loadType : defType;
       if (loadType === 'plate') {
-        return { supported: true, loadType: 'plate', unit: profU, step: profU === 'lb' ? 5 : 2.5 };
+        return { supported: true, loadType: 'plate', unit: profU, step: profU === 'lb' ? 5 : 2.5, maxStack: null, fullStackMode: 'reps', gymPinUnit: profU, gymPinStep: profU === 'lb' ? 5 : 2.5 };
       }
       const pinUnit = (saved?.pinUnit === 'lb' || saved?.pinUnit === 'kg') ? saved.pinUnit : profU;
       const rawStep = Number(saved?.pinStep);
       const step = (Number.isFinite(rawStep) && rawStep >= 0.5 && rawStep <= 25) ? rawStep : (pinUnit === 'lb' ? 10 : 5);
-      return { supported: true, loadType: 'pin', unit: pinUnit, step };
+      const rawMax = Number(saved?.maxStack);
+      const maxStack = (Number.isFinite(rawMax) && rawMax > 0) ? +rawMax.toFixed(1) : null;
+      const fullStackMode = saved?.fullStackMode === 'gympin' ? 'gympin' : 'reps';
+      const gymPinUnit = (saved?.gymPinUnit === 'lb' || saved?.gymPinUnit === 'kg') ? saved.gymPinUnit : 'kg';
+      const rawGpStep = Number(saved?.gymPinStep);
+      const gymPinStep = (Number.isFinite(rawGpStep) && rawGpStep >= 0.5 && rawGpStep <= 25) ? rawGpStep : (gymPinUnit === 'lb' ? 5 : 2.5);
+      return { supported: true, loadType: 'pin', unit: pinUnit, step, maxStack, fullStackMode, gymPinUnit, gymPinStep };
+    }
+    function isGymPinActive(cfg, w) {
+      return !!(cfg && cfg.loadType === 'pin' && cfg.maxStack > 0 && cfg.fullStackMode === 'gympin' && (Number(w) || 0) >= cfg.maxStack - 0.01);
+    }
+    function getGymPinAdd(stOrW, cfg) {
+      if (!cfg || !cfg.maxStack) return 0;
+      const st = (stOrW && typeof stOrW === 'object') ? stOrW : { w: Number(stOrW) || 0 };
+      const w = Number(st.w ?? st.weight ?? 0);
+      if (w < cfg.maxStack - 0.01) return 0;
+      if (st.pinAdd != null && Number.isFinite(Number(st.pinAdd))) return Math.max(0, +Number(st.pinAdd).toFixed(2));
+      const diffInPlateU = convertUnitVal(Math.max(0, w - cfg.maxStack), cfg.unit, cfg.gymPinUnit);
+      const step = cfg.gymPinStep || 2.5;
+      return Math.max(0, +(Math.round(diffInPlateU / step) * step).toFixed(2));
+    }
+    function totalFromGymPin(pinAdd, cfg) {
+      const add = Math.max(0, Number(pinAdd) || 0);
+      if (!cfg || !cfg.maxStack) return add;
+      return +(cfg.maxStack + convertUnitVal(add, cfg.gymPinUnit, cfg.unit)).toFixed(2);
+    }
+    function fmtPinWeight(w, cfg, pinAdd = null, compact = false) {
+      const wt = Number(w);
+      if (Number.isNaN(wt)) return '—';
+      if (cfg && cfg.loadType === 'pin' && cfg.maxStack > 0 && cfg.fullStackMode === 'gympin' && wt >= cfg.maxStack - 0.01) {
+        const add = pinAdd != null ? Math.max(0, Number(pinAdd)) : getGymPinAdd({ w: wt }, cfg);
+        if (add > 0) return compact ? `${cfg.maxStack}${cfg.unit}+${add}${cfg.gymPinUnit}` : `Stack ${cfg.maxStack}${cfg.unit} + ${add}${cfg.gymPinUnit}`;
+        return compact ? `${cfg.maxStack}${cfg.unit}` : `Full Stack (${cfg.maxStack}${cfg.unit})`;
+      }
+      return `${wt}${cfg?.unit || U?.profile?.unit || 'kg'}`;
+    }
+    function renderPinFullStackFields(cfg, pfx) {
+      const showGp = cfg.fullStackMode === 'gympin';
+      return `<div class="g2" style="gap:6px">
+        <div><label class="lbl">Max Stack (Opt.)</label><input class="inp ism mono" type="number" step="0.5" min="0" name="ms" placeholder="e.g. ${cfg.unit === 'lb' ? '200' : '100'}" value="${cfg.maxStack || ''}" /></div>
+        <div><label class="lbl">When Full Stacked</label><select class="sel ism" name="fsm" onchange="const gp=document.getElementById('${pfx}GpRow');if(gp)gp.style.display=this.value==='gympin'?'':'none'"><option value="reps" ${!showGp ? 'selected' : ''}>Higher Reps (≤10)</option><option value="gympin" ${showGp ? 'selected' : ''}>Gym Pin + Plate</option></select></div>
+      </div>
+      <div id="${pfx}GpRow" class="g2" style="gap:6px;${showGp ? '' : 'display:none'}">
+        <div><label class="lbl">Gym Pin Plate Unit</label><select class="sel ism" name="gpu" onchange="const gs=document.getElementById('${pfx}GpStep');if(gs)gs.value=this.value==='lb'?'5':'2.5'"><option value="kg" ${cfg.gymPinUnit === 'kg' ? 'selected' : ''}>KG Plates</option><option value="lb" ${cfg.gymPinUnit === 'lb' ? 'selected' : ''}>LB Plates</option></select></div>
+        <div><label class="lbl">Plate Jump</label><input id="${pfx}GpStep" class="inp ism mono" type="number" step="0.25" min="0.5" max="25" name="gps" value="${cfg.gymPinStep}" /></div>
+      </div>`;
+    }
+    function buildPinConfigFromForm(fd, prevCfg) {
+      const pu = fd.get('pu') === 'lb' ? 'lb' : 'kg';
+      const ps = Math.max(0.5, Math.min(25, Number(fd.get('ps')) || (pu === 'lb' ? 10 : 5)));
+      const rawMs = fd.has('ms') ? Number(fd.get('ms')) : Number(prevCfg?.maxStack);
+      const maxStack = (Number.isFinite(rawMs) && rawMs > 0) ? +rawMs.toFixed(1) : null;
+      const fullStackMode = fd.has('fsm') ? (fd.get('fsm') === 'gympin' ? 'gympin' : 'reps') : (prevCfg?.fullStackMode === 'gympin' ? 'gympin' : 'reps');
+      const gymPinUnit = fd.has('gpu') ? (fd.get('gpu') === 'lb' ? 'lb' : 'kg') : (prevCfg?.gymPinUnit === 'lb' ? 'lb' : 'kg');
+      const rawGps = fd.has('gps') ? Number(fd.get('gps')) : Number(prevCfg?.gymPinStep);
+      const gymPinStep = (Number.isFinite(rawGps) && rawGps >= 0.5 && rawGps <= 25) ? rawGps : (gymPinUnit === 'lb' ? 5 : 2.5);
+      return { ...prevCfg, loadType: 'pin', pinUnit: pu, pinStep: ps, maxStack, fullStackMode, gymPinUnit, gymPinStep };
     }
     function exUnit(exOrId, fallbackU = null, userObj = U) {
       const cfg = getExLoadConfig(exOrId, userObj);
@@ -2917,6 +2973,7 @@
               const planRpe = cur.targetRpe != null ? Number(cur.targetRpe) : null;
               slotSets.push({
                 w: Math.min(wL, wR), r: Math.min(rL, rR), rpe: Math.max(rpeL, rpeR),
+                pinAdd: (cur.pinAdd != null && nx.pinAdd != null) ? Math.min(Number(cur.pinAdd), Number(nx.pinAdd)) : (cur.pinAdd ?? null),
                 targetRpe: planRpe, planW: cur.planW != null ? (usesBW ? Number(cur.planW) : convertUnitVal(cur.planW, logU, tU)) : null,
                 loggedAt: nx.loggedAt || cur.loggedAt || null
               });
@@ -2925,6 +2982,7 @@
               const w = usesBW ? Number(cur.weight) : convertUnitVal(cur.weight, logU, tU);
               slotSets.push({
                 w, r: Number(cur.reps) || 1, rpe: toRpe(cur.effort),
+                pinAdd: cur.pinAdd != null ? Number(cur.pinAdd) : null,
                 targetRpe: cur.targetRpe != null ? Number(cur.targetRpe) : null,
                 planW: cur.planW != null ? (usesBW ? Number(cur.planW) : convertUnitVal(cur.planW, logU, tU)) : null,
                 loggedAt: cur.loggedAt || null
@@ -3032,17 +3090,23 @@
       const readySuppressed = !!(ready && ready.status !== 'green');
       const prev2Sets = h.prev?.sets || [];
 
-      let bumped = 0, repClimbed = 0, bridged = false, steppedDown = 0, primaryAction = 'consolidate', firstBumpW = null;
+      const hasMaxStack = !!(cfg.loadType === 'pin' && cfg.maxStack > 0);
+      const isGymPinMode = hasMaxStack && cfg.fullStackMode === 'gympin';
+      let bumped = 0, repClimbed = 0, bridged = false, steppedDown = 0, fullStackCapped = false, fullStackRepClimbed = false, gymPinBumped = false, primaryAction = 'consolidate', firstBumpW = null, firstBumpAdd = null;
       const rows = Array.from({ length: nSets }, (_, i) => {
         const ps = last.sets[Math.min(i, last.sets.length - 1)];
         const ps2 = prev2Sets.length ? prev2Sets[Math.min(i, prev2Sets.length - 1)] : null;
-        let baseW = ps.w;
+        let baseW = ps.w, basePinAdd = null;
         if (ex.usesBW) {
           const bwDelta = sesBW - (last.bw || sesBW);
           baseW = clampBeltFloor(roundBeltLoad(ps.w - bwDelta, exU), sesBW, exU);
+        } else if (isGymPinMode && Number(ps.w) >= cfg.maxStack - 0.01) {
+          basePinAdd = getGymPinAdd(ps, cfg);
+          baseW = totalFromGymPin(basePinAdd, cfg);
         } else {
           baseW = roundEquipLoad(ps.w, ex, exU);
         }
+        const atFullStack = hasMaxStack && baseW >= cfg.maxStack - 0.01;
         const prevR = Math.max(1, Math.round(ps.r || lo));
         const prevRpe = Number(ps.rpe) || targetRpe;
 
@@ -3050,11 +3114,12 @@
         if (!ex.usesBW && cfg.loadType !== 'pin' && baseW >= (exU === 'lb' ? 200 : 100)) {
           inc = Math.max(eqStep, roundEquipLoad(baseW * 0.025, ex, exU));
         }
-        const needsBridge = !ex.usesBW && baseW > 0 && (inc / baseW) > 0.075;
-        const effHi = needsBridge ? hi + 2 : hi;
+        const needsBridge = !ex.usesBW && !atFullStack && baseW > 0 && (inc / baseW) > 0.075;
+        const fullStackRepCap = 10;
+        const effHi = (atFullStack && !isGymPinMode) ? fullStackRepCap : (needsBridge ? hi + 2 : hi);
         if (needsBridge && prevR >= hi && prevR < effHi) bridged = true;
 
-        let nextW = baseW, nextR = prevR, act = 'consolidate';
+        let nextW = baseW, nextPinAdd = basePinAdd, nextR = prevR, act = 'consolidate';
         if (h.layoffReturn || ctxReEntry || ctxLowStrain || ctxRamPre) {
           nextR = Math.min(effHi, Math.max(lo, prevR));
           act = ctxLowStrain ? 'low_strain' : ctxReEntry ? 're_entry' : ctxRamPre ? 'ramadan_pre' : 'layoff_hold';
@@ -3065,18 +3130,73 @@
             const isRedR = ready.status === 'red', isLowAmb = ready.status === 'amber' && Number(ready.score) < 62;
             if (isRedR) {
               if (ex.usesBW) nextW = clampBeltFloor(roundBeltLoad((sesBW + baseW) * 0.95 - sesBW, exU), sesBW, exU);
-              else if (baseW > eqStep) nextW = Math.max(eqStep, roundEquipLoad(baseW * 0.95, ex, exU));
+              else if (atFullStack && isGymPinMode && basePinAdd > 0) {
+                nextPinAdd = Math.max(0, +(basePinAdd - cfg.gymPinStep).toFixed(2));
+                nextW = totalFromGymPin(nextPinAdd, cfg);
+              } else if (baseW > eqStep) {
+                nextW = Math.max(eqStep, roundEquipLoad(baseW * 0.95, ex, exU));
+                nextPinAdd = null;
+              }
               act = 'tune_red';
             } else {
               act = isLowAmb ? 'tune_amb_hi' : 'tune_amb';
             }
           }
+        } else if (atFullStack && !isGymPinMode) {
+          // Full-Stack Higher-Rep Mode: strictly capped at 10 reps max
+          nextW = cfg.maxStack;
+          nextPinAdd = null;
+          if (prevR < fullStackRepCap && prevRpe <= targetRpe + 0.5 && !h.consecOvershoot) {
+            nextR = Math.min(fullStackRepCap, prevR + 1);
+            act = 'full_stack_rep';
+            fullStackRepClimbed = true;
+            repClimbed++;
+          } else if (prevR >= fullStackRepCap && prevRpe <= targetRpe + 0.5) {
+            nextR = fullStackRepCap;
+            act = 'full_stack_cap';
+            fullStackCapped = true;
+          } else {
+            nextR = Math.min(fullStackRepCap, Math.max(lo, prevR));
+            act = 'consolidate';
+          }
+        } else if (atFullStack && isGymPinMode) {
+          // Full-Stack Gym Pin + Plate Mode (supports mixed KG plates on LB stacks seamlessly)
+          if (prevR >= hi && prevRpe <= targetRpe + 0.5) {
+            nextPinAdd = +((basePinAdd || 0) + cfg.gymPinStep).toFixed(2);
+            nextW = totalFromGymPin(nextPinAdd, cfg);
+            nextR = lo;
+            act = 'gympin_bump';
+            bumped++;
+            gymPinBumped = true;
+            if (firstBumpW === null) { firstBumpW = nextW; firstBumpAdd = nextPinAdd; }
+          } else if (prevR < hi && prevRpe <= targetRpe + 0.5 && !h.consecOvershoot) {
+            nextR = Math.min(hi, prevR + 1);
+            act = 'add_rep';
+            repClimbed++;
+          } else if (prevR < lo - 1 && ps2 && ps2.r < lo - 1 && !h.rushedRest) {
+            if ((basePinAdd || 0) >= cfg.gymPinStep) {
+              nextPinAdd = +((basePinAdd || 0) - cfg.gymPinStep).toFixed(2);
+              nextW = totalFromGymPin(nextPinAdd, cfg);
+            } else {
+              nextPinAdd = null;
+              nextW = Math.max(eqStep, roundEquipLoad(cfg.maxStack - eqStep, ex, exU));
+            }
+            nextR = lo;
+            act = 'step_down';
+            steppedDown++;
+          } else {
+            nextR = Math.max(lo, prevR);
+            act = 'consolidate';
+          }
         } else if (prevR >= effHi && prevRpe <= targetRpe + 0.5) {
-          nextW = ex.usesBW ? roundBeltLoad(baseW + inc, exU) : roundEquipLoad(baseW + inc, ex, exU);
+          let candW = ex.usesBW ? roundBeltLoad(baseW + inc, exU) : roundEquipLoad(baseW + inc, ex, exU);
+          if (hasMaxStack && candW > cfg.maxStack) candW = cfg.maxStack;
+          nextW = candW;
+          nextPinAdd = (isGymPinMode && nextW >= cfg.maxStack - 0.01) ? 0 : null;
           nextR = lo;
           act = 'bump_load';
           bumped++;
-          if (firstBumpW === null) firstBumpW = nextW;
+          if (firstBumpW === null) { firstBumpW = nextW; firstBumpAdd = nextPinAdd; }
         } else if (prevR < effHi && prevRpe <= targetRpe + 0.5 && !h.consecOvershoot) {
           nextR = Math.min(effHi, prevR + 1);
           act = 'add_rep';
@@ -3102,7 +3222,7 @@
           const rDelta = (ready.status === 'red' || Number(ready.score) < 62) ? 1.0 : 0.5;
           rowEff = et === 'RIR' ? snapHalf(Math.min(4.0, targetEff + rDelta), 0, 6) : snapHalf(Math.max(5.5, targetEff - rDelta), 4.5, 10);
         }
-        return { w: nextW, r: nextR, e: rowEff, planW: nextW, planR: nextR, planE: rowEff, ddpAction: act };
+        return { w: nextW, pinAdd: nextPinAdd, r: nextR, e: rowEff, planW: nextW, planR: nextR, planE: rowEff, ddpAction: act };
       });
 
       let ddpNote = null;
@@ -3116,9 +3236,12 @@
         const effStr = et === 'RIR' ? `+${rDelta} RIR` : `−${rDelta} RPE`;
         ddpNote = ready.status === 'red' ? `Auto-Tune · Eased ${effStr} & −5% (Red readiness)` : `Auto-Tune · Eased ${effStr} & held load (Amber readiness)`;
       } else if (readySuppressed) ddpNote = `DDP · Holding load (${ready.status} readiness)`;
+      else if (fullStackCapped) ddpNote = `DDP · Full stack (${cfg.maxStack}${exU}) × 10 hit — switch to Gym Pin + Plate or L/R`;
+      else if (fullStackRepClimbed) ddpNote = `DDP · Full stack (${cfg.maxStack}${exU}) — climb to ${rows[0].r}/10 reps`;
+      else if (gymPinBumped) ddpNote = `DDP · Gym Pin: ${fmtPinWeight(firstBumpW, cfg, firstBumpAdd)} → ${lo} reps`;
       else if (bumped > 0) ddpNote = lo === hi ? `DDP · Bump to ${fmtBeltWeight(firstBumpW, ex.usesBW, exU, true)} × ${lo}` : `DDP · Bump to ${fmtBeltWeight(firstBumpW, ex.usesBW, exU, true)} → Reset to ${lo} reps`;
       else if (bridged) ddpNote = `DDP · Micro-rep bridge (+2 reps before next ${cfg.loadType === 'pin' ? 'pin' : 'load'} jump)`;
-      else if (repClimbed > 0) ddpNote = `DDP · Hold ${fmtBeltWeight(rows[0].w, ex.usesBW, exU, true)} · Aim +1 rep (${rows[0].r})`;
+      else if (repClimbed > 0) ddpNote = `DDP · Hold ${isGymPinActive(cfg, rows[0].w) ? fmtPinWeight(rows[0].w, cfg, rows[0].pinAdd, true) : fmtBeltWeight(rows[0].w, ex.usesBW, exU, true)} · Aim +1 rep (${rows[0].r})`;
       else if (steppedDown > 0) ddpNote = `DDP · Stepped load down to rebuild ${lo}–${hi} reps`;
       else if (h.stalled) ddpNote = 'DDP · Stalled 3+ sessions — consider rep shift or swap';
       else if (h.rushedRest) ddpNote = 'DDP · Hold load (short rest <60s last session)';
@@ -3680,7 +3803,7 @@
               const ec = setEquipCtx(st);
               const badTag = st.ctxTag === 'grind' || st.ctxTag === 'tech';
               if (!byCtx[ec] || sysE1 > byCtx[ec].sys) {
-                byCtx[ec] = { sys: sysE1, badTag, sesBW };
+                byCtx[ec] = { sys: sysE1, badTag, offOrder: !!ex.offOrder, sesBW };
               }
             });
           });
@@ -3692,7 +3815,8 @@
             const c = byCtx[ec];
             recs.push({
               ts, date: s.date, equipCtx: ec, sys: c.sys, sesBW: c.sesBW,
-              isNoisy: !!(badReady || c.badTag), badReady, badTag: c.badTag
+              offOrder: !!c.offOrder,
+              isNoisy: !!(badReady || c.badTag || c.offOrder), badReady, badTag: c.badTag
             });
           });
         }
@@ -3718,8 +3842,9 @@
         }
         const prev = win.slice(1);
         const prevMaxSys = Math.max(...prev.map(x => x.sys));
-        // Clean Green PR / upward trend updates immediately at full weight
-        if (!latest.isNoisy && latest.sys >= prevMaxSys) {
+        // Clean Green PR / upward trend (including on-target Off-Order sessions!) updates immediately at full weight
+        const latestCleanHit = (!latest.isNoisy || (latest.offOrder && !latest.badReady && !latest.badTag));
+        if (latestCleanHit && latest.sys >= prevMaxSys) {
           return { val: rawLatestVal, sys: +latest.sys.toFixed(2), ts: latest.ts, date: latest.date, equipCtx: targetCtx, filtered: false, rawLatestVal, gearRatio: gRatio, rawEquivVal: grInfo ? fmtAnchor(latest.sys / gRatio) : rawLatestVal, samples: win.length };
         }
         // Recency-weighted blend discounting Amber/Red/Grind noise
@@ -4243,7 +4368,7 @@
         const bw = Number(s.bw) > 20 ? Number(s.bw) : (Number(userObj?.profile?.bw) > 20 ? Number(userObj.profile.bw) : defaultBW(profU));
         (s.exercises || []).forEach(ex => {
           const meta = findEx(ex.liftId);
-          if (meta?.compKey !== compKey || !(ex.sets || []).length) return;
+          if (meta?.compKey !== compKey || ex.offOrder || !(ex.sets || []).length) return;
           expCnt++;
           const et = ex.effortType || 'RPE';
           const sets = ex.sets || [];
@@ -6069,6 +6194,7 @@
         const specTxt = (Array.isArray(sl.setPlan) && sl.setPlan.length) ? `Custom ${sets.length} sets (RPE)` : fmtSlot(ad);
         exs.push({
           liftId: ex.id, name: ex.name, isSbd: true, isComp: true, compKey: ex.compKey, usesBW: !!ex.usesBW, isBallistic: !!ex.isBallistic,
+          origIdx: exs.length, offOrder: false, offOrderManual: null, offOrderSug: null,
           slot: ad, method: isAutoBlock() ? (U.sbdPrefs?.method || 'anchor') : 'manual',
           waveTag: (Array.isArray(sl.setPlan) && sl.setPlan.length) ? null : (ad.waveTag || null), waveTone: ad.waveTone || '',
           coachNote: ad.coachNote || null, coachRule: ad.coachRule || null, crossAdj: false,
@@ -6096,6 +6222,7 @@
         const combinedNote = [it.aiAccNote, ddp.ddpNote].filter(Boolean).join(' · ') || null;
         exs.push({
           liftId: ex.id, name: ex.name, isSbd: false, isComp: false, compKey: null, usesBW: !!ex.usesBW, isBallistic: !!ex.isBallistic, unilateral: isUni,
+          origIdx: exs.length, offOrder: false,
           unit: ddp.exU, loadType: ddp.cfg?.loadType || null, coachNote: combinedNote, ddpAction: ddp.ddpAction || null, pinned: !!it.pinned, crossAdj: false,
           muscle: ex.muscle, secMuscle: ex.secMuscle, region: ex.region, equip: ex.equip, cenMult: ex.cenMult || 0.75, eimdTier: ex.eimdTier || 'Mod',
           ss: it.superset || null, etype: et, spec: specTxt, autoSug: null, sets
@@ -6298,13 +6425,14 @@
               ${isComp && ex.waveTag ? `<span class="wave-pill ${ex.waveTone || 't-blue'}">${esc(ex.waveTag)}</span>` : ''}
               ${ex.ss ? `<span class="tag t-amb">SS-${esc(ex.ss)}</span>` : ''}
               ${ex.swapped ? '<span class="tag t-mint">Swapped</span>' : ''}
+              ${ex.offOrder ? '<span class="tag t-amb">Off-Order</span>' : ''}
               <h3 class="h2 tr">${esc(ex.name)}</h3>
             </div>
             <div class="dm" style="margin-top:2px">${esc(ex.region || ex.muscle)}</div>
             <div class="mono dm" style="font-size:10.5px;color:var(--blue-d);font-weight:800;margin-top:2px">${esc((ex.spec || '').split('(')[0].trim())}</div>
           </div>
           <div class="row s0" style="gap:4px;flex-wrap:wrap;justify-content:flex-end">
-            ${lCfg.supported ? `<button class="bxs ${lCfg.loadType === 'pin' ? 'b-blue-p' : 'b-white'} mono" data-live-act="load-cfg" data-ei="${ei}" title="Configure Plate vs Pin-Loaded & unit">${lCfg.loadType === 'pin' ? `Pin·${lCfg.unit.toUpperCase()}` : 'Plate'}</button>` : ''}
+            ${lCfg.supported ? `<button class="bxs ${lCfg.loadType === 'pin' ? 'b-blue-p' : 'b-white'} mono" data-live-act="load-cfg" data-ei="${ei}" title="Configure Plate vs Pin-Loaded & Full Stack">${lCfg.loadType === 'pin' ? (lCfg.maxStack > 0 && lCfg.fullStackMode === 'gympin' ? `Pin+${lCfg.gymPinUnit.toUpperCase()}` : (lCfg.maxStack > 0 ? `Pin·${lCfg.maxStack}` : `Pin·${lCfg.unit.toUpperCase()}`)) : 'Plate'}</button>` : ''}
             ${canUni ? `<button class="bxs ${ex.unilateral ? 'b-blue' : 'b-white'}" data-live-act="uni-tog" data-ei="${ei}" title="Toggle separate Left & Right sets">${ex.unilateral ? 'L/R ✓' : 'L/R'}</button>` : ''}
             <button class="bxs b-white" data-live-act="swap" data-ei="${ei}" title="Swap exercise for today only">⇄ Swap</button>
           </div>
@@ -6341,6 +6469,7 @@
           </div>` : ''}
         </div>` : ''}
 
+        ${ex.offOrderSug && !ex.sets.some(x => x.dn) ? `<div class="autoreg-ban autoreg-drop" style="background:var(--amb-soft)"><div class="rb" style="gap:6px"><span style="font-weight:900;font-size:11.5px">✦ ${esc(ex.offOrderSug.msg)}</span></div><div class="rw" style="gap:6px"><button class="bxs b-blue" data-live-act="offorder-apply" data-ei="${ei}">Ease −2.5% (${fmtBeltWeight(ex.offOrderSug.newW, usesBW, u, true)})</button><button class="bxs b-white" data-live-act="offorder-dismiss" data-ei="${ei}">Keep</button></div></div>` : ''}
         ${ex.gearSug ? `<div class="autoreg-ban autoreg-drop" style="background:var(--blue-soft)"><div class="rb" style="gap:6px"><span style="font-weight:900;font-size:11.5px">✦ ${esc(ex.gearSug.msg)}</span></div><div class="rw" style="gap:6px"><button class="bxs b-blue" data-live-act="gear-apply" data-ei="${ei}">Scale (${fmtBeltWeight(ex.gearSug.newW, usesBW, u, true)})</button><button class="bxs b-white" data-live-act="gear-dismiss" data-ei="${ei}">Keep</button></div></div>` : ''}
         <div class="col" style="gap:7px">${ex.sets.map((st, si) => {
           const isMiss = st.ctxTag === 'miss';
@@ -6371,8 +6500,14 @@
                 <button class="lbtn ${st.dn ? 'dn' : ''}" data-live-act="tog" data-ei="${ei}" data-si="${si}">${st.dn ? '✓ Logged' : 'Log Set'}</button>
               </div>
             </div>
-            <div class="set-grid">
-              <div class="scell"><span class="slbl">${usesBW ? `Belt (${u})` : `Weight (${u})`}${usesBW ? '<span class="belt-tag">+belt</span>' : ''}</span><div class="sctl"><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="w" data-d="${-eqStep}">-</button><input class="stpv" type="number" step="${eqStep}" value="${st.w}" data-live-change="ed" data-ei="${ei}" data-si="${si}" data-f="w" /><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="w" data-d="${eqStep}">+</button></div></div>
+            ${(() => {
+              const gpOn = !isComp && !usesBW && isGymPinActive(lCfg, st.w);
+              const gpAdd = gpOn ? getGymPinAdd(st, lCfg) : 0;
+              return `<div class="set-grid">
+              ${gpOn
+                ? `<div class="scell"><span class="slbl">Gym Pin (+${lCfg.gymPinUnit})<span class="belt-tag">${lCfg.maxStack}${u}</span></span><div class="sctl"><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="pinAdd" data-d="${-lCfg.gymPinStep}">-</button><input class="stpv" type="number" step="${lCfg.gymPinStep}" value="${gpAdd}" data-live-change="ed" data-ei="${ei}" data-si="${si}" data-f="pinAdd" /><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="pinAdd" data-d="${lCfg.gymPinStep}">+</button></div></div>`
+                : `<div class="scell"><span class="slbl">${usesBW ? `Belt (${u})` : `Weight (${u})`}${usesBW ? '<span class="belt-tag">+belt</span>' : ''}</span><div class="sctl"><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="w" data-d="${-eqStep}">-</button><input class="stpv" type="number" step="${eqStep}" value="${st.w}" data-live-change="ed" data-ei="${ei}" data-si="${si}" data-f="w" /><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="w" data-d="${eqStep}">+</button></div></div>`}`;
+            })()}
               <div class="scell"><span class="slbl">Reps</span><div class="sctl"><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="r" data-d="-1">-</button><input class="stpv" type="number" min="1" max="50" value="${st.r}" data-live-change="ed" data-ei="${ei}" data-si="${si}" data-f="r" /><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="r" data-d="1">+</button></div></div>
               <div class="scell scell-rpe"><span class="slbl">${ex.etype}</span><div class="sctl"><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="e" data-d="-0.5">-</button><input class="stpv stpv-rpe" type="number" step="0.5" value="${Number(st.e).toFixed(1)}" data-live-change="ed" data-ei="${ei}" data-si="${si}" data-f="e" /><button class="stpb" data-live-act="stp" data-ei="${ei}" data-si="${si}" data-f="e" data-d="0.5">+</button></div></div>
             </div>
@@ -6424,6 +6559,7 @@
         <section class="card rb" style="padding:11px 14px;flex-wrap:wrap">
           <div class="row mw0" style="gap:5px;flex-wrap:wrap"><span class="h2 tr">${esc(s.dayName)}</span><span class="tag">${esc(s.block)}</span>${s.readiness ? `<span class="tag ${rc}">${s.readiness.status.toUpperCase()}</span>` : ''}${s.guestGym ? '<span class="tag t-mint">🏢 Guest Gym</span>' : ''}${s.sesCtx?.lowStrain ? '<span class="tag t-amb">Low-Strain</span>' : ''}${s.sesCtx?.reEntry ? '<span class="tag t-blue">Re-Entry</span>' : ''}${s.ramadanMode ? `<span class="tag t-amb">🌙 ${s.ramadanMode === 'pre' ? 'Fasted' : 'Post-Iftar'}</span>` : ''}${showBW ? `<button class="bw-pill" data-live-act="bw" title="Edit today's bodyweight">BW ${sesBW}${u} ✎</button>` : ''}</div>
           <div class="row s0" style="gap:5px">
+            ${s.exercises.length > 1 ? `<button class="bxs b-white" data-live-act="live-order" title="Reorder today's exercises">⇅ Order</button>` : ''}
             <button class="bxs ${U.profile.autoRegLoad ? 'b-mint-p' : 'b-white'}" data-live-act="autoreg-tog" title="Automatically apply standard autoregulation load adjustments">Auto-Adjust: ${U.profile.autoRegLoad ? 'ON' : 'OFF'}</button>
             <button class="bxs b-blue-p mono" data-live-act="timer-open">⏱ ${fmtT(tm.rem)}</button>
           </div>
@@ -6458,6 +6594,9 @@
         else if (act === 'warm-feel') setWarmFeel(ei, btn.dataset.arg);
         else if (act === 'gear-apply') applyGearSug(ei);
         else if (act === 'gear-dismiss') dismissGearSug(ei);
+        else if (act === 'offorder-apply') applyOffOrderEase(ei);
+        else if (act === 'offorder-dismiss') dismissOffOrderSug(ei);
+        else if (act === 'live-order') openLiveOrderM();
         else if (act === 'add-set') addLS(ei);
         else if (act === 'del-last') delLS(ei);
         else if (act === 'del-set') delSetAt(ei, si);
@@ -6495,9 +6634,12 @@
       openM(`<div class="mhead"><div class="mw0"><h3 class="h2 tr">Machine Loading</h3><div class="dm tr">${esc(ex.name)}</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <form onsubmit="saveExLoadConfigM(event,${ei})"><div class="mbody">
           <div><label class="lbl">Loading Type</label><select class="sel ism" name="lt" onchange="const pr=document.getElementById('lcPinRow');if(pr)pr.style.display=this.value==='pin'?'':'none'"><option value="pin" ${isPin ? 'selected' : ''}>Pin-Loaded (Weight Stack)</option><option value="plate" ${!isPin ? 'selected' : ''}>Plate-Loaded (${U.profile.unit.toUpperCase()})</option></select></div>
-          <div id="lcPinRow" class="g2" style="${isPin ? '' : 'display:none'}">
-            <div><label class="lbl">Pin Stack Unit</label><select class="sel ism" name="pu" onchange="const ps=document.getElementById('lcPinStep');if(ps)ps.value=this.value==='lb'?'10':'5'"><option value="kg" ${cfg.unit === 'kg' ? 'selected' : ''}>KG</option><option value="lb" ${cfg.unit === 'lb' ? 'selected' : ''}>LB</option></select></div>
-            <div><label class="lbl">Stack Jump</label><input id="lcPinStep" class="inp ism mono" type="number" step="0.5" min="0.5" max="25" name="ps" value="${cfg.step}" /></div>
+          <div id="lcPinRow" class="col" style="gap:7px;${isPin ? '' : 'display:none'}">
+            <div class="g2" style="gap:6px">
+              <div><label class="lbl">Pin Stack Unit</label><select class="sel ism" name="pu" onchange="const ps=document.getElementById('lcPinStep');if(ps)ps.value=this.value==='lb'?'10':'5'"><option value="kg" ${cfg.unit === 'kg' ? 'selected' : ''}>KG</option><option value="lb" ${cfg.unit === 'lb' ? 'selected' : ''}>LB</option></select></div>
+              <div><label class="lbl">Stack Jump</label><input id="lcPinStep" class="inp ism mono" type="number" step="0.5" min="0.5" max="25" name="ps" value="${cfg.step}" /></div>
+            </div>
+            ${renderPinFullStackFields(cfg, 'lc')}
           </div>
           <div class="dm">Saved for this exercise across all future workouts, DDP progressions, and charts.</div>
         </div><div class="mfoot"><button type="button" class="btn bsm b-white" onclick="closeM()">Cancel</button><button type="submit" class="btn bsm b-blue">Save</button></div></form>`);
@@ -6510,11 +6652,9 @@
       if (!U.exConfig) U.exConfig = {};
       const prevCfg = U.exConfig[ex.liftId] || {};
       if (lt === 'plate') {
-        U.exConfig[ex.liftId] = { ...prevCfg, loadType: 'plate', pinUnit: null, pinStep: null };
+        U.exConfig[ex.liftId] = { ...prevCfg, loadType: 'plate', pinUnit: null, pinStep: null, maxStack: null };
       } else {
-        const pu = fd.get('pu') === 'lb' ? 'lb' : 'kg';
-        const ps = Math.max(0.5, Math.min(25, Number(fd.get('ps')) || (pu === 'lb' ? 10 : 5)));
-        U.exConfig[ex.liftId] = { ...prevCfg, loadType: 'pin', pinUnit: pu, pinStep: ps };
+        U.exConfig[ex.liftId] = buildPinConfigFromForm(fd, prevCfg);
       }
       const nCfg = getExLoadConfig(ex.liftId);
       ex.unit = nCfg.unit;
@@ -6573,7 +6713,7 @@
           const samePlan = (nx.planW ?? nx.w) === pW && (nx.planR ?? nx.r) === pR && (nx.planE ?? nx.e) === pE;
           if (samePlan && nx[f] === prevVal) {
             nx[f] = v;
-            if (f === 'w') nx.planW = v;
+            if (f === 'w') { nx.planW = v; nx.pinAdd = s.pinAdd ?? null; }
             if (f === 'r') nx.planR = v;
           }
         }
@@ -6711,10 +6851,118 @@
       s.techFault = s.techFault === clean ? null : clean;
       save(); patchLiveExercise(ei);
     }
+    function syncLiveOffOrder() {
+      const ses = U?.activeSession; if (!ses) return;
+      ses.exercises.forEach((ex, ei) => {
+        const isComp = !!(ex.isSbd || ex.isComp);
+        if (!isComp) return;
+        const orig = ex.origIdx != null ? ex.origIdx : ei;
+        const priorExs = ses.exercises.slice(0, ei);
+        const movedDown = ei > orig;
+        const hasPriorLogged = priorExs.some(pe => (pe.sets || []).some(st => st.dn));
+        if (ex.offOrderManual === true || ex.offOrderManual === false) {
+          ex.offOrder = ex.offOrderManual;
+        } else {
+          ex.offOrder = movedDown || (!ex.sets.some(st => st.dn) && hasPriorLogged);
+        }
+        const exMw = getMuscleWeights(ex);
+        const hasSynPrior = priorExs.some(pe => rawMuscleOverlap(exMw, getMuscleWeights(pe)) >= 0.4 || (Number(pe.cenMult) || 0) >= 1.2);
+        if (ex.offOrder && hasSynPrior && !ex.sets.some(st => st.dn) && !ex.offOrderDismissed && !ex.offOrderEased) {
+          const u = U.profile.unit, usesBW = !!ex.usesBW, bw = usesBW ? activeBW(ses) : 0;
+          const firstW = Number(ex.sets?.[0]?.w) || 0, sysW = bw + firstW;
+          const newW = usesBW ? roundBeltLoad(sysW * 0.975 - bw, u) : roundLoad(Math.max(stepW(u), firstW * 0.975), u);
+          if (newW < firstW) {
+            ex.offOrderSug = { newW, factor: 0.975, msg: `Off-Order after prior work · Optional −2.5% ease` };
+          } else ex.offOrderSug = null;
+        } else if (!ex.offOrder || ex.sets.some(st => st.dn)) {
+          ex.offOrderSug = null;
+        }
+      });
+    }
+    function openLiveOrderM() {
+      const ses = U?.activeSession; if (!ses || ses.exercises.length < 2) return;
+      syncLiveOffOrder();
+      openM(`<div class="mhead"><div class="mw0"><h3 class="h2">Reorder Today's Session</h3><div class="dm">Today only · keeps your saved Program untouched</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <div class="mbody"><div class="col" style="gap:7px">${ses.exercises.map((ex, i) => {
+          const isComp = !!(ex.isSbd || ex.isComp), dnCnt = (ex.sets || []).filter(x => x.dn).length;
+          return `<div class="sub-white rb" style="padding:9px 11px;gap:8px">
+            <div class="mw0">
+              <div class="row" style="gap:5px;flex-wrap:wrap"><span class="mono dm" style="font-weight:900">${i + 1}.</span><span class="h3 tr">${esc(ex.name)}</span>${dnCnt ? `<span class="tag t-mint">${dnCnt}/${ex.sets.length}</span>` : ''}</div>
+              ${isComp ? `<div style="margin-top:4px"><button type="button" class="ctx-pill ${ex.offOrder ? 'on-grind' : ''}" onclick="togLiveOffOrder(${i})">${ex.offOrder ? '✓ Off-Order' : 'Mark Off-Order'}</button></div>` : ''}
+            </div>
+            <div class="row s0" style="gap:4px">
+              <button type="button" class="bxs b-white" ${i === 0 ? 'disabled' : ''} onclick="mvLiveEx(${i},-1)">↑</button>
+              <button type="button" class="bxs b-white" ${i === ses.exercises.length - 1 ? 'disabled' : ''} onclick="mvLiveEx(${i},1)">↓</button>
+            </div>
+          </div>`;
+        }).join('')}</div>
+        <div class="dm" style="font-size:10.5px">Moving a competition lift down automatically tags it <strong>Off-Order</strong> so a sluggish busy-gym dip never skews next week's fresh anchor (on-target hits still count in full).</div>
+        </div><div class="mfoot"><button class="btn bsm b-blue" onclick="closeM()">Done</button></div>`);
+    }
+    function mvLiveEx(idx, dir) {
+      const ses = U?.activeSession; if (!ses) return;
+      const nx = idx + dir;
+      if (nx < 0 || nx >= ses.exercises.length) return;
+      const arr = ses.exercises;
+      [arr[idx], arr[nx]] = [arr[nx], arr[idx]];
+      ses.crossRipple = null;
+      syncLiveOffOrder();
+      save(); renderKeepScroll(null); openLiveOrderM();
+    }
+    function togLiveOffOrder(idx) {
+      const ex = U?.activeSession?.exercises?.[idx]; if (!ex) return;
+      ex.offOrderManual = !ex.offOrder;
+      ex.offOrder = ex.offOrderManual;
+      ex.offOrderDismissed = false;
+      syncLiveOffOrder();
+      save(); renderKeepScroll(null); openLiveOrderM();
+    }
+    function applyOffOrderEase(ei) {
+      const e = U.activeSession?.exercises?.[ei], sug = e?.offOrderSug; if (!e || !sug) return;
+      const prev = recalcRemainingAutoSets(e, { targetSi: 0, type: 'drop', factor: sug.factor, newW: sug.newW }, false);
+      e.offOrderSug = null; e.offOrderEased = true;
+      if (prev.length) {
+        state.lastAutoUndo = { ei, prev };
+        toast(`Eased ${e.name} −2.5% for Off-Order`, 'amb', { lbl: 'Undo', fn: 'undoAutoReg()' });
+      }
+      save(); patchLiveExercise(ei);
+    }
+    function dismissOffOrderSug(ei) {
+      const e = U.activeSession?.exercises?.[ei];
+      if (e) { e.offOrderSug = null; e.offOrderDismissed = true; save(); patchLiveExercise(ei); }
+    }
     function stpS(ei, si, f, d) {
       const e = U.activeSession?.exercises?.[ei], s = e?.sets?.[si]; if (!s) return;
+      if (f === 'pinAdd') {
+        const cfg = getExLoadConfig(e.liftId);
+        const curAdd = getGymPinAdd(s, cfg);
+        const nextAdd = +(curAdd + d).toFixed(2);
+        if (nextAdd < 0) {
+          s.pinAdd = null;
+          const below = Math.max(cfg.step, +(cfg.maxStack - cfg.step).toFixed(2));
+          applySetEdit(ei, si, 'w', below);
+        } else {
+          s.pinAdd = nextAdd;
+          applySetEdit(ei, si, 'w', totalFromGymPin(nextAdd, cfg));
+        }
+        return;
+      }
       let v = +((Number(s[f]) || 0) + d).toFixed(2);
-      if (f === 'w') v = e.usesBW ? clampBeltFloor(v, activeBW(U.activeSession), U.profile.unit) : ((e.isSbd || e.isComp) ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, +v.toFixed(2)));
+      if (f === 'w') {
+        if (!e.isSbd && !e.isComp && !e.usesBW) {
+          const cfg = getExLoadConfig(e.liftId);
+          if (cfg.loadType === 'pin' && cfg.maxStack > 0 && d > 0 && v > cfg.maxStack) {
+            if (cfg.fullStackMode === 'gympin') {
+              s.pinAdd = Number(s.w) >= cfg.maxStack - 0.01 ? cfg.gymPinStep : 0;
+              applySetEdit(ei, si, 'w', totalFromGymPin(s.pinAdd, cfg));
+              return;
+            }
+            v = cfg.maxStack;
+          }
+          s.pinAdd = null;
+        }
+        v = e.usesBW ? clampBeltFloor(v, activeBW(U.activeSession), U.profile.unit) : ((e.isSbd || e.isComp) ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, +v.toFixed(2)));
+      }
       if (f === 'r') v = Math.max(1, Math.round(v));
       if (f === 'e') v = e.etype === 'RIR' ? snapHalf(v, 0, 6) : snapHalf(v, 4.5, 10);
       applySetEdit(ei, si, f, v);
@@ -6722,7 +6970,17 @@
     function edS(ei, si, f, raw) {
       const e = U.activeSession?.exercises?.[ei], s = e?.sets?.[si]; let v = Number(raw);
       if (!s || Number.isNaN(v)) return;
-      if (f === 'w') v = e.usesBW ? clampBeltFloor(v, activeBW(U.activeSession), U.profile.unit) : ((e.isSbd || e.isComp) ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, +v.toFixed(2)));
+      if (f === 'pinAdd') {
+        const cfg = getExLoadConfig(e.liftId);
+        const add = Math.max(0, +v.toFixed(2));
+        s.pinAdd = add;
+        applySetEdit(ei, si, 'w', totalFromGymPin(add, cfg));
+        return;
+      }
+      if (f === 'w') {
+        if (!e.isSbd && !e.isComp && !e.usesBW) s.pinAdd = null;
+        v = e.usesBW ? clampBeltFloor(v, activeBW(U.activeSession), U.profile.unit) : ((e.isSbd || e.isComp) ? roundLoad(Math.max(0, v), U.profile.unit) : Math.max(0, +v.toFixed(2)));
+      }
       if (f === 'r') v = Math.max(1, Math.round(v));
       if (f === 'e') v = e.etype === 'RIR' ? snapHalf(v, 0, 6) : snapHalf(v, 4.5, 10);
       applySetEdit(ei, si, f, v);
@@ -7297,6 +7555,7 @@
       const isComp = !!(e.isSbd || e.isComp), u = (!isComp && e.unit) ? e.unit : U.profile.unit, usesBW = !!e.usesBW, bw = usesBW ? activeBW(ses) : 0;
       if (s.dn) {
         s.loggedAt = Date.now();
+        syncLiveOffOrder();
         if (s.ctxTag === 'miss' || s.ctxTag === 'grind' || s.ctxTag === 'tech') {
           s.pr = false;
         } else {
@@ -7386,7 +7645,7 @@
           const fTag = (cTag === 'tech' || cTag === 'miss') ? normTechFault(ex.compKey || findEx(ex.liftId)?.compKey, x.techFault) : null;
           const isMiss = cTag === 'miss';
           return {
-            weight: Number(x.w) || 0, planW: x.planW != null ? Number(x.planW) : (Number(x.w) || 0),
+            weight: Number(x.w) || 0, pinAdd: x.pinAdd != null ? Number(x.pinAdd) : null, planW: x.planW != null ? Number(x.planW) : (Number(x.w) || 0),
             reps: Number(x.r) || 1, effort: Number(x.e), targetRpe: planRpe, loggedAt: x.loggedAt || null,
             top: !!x.top, topPos: x.top ? (x.topPos || 'fresh') : null, cluster: !!x.cluster, asc: !!x.asc,
             ddpAction: x.ddpAction || null,
@@ -7397,7 +7656,7 @@
         });
         if (sets.length) logged.push({
           liftId: ex.liftId, name: ex.name, isSbd: isComp, isComp, compKey: ex.compKey || findEx(ex.liftId)?.compKey || null,
-          usesBW, unilateral: !!ex.unilateral, unit: (!isComp && ex.unit) ? ex.unit : U.profile.unit, loadType: ex.loadType || null,
+          usesBW, unilateral: !!ex.unilateral, offOrder: !!ex.offOrder, unit: (!isComp && ex.unit) ? ex.unit : U.profile.unit, loadType: ex.loadType || null,
           ddpAction: ex.ddpAction || null, coachRule: isComp ? (ex.coachRule || null) : null, muscle: ex.muscle, secMuscle: ex.secMuscle || null, equip: ex.equip,
           cenMult: ex.cenMult, eimdTier: ex.eimdTier || 'Mod', effortType: ex.etype, sets
         });
@@ -8497,7 +8756,7 @@
           <div class="g2"><div><label class="lbl">Metric</label><select class="sel ism" name="t"><option value="RIR" ${it.effortType === 'RIR' ? 'selected' : ''}>RIR</option><option value="RPE" ${it.effortType === 'RPE' ? 'selected' : ''}>RPE</option></select></div><div><label class="lbl">Target (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="10" name="e" value="${it.effort}" /></div></div>
           ${lCfg.supported ? `<div class="sub-flat col" style="gap:6px;padding:8px 10px">
             <div><label class="lbl">Machine Loading</label><select class="sel ism" name="lt" onchange="const pr=document.getElementById('edPinRow');if(pr)pr.style.display=this.value==='pin'?'':'none'"><option value="pin" ${lCfg.loadType === 'pin' ? 'selected' : ''}>Pin-Loaded (Stack)</option><option value="plate" ${lCfg.loadType === 'plate' ? 'selected' : ''}>Plate-Loaded (${U.profile.unit.toUpperCase()})</option></select></div>
-            <div id="edPinRow" class="g2" style="${lCfg.loadType === 'pin' ? '' : 'display:none'}"><div><label class="lbl">Pin Unit</label><select class="sel ism" name="pu" onchange="const ps=document.getElementById('edPinStep');if(ps)ps.value=this.value==='lb'?'10':'5'"><option value="kg" ${lCfg.unit === 'kg' ? 'selected' : ''}>KG</option><option value="lb" ${lCfg.unit === 'lb' ? 'selected' : ''}>LB</option></select></div><div><label class="lbl">Stack Jump</label><input id="edPinStep" class="inp ism mono" type="number" step="0.5" min="0.5" max="25" name="ps" value="${lCfg.step}" /></div></div>
+            <div id="edPinRow" class="col" style="gap:6px;${lCfg.loadType === 'pin' ? '' : 'display:none'}"><div class="g2" style="gap:6px"><div><label class="lbl">Pin Unit</label><select class="sel ism" name="pu" onchange="const ps=document.getElementById('edPinStep');if(ps)ps.value=this.value==='lb'?'10':'5'"><option value="kg" ${lCfg.unit === 'kg' ? 'selected' : ''}>KG</option><option value="lb" ${lCfg.unit === 'lb' ? 'selected' : ''}>LB</option></select></div><div><label class="lbl">Stack Jump</label><input id="edPinStep" class="inp ism mono" type="number" step="0.5" min="0.5" max="25" name="ps" value="${lCfg.step}" /></div></div>${renderPinFullStackFields(lCfg, 'ed')}</div>
           </div>` : ''}
           ${!ex.isComp ? `<div><label class="lbl">Resistance Profile (Peak Torque)</label><select class="sel ism" name="rp">${RES_PROFILES.map(([k, l]) => `<option value="${k}" ${getExResProfile(ex) === k ? 'selected' : ''}>${l}-Biased</option>`).join('')}</select></div>` : ''}
           ${canUni ? `<label class="sub-flat row" style="gap:8px;cursor:pointer;padding:8px 10px"><input type="checkbox" name="uni" value="1" ${it.unilateral ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--blue);flex-shrink:0" /><div class="mw0"><div class="h3" style="font-size:12px">Unilateral (Separate L &amp; R)</div><div class="dm" style="font-size:10.5px">Logs separate Left &amp; Right rows per set with quick side-switch rest</div></div></label>` : ''}
@@ -8513,8 +8772,8 @@
       const prevCfg = U.exConfig[it.liftId] || {};
       if (supportsLoadConfig(ex) && fd.has('lt')) {
         const lt = fd.get('lt') === 'plate' ? 'plate' : 'pin';
-        if (lt === 'plate') U.exConfig[it.liftId] = { ...prevCfg, loadType: 'plate', pinUnit: null, pinStep: null };
-        else { const pu = fd.get('pu') === 'lb' ? 'lb' : 'kg'; U.exConfig[it.liftId] = { ...prevCfg, loadType: 'pin', pinUnit: pu, pinStep: Math.max(0.5, Math.min(25, Number(fd.get('ps')) || (pu === 'lb' ? 10 : 5))) }; }
+        if (lt === 'plate') U.exConfig[it.liftId] = { ...prevCfg, loadType: 'plate', pinUnit: null, pinStep: null, maxStack: null };
+        else U.exConfig[it.liftId] = buildPinConfigFromForm(fd, prevCfg);
       }
       if (!ex?.isComp && fd.has('rp')) {
         const rp = normResProfile(fd.get('rp'));
@@ -9405,7 +9664,7 @@
           <div class="g3"><div><label class="lbl">Sets</label><input class="inp ism mono" type="number" name="s" min="1" max="12" value="${esc(preSets)}" /></div><div><label class="lbl">Reps</label><input class="inp ism mono" name="r" placeholder="e.g. 6 or 6-10" value="${esc(preReps)}" /></div><div><label class="lbl">RIR (0.5)</label><input class="inp ism mono" type="number" step="0.5" min="0" max="5" name="e" value="${esc(preRir)}" /></div></div>
           ${lCfg.supported ? `<div class="sub-flat col" style="gap:6px;padding:8px 10px">
             <div><label class="lbl">Machine Loading</label><select class="sel ism" name="lt" onchange="const pr=document.getElementById('asgPinRow');if(pr)pr.style.display=this.value==='pin'?'':'none'"><option value="pin" ${lCfg.loadType === 'pin' ? 'selected' : ''}>Pin-Loaded (Stack)</option><option value="plate" ${lCfg.loadType === 'plate' ? 'selected' : ''}>Plate-Loaded (${U.profile.unit.toUpperCase()})</option></select></div>
-            <div id="asgPinRow" class="g2" style="${lCfg.loadType === 'pin' ? '' : 'display:none'}"><div><label class="lbl">Pin Unit</label><select class="sel ism" name="pu" onchange="const ps=document.getElementById('asgPinStep');if(ps)ps.value=this.value==='lb'?'10':'5'"><option value="kg" ${lCfg.unit === 'kg' ? 'selected' : ''}>KG</option><option value="lb" ${lCfg.unit === 'lb' ? 'selected' : ''}>LB</option></select></div><div><label class="lbl">Stack Jump</label><input id="asgPinStep" class="inp ism mono" type="number" step="0.5" min="0.5" max="25" name="ps" value="${lCfg.step}" /></div></div>
+            <div id="asgPinRow" class="col" style="gap:6px;${lCfg.loadType === 'pin' ? '' : 'display:none'}"><div class="g2" style="gap:6px"><div><label class="lbl">Pin Unit</label><select class="sel ism" name="pu" onchange="const ps=document.getElementById('asgPinStep');if(ps)ps.value=this.value==='lb'?'10':'5'"><option value="kg" ${lCfg.unit === 'kg' ? 'selected' : ''}>KG</option><option value="lb" ${lCfg.unit === 'lb' ? 'selected' : ''}>LB</option></select></div><div><label class="lbl">Stack Jump</label><input id="asgPinStep" class="inp ism mono" type="number" step="0.5" min="0.5" max="25" name="ps" value="${lCfg.step}" /></div></div>${renderPinFullStackFields(lCfg, 'asg')}</div>
           </div>` : ''}
           ${!ex.isComp ? `<div><label class="lbl">Resistance Profile (Peak Torque)</label><select class="sel ism" name="rp">${RES_PROFILES.map(([k, l]) => `<option value="${k}" ${getExResProfile(ex) === k ? 'selected' : ''}>${l}-Biased</option>`).join('')}</select></div>` : ''}
           ${canUni ? `<label class="sub-flat row" style="gap:8px;cursor:pointer;padding:8px 10px"><input type="checkbox" name="uni" value="1" ${defUni ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--blue);flex-shrink:0" /><div class="mw0"><div class="h3" style="font-size:12px">Unilateral (Separate L &amp; R)</div><div class="dm" style="font-size:10.5px">Optional · logs separate Left &amp; Right rows per set</div></div></label>` : ''}
@@ -9422,8 +9681,8 @@
       const prevCfg = U.exConfig[id] || {};
       if (supportsLoadConfig(ex) && fd.has('lt')) {
         const lt = fd.get('lt') === 'plate' ? 'plate' : 'pin';
-        if (lt === 'plate') U.exConfig[id] = { ...prevCfg, loadType: 'plate', pinUnit: null, pinStep: null };
-        else { const pu = fd.get('pu') === 'lb' ? 'lb' : 'kg'; U.exConfig[id] = { ...prevCfg, loadType: 'pin', pinUnit: pu, pinStep: Math.max(0.5, Math.min(25, Number(fd.get('ps')) || (pu === 'lb' ? 10 : 5))) }; }
+        if (lt === 'plate') U.exConfig[id] = { ...prevCfg, loadType: 'plate', pinUnit: null, pinStep: null, maxStack: null };
+        else U.exConfig[id] = buildPinConfigFromForm(fd, prevCfg);
       }
       if (!ex?.isComp && fd.has('rp')) {
         const rp = normResProfile(fd.get('rp'));
@@ -10684,18 +10943,49 @@
                 </div>` : ''}
                 ${(s.exercises || []).map((ex, ei) => {
                   const meta = findEx(ex.liftId), usesBW = !!(ex.usesBW || meta?.usesBW), eu = ex.unit || s.unit || u;
+                  const exCfg = ex.loadType === 'pin' ? getExLoadConfig(meta || ex.liftId) : null;
                   return `<div class="sub-flat">
-                    <div class="h3" style="margin-bottom:4px">${esc(ex.name)}${ex.loadType === 'pin' ? ` <span class="tag" style="font-size:9px;padding:1px 5px">Pin·${eu.toUpperCase()}</span>` : ''}</div>
-                    ${ex.sets.map((st, si) => `<div class="rb mono" style="font-size:11px;padding:2px 0"><span>${histSetLabel(ex.sets, si)}: <strong>${fmtBeltWeight(st.weight, usesBW, eu, true)}×${st.reps}</strong> @ ${st.effort} ${ex.effortType || 'RIR'}${setTagBadgesHTML(st, ex.compKey || meta?.compKey)}</span><div class="row" style="gap:5px">${st.ctxTag === 'miss' ? '<span class="c-red" style="font-weight:900">MISSED</span>' : `<span class="c-blue">e1RM ${fmtBeltWeight(st.e1rm, usesBW, eu, true)}</span>`}<button class="bxs b-white" style="min-height:22px;font-size:9.5px" onclick="edHist('${s.id}',${ei},${si})">Edit</button></div></div>`).join('')}
+                    <div class="h3" style="margin-bottom:4px">${esc(ex.name)}${ex.offOrder ? ' <span class="tag t-amb" style="font-size:9px;padding:1px 5px">Off-Order</span>' : ''}${ex.loadType === 'pin' ? ` <span class="tag" style="font-size:9px;padding:1px 5px">Pin·${eu.toUpperCase()}</span>` : ''}</div>
+                    ${ex.sets.map((st, si) => `<div class="rb mono" style="font-size:11px;padding:2px 0"><span>${histSetLabel(ex.sets, si)}: <strong>${exCfg && isGymPinActive(exCfg, st.weight) ? fmtPinWeight(st.weight, exCfg, st.pinAdd, true) : fmtBeltWeight(st.weight, usesBW, eu, true)}×${st.reps}</strong> @ ${st.effort} ${ex.effortType || 'RIR'}${setTagBadgesHTML(st, ex.compKey || meta?.compKey)}</span><div class="row" style="gap:5px">${st.ctxTag === 'miss' ? '<span class="c-red" style="font-weight:900">MISSED</span>' : `<span class="c-blue">e1RM ${fmtBeltWeight(st.e1rm, usesBW, eu, true)}</span>`}<button class="bxs b-white" style="min-height:22px;font-size:9.5px" onclick="edHist('${s.id}',${ei},${si})">Edit</button></div></div>`).join('')}
                   </div>`;
                 }).join('')}
-                <div class="rb" style="flex-wrap:wrap;gap:6px"><span class="dm">${s.readiness ? `Readiness ${s.readiness.score}${s.readiness.ovr ? ' (Override)' : ''}` : 'Standard session'}</span><div class="row s0" style="gap:5px"><button class="bxs ${isBadCircumstanceSession(s).shielded ? 'b-blue-p' : 'b-white'}" onclick="togHistBadContext('${s.id}')" title="Shield or include this session in progress ratings">${isBadCircumstanceSession(s).shielded ? '🛡 Shielded ✓' : '🛡 Shield Off-Day'}</button><button class="bxs b-red-p" onclick="delHist('${s.id}')">Delete</button></div></div>
+                <div class="rb" style="flex-wrap:wrap;gap:6px"><span class="dm">${s.readiness ? `Readiness ${s.readiness.score}${s.readiness.ovr ? ' (Override)' : ''}` : 'Standard session'}</span><div class="row s0" style="gap:5px">${(s.exercises || []).length > 1 ? `<button class="bxs b-white" onclick="openHistOrderM('${s.id}')" title="Adjust exercise order for this logged session">⇅ Order</button>` : ''}<button class="bxs ${isBadCircumstanceSession(s).shielded ? 'b-blue-p' : 'b-white'}" onclick="togHistBadContext('${s.id}')" title="Shield or include this session in progress ratings">${isBadCircumstanceSession(s).shielded ? '🛡 Shielded ✓' : '🛡 Shield Off-Day'}</button><button class="bxs b-red-p" onclick="delHist('${s.id}')">Delete</button></div></div>
               </div>`; })() : ''}
             </div>`;
           }).join('')}</div>`}
         </section>`;
     }
     const togH = id => { if (state.openHist.has(id)) state.openHist.delete(id); else state.openHist.add(id); renderKeepScroll(null); };
+    function openHistOrderM(sid) {
+      const s = U.history.find(x => x.id === sid); if (!s || !(s.exercises || []).length) return;
+      openM(`<div class="mhead"><div class="mw0"><h3 class="h2">Logged Exercise Order</h3><div class="dm tr">${esc(s.dayName)} · ${new Date(s.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</div></div><button class="bxs b-white" onclick="closeM()">✕</button></div>
+        <div class="mbody"><div class="col" style="gap:7px">${s.exercises.map((ex, i) => {
+          const isComp = !!(ex.isSbd || ex.isComp || findEx(ex.liftId)?.isComp);
+          return `<div class="sub-white rb" style="padding:9px 11px;gap:8px">
+            <div class="mw0">
+              <div class="row" style="gap:5px;flex-wrap:wrap"><span class="mono dm" style="font-weight:900">${i + 1}.</span><span class="h3 tr">${esc(ex.name)}</span><span class="tag">${(ex.sets || []).length}s</span></div>
+              ${isComp ? `<div style="margin-top:4px"><button type="button" class="ctx-pill ${ex.offOrder ? 'on-grind' : ''}" onclick="togHistOffOrder('${escJs(sid)}',${i})">${ex.offOrder ? '✓ Off-Order' : 'Mark Off-Order'}</button></div>` : ''}
+            </div>
+            <div class="row s0" style="gap:4px">
+              <button type="button" class="bxs b-white" ${i === 0 ? 'disabled' : ''} onclick="mvHistEx('${escJs(sid)}',${i},-1)">↑</button>
+              <button type="button" class="bxs b-white" ${i === s.exercises.length - 1 ? 'disabled' : ''} onclick="mvHistEx('${escJs(sid)}',${i},1)">↓</button>
+            </div>
+          </div>`;
+        }).join('')}</div></div>
+        <div class="mfoot"><button class="btn bsm b-blue" onclick="closeM()">Done</button></div>`);
+    }
+    function mvHistEx(sid, idx, dir) {
+      const s = U.history.find(x => x.id === sid); if (!s || !Array.isArray(s.exercises)) return;
+      const nx = idx + dir;
+      if (nx < 0 || nx >= s.exercises.length) return;
+      [s.exercises[idx], s.exercises[nx]] = [s.exercises[nx], s.exercises[idx]];
+      save(); renderKeepScroll(null); openHistOrderM(sid);
+    }
+    function togHistOffOrder(sid, idx) {
+      const s = U.history.find(x => x.id === sid), ex = s?.exercises?.[idx]; if (!ex) return;
+      ex.offOrder = !ex.offOrder;
+      save(); renderKeepScroll(null); openHistOrderM(sid);
+    }
     function edHist(sid, ei, si) {
       const s = U.history.find(x => x.id === sid), ex = s?.exercises?.[ei], st = ex?.sets?.[si]; if (!st) return;
       const meta = findEx(ex.liftId), usesBW = !!(ex.usesBW || meta?.usesBW), isComp = !!(ex.isSbd || ex.isComp || meta?.isComp);
