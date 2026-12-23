@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.17.1 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.17.1');
+test('APP_VERSION is v1.18 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.18');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -2530,4 +2530,244 @@ test('v1.17.1 Full-Stack Machine Mode B: Gym Pin + KG Plate on Mixed-Unit LB Sta
   vm.runInContext("U.activeSession = null; U.exConfig = {};", sandbox);
 });
 
-console.log(`\nAll ${passed} KINETIC v1.17.1 math & coaching tests passed!`);
+
+test('v1.18 New Gym / Fresh Start: Resets to Block 1 Wk 1 Day 1, Isolates Machine/Cable Era & Preserves Barbell/History', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.trainMode = 'pl';
+    U.profile.sbdMode = 'auto';
+    U.profile.gymResetAt = null;
+    U.profile.cycleResetAt = null;
+    U.days = [
+      { id: 'd1', name: 'Day 1', sbdSlots: [], items: [] },
+      { id: 'd2', name: 'Day 2', sbdSlots: [], items: [] },
+      { id: 'd3', name: 'Day 3', sbdSlots: [], items: [] }
+    ];
+    U.schedule = { [dateKey()]: 'd2' };
+    U.blockState = { blockNum: 4, weekNum: 3, blockWeeks: 4, weekSessionsDone: 2, cycleMode: 'dynamic', phase: 'peak', peakWeekByLift: {}, peakSysByLift: {}, liftTools: {}, startBaselines: {} };
+    U.exConfig = { ex_q4: { loadType: 'pin', pinUnit: 'lb', pinStep: 10, maxStack: 200, resProfile: 'shortened' }, sbd_sq: {} };
+    U.exNotes = { ex_q4: 'Seat 4 · Pin 3', sbd_sq: 'Rack height 11' };
+    U.history = [{
+      id: 'old_gym1', date: new Date(now - 2*864e5).toISOString(), dayId: 'd2', dayName: 'Day 2', bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+      exercises: [
+        { liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 185, reps: 1, effort: 8.0, e1rm: 200 }] },
+        { liftId: 'ex_q4', name: 'Leg Extension', unit: 'lb', loadType: 'pin', effortType: 'RIR', sets: [{ weight: 180, reps: 10, effort: 1.0, e1rm: 250 }] }
+      ]
+    }];
+    applyNewGymReset({ machineEra: true, clearPinCfg: true, clearNotes: true, resetBaselines: false, clearHistory: false });
+  })();`, sandbox);
+
+  assert.strictEqual(vm.runInContext("U.blockState.blockNum", sandbox), 1);
+  assert.strictEqual(vm.runInContext("U.blockState.weekNum", sandbox), 1);
+  assert.strictEqual(vm.runInContext("U.blockState.weekSessionsDone", sandbox), 0);
+  assert.strictEqual(vm.runInContext("pickAutoDay().id", sandbox), 'd1', 'Day 1 must be immediately Up Next after Fresh Start');
+
+  assert.strictEqual(vm.runInContext("U.history.length", sandbox), 1, 'Lifetime workout history stays intact');
+  assert.strictEqual(vm.runInContext("lastLog('ex_q4')", sandbox), null, 'Old-gym Leg Extension must not seed new-gym Last Time');
+  assert.strictEqual(vm.runInContext("histBestE1RM('ex_q4')", sandbox), null, 'Old-gym machine PR must not block new-gym PRs');
+  assert.strictEqual(vm.runInContext("analyzeAccessoryHistory('ex_q4', 'kg', U).count", sandbox), 0, 'Old-gym machine logs excluded from new-gym DDP');
+  assert.strictEqual(vm.runInContext("lastLog('sbd_sq').best.weight", sandbox), 185, 'Barbell Squat history transfers cleanly across gyms');
+  assert.strictEqual(vm.runInContext("U.exConfig.ex_q4.maxStack", sandbox), undefined, 'Old gym pin/maxStack config cleared');
+  assert.strictEqual(vm.runInContext("U.exConfig.ex_q4.resProfile", sandbox), 'shortened', 'Resistance profile choice preserved');
+  assert.strictEqual(vm.runInContext("U.exNotes.ex_q4", sandbox), undefined, 'Old machine seat note cleared');
+  assert.strictEqual(vm.runInContext("U.exNotes.sbd_sq", sandbox), 'Rack height 11', 'Barbell setup cue preserved');
+
+  // New-gym session summary PR detection ignores pre-reset machine stack (250 e1RM) while keeping Barbell PR history intact
+  const newGymSum = vm.runInContext(`summarizeSession({
+    id: 'new_gym_s1', date: new Date(Date.now() + 1000).toISOString(), bw: 74, unit: 'kg', totalSets: 2,
+    exercises: [
+      { liftId: 'ex_q4', name: 'Leg Extension', unit: 'kg', loadType: 'pin', effortType: 'RIR', sets: [{ weight: 60, reps: 10, effort: 1.0, e1rm: 82 }] },
+      { liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 170, reps: 1, effort: 8.0, e1rm: 185 }] }
+    ]
+  }, U)`, sandbox);
+  assert(!newGymSum.prLifts.includes('Comp Squat'), 'Old Barbell Squat 200 e1RM transfers across gyms so 185 is not a PR');
+  assert(!newGymSum.prLifts.includes('Leg Extension'), 'First new-gym machine session establishes fresh baseline without pre-reset collision');
+
+  // Active-session safety guard: openNewGymResetM() refuses to open while a workout is live
+  vm.runInContext("U.activeSession = { dayName: 'Day 1', exercises: [] }; openNewGymResetM();", sandbox);
+  assert.strictEqual(vm.runInContext("U.profile.cycleResetAt > 0", sandbox), true);
+  vm.runInContext("U.activeSession = null; U.profile.gymResetAt = null; U.profile.cycleResetAt = null;", sandbox);
+});
+
+test('v1.18 AI Brain 1: Time-Scaled Detraining Decay (14d / 28d / 56d+) & Fast Muscle-Memory Rebound', () => {
+  assert.strictEqual(vm.runInContext("computeDetrainingFactor(10).active", sandbox), false);
+  assert.strictEqual(vm.runInContext("computeDetrainingFactor(20).factor", sandbox), 0.96);
+  assert.strictEqual(vm.runInContext("computeDetrainingFactor(35).factor", sandbox), 0.92);
+  assert.strictEqual(vm.runInContext("computeDetrainingFactor(70).factor", sandbox), 0.88);
+
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.barStep = 2.5;
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.sbdBaselines.squat = 160;
+    U.sbdBaselines.updatedAt = { squat: now - 90*864e5 };
+    U.history = [{
+      id: 'dt_old', date: new Date(now - 35*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+      exercises: [
+        { liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 185, reps: 1, effort: 8.0, equipTag: 'raw' }] },
+        { liftId: 'ex_q1', name: 'Hack Squat', unit: 'kg', loadType: 'plate', effortType: 'RIR', sets: [{ weight: 100, reps: 8, effort: 1.0, targetRpe: 9.0 }] }
+      ]
+    }];
+  })();`, sandbox);
+  const dtAnc = vm.runInContext("lastSessionCompE1RM('squat', U)", sandbox);
+  assert.strictEqual(dtAnc.detrain.tier, 'mod');
+  assert(dtAnc.val >= 180 && dtAnc.val <= 187.5, `Expected 35d detrained anchor ~185kg (-8% from 200kg), got ${dtAnc.val}`);
+  const dtSlot = vm.runInContext("evaluateAdaptiveSlot('squat', { liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(dtSlot.coachRule, 'detrain_ramp');
+  assert.strictEqual(dtSlot.topReps, 0, '35d layoff comeback must drop heavy top single for submax intro');
+  assert.strictEqual(dtSlot.val, 6.0);
+  const dtAcc = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_q1', sets: 1, repRange: '6-10', effortType: 'RIR', effort: 1 }, findEx('ex_q1'), { status: 'green', score: 92 }, 74, U)", sandbox);
+  assert.strictEqual(dtAcc.rows[0].w, 95, '35d layoff eases accessory load -5% (100 -> 95kg)');
+  assert.strictEqual(dtAcc.rows[0].e, 2, '35d layoff adds +1 RIR cushion');
+
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history.unshift({
+      id: 'dt_rebound', date: new Date(now - 1*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+      exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 180, reps: 1, effort: 8.0, equipTag: 'raw' }] }]
+    });
+  })();`, sandbox);
+  const rebAnc = vm.runInContext("lastSessionCompE1RM('squat', U)", sandbox);
+  assert.strictEqual(rebAnc.detrain.active, false);
+  assert(rebAnc.val >= 192.5 && rebAnc.val <= 197.5, `Expected instant comeback rebound to ~195kg, got ${rebAnc.val}`);
+});
+
+test('v1.18 AI Brain 2: Personal Readiness Baseline Calibration (6h Normal Sleeper Stays Green, 8.5h Sleeper Dropping to 6.5h Deducts)', () => {
+  vm.runInContext("U.history = []; U.profile.sysSens = 1.0; state.ci = { sleep: 6.0, fatigue: 2, energy: 4, time: 60, bw: 74, joints: {} };", sandbox);
+  assert.strictEqual(vm.runInContext("learnPersonalReadinessBaseline(U).ready", sandbox), false);
+  assert(vm.runInContext("evalReadiness().score", sandbox) < 95, 'Cold-start 6.0h sleep still deducts under textbook default');
+
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history = Array.from({ length: 10 }, (_, i) => ({
+      id: 'ps_' + i, date: new Date(now - (i + 1)*3*864e5).toISOString(), bw: 74, unit: 'kg', totalSets: 5,
+      readiness: { status: 'green', score: 90, ci: { sleep: 6.0, fatigue: 2, energy: 4 } },
+      exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 90, reps: 3, effort: 7.0, targetRpe: 7.0 }] }]
+    }));
+    state.ci = { sleep: 6.0, fatigue: 2, energy: 4, time: 60, bw: 74, joints: {} };
+  })();`, sandbox);
+  const p6 = vm.runInContext("learnPersonalReadinessBaseline(U)", sandbox);
+  assert.strictEqual(p6.ready, true);
+  assert.strictEqual(p6.baseSleep, 6.0);
+  assert.strictEqual(vm.runInContext("evalReadiness().score", sandbox), 100, 'Calibrated 6.0h sleeper must score 100 at their normal 6.0h sleep');
+
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history = Array.from({ length: 10 }, (_, i) => ({
+      id: 'p85_' + i, date: new Date(now - (i + 1)*3*864e5).toISOString(), bw: 74, unit: 'kg', totalSets: 5,
+      readiness: { status: 'green', score: 96, ci: { sleep: 8.5, fatigue: 2, energy: 4 } },
+      exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [{ weight: 90, reps: 3, effort: 7.0, targetRpe: 7.0 }] }]
+    }));
+    state.ci = { sleep: 6.5, fatigue: 2, energy: 4, time: 60, bw: 74, joints: {} };
+  })();`, sandbox);
+  const r85Drop = vm.runInContext("evalReadiness()", sandbox);
+  assert(r85Drop.score <= 80, `8.5h sleeper dropping to 6.5h (-2.0h) must deduct readiness, got ${r85Drop.score}`);
+  assert(r85Drop.why.some(w => w.includes('8.5h norm')), `Expected personal norm reference in why, got ${JSON.stringify(r85Drop.why)}`);
+  vm.runInContext("state.ci = { sleep: 7.0, fatigue: 2, energy: 4, time: 60, bw: 74, joints: {} };", sandbox);
+});
+
+test('v1.18 AI Brain 3: Unilateral L/R Asymmetry Detection Holds Load & Cues Lagging Side First', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.coachStyle = 'guided';
+    U.exConfig = {};
+    U.history = [
+      { id: 'lr2', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'ex_b1', name: 'Recline DB Curl', unit: 'kg', effortType: 'RIR', unilateral: true, sets: [
+          { weight: 14, reps: 10, effort: 1.0, side: 'L' },
+          { weight: 14, reps: 8, effort: 1.0, side: 'R' }
+        ] }] },
+      { id: 'lr1', date: new Date(now - 6*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'ex_b1', name: 'Recline DB Curl', unit: 'kg', effortType: 'RIR', unilateral: true, sets: [
+          { weight: 14, reps: 10, effort: 1.0, side: 'L' },
+          { weight: 14, reps: 8, effort: 1.0, side: 'R' }
+        ] }] }
+    ];
+  })();`, sandbox);
+  const aH = vm.runInContext("analyzeAccessoryHistory('ex_b1', 'kg', U)", sandbox);
+  assert.strictEqual(aH.asymmetry.active, true);
+  assert.strictEqual(aH.asymmetry.lagSide, 'R');
+  const ddpSym = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_b1', sets: 1, repRange: '6-8', effortType: 'RIR', effort: 1, unilateral: true }, findEx('ex_b1'), { status: 'green', score: 92 }, 74, U)", sandbox);
+  assert.strictEqual(ddpSym.ddpAction, 'lr_symmetry');
+  assert.strictEqual(ddpSym.rows[0].w, 14, 'Must hold 14kg load instead of bumping while Right side lags by 2 reps');
+  assert(ddpSym.ddpNote && ddpSym.ddpNote.includes('Start with Right'), `Expected lagging-side coaching cue, got ${ddpSym.ddpNote}`);
+  const sSum = vm.runInContext("summarizeSession(U.history[0], U)", sandbox);
+  assert(sSum.tips.some(t => t.includes('L/R gap') && t.includes('Right')), `Expected L/R gap tip in Session Summary, got ${JSON.stringify(sSum.tips)}`);
+});
+
+test('v1.18 AI Brain 4A: Effort-First Accessory Progress Recognizes Sub-Rep RIR Gains & Prevents False 14d Stalls', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.coachStyle = 'guided';
+    U.exConfig = {};
+    U.history = [
+      { id: 'ef3', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'ex_b1', name: 'Recline DB Curl', unit: 'kg', effortType: 'RIR', sets: [{ weight: 16, reps: 8, effort: 1.5, targetRpe: 9.0 }] }] },
+      { id: 'ef2', date: new Date(now - 9*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'ex_b1', name: 'Recline DB Curl', unit: 'kg', effortType: 'RIR', sets: [{ weight: 16, reps: 8, effort: 1.0, targetRpe: 9.0 }] }] },
+      { id: 'ef1', date: new Date(now - 18*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'ex_b1', name: 'Recline DB Curl', unit: 'kg', effortType: 'RIR', sets: [{ weight: 16, reps: 8, effort: 0.5, targetRpe: 9.0 }] }] }
+    ];
+  })();`, sandbox);
+  const efH = vm.runInContext("analyzeAccessoryHistory('ex_b1', 'kg', U)", sandbox);
+  assert.strictEqual(efH.effortImproved, true, '16kgx8 getting +1.0 RIR easier must register as effortImproved');
+  assert.strictEqual(efH.effortGainRir, 1.0);
+  assert.strictEqual(efH.stalled, false, '3 sessions over 16d with improving RIR must NOT be flagged as stalled');
+  const efDdp = vm.runInContext("computeAccessoryTargets({ liftId: 'ex_b1', sets: 1, repRange: '6-10', effortType: 'RIR', effort: 1 }, findEx('ex_b1'), { status: 'green', score: 92 }, 74, U)", sandbox);
+  assert(efDdp.ddpNote && efDdp.ddpNote.includes('Feeling easier (+1 RIR)'), `Expected effort-first progress note, got ${efDdp.ddpNote}`);
+
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history = [2, 9, 16, 24, 32].map((d, i) => ({
+      id: 'st_' + i, date: new Date(now - d*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+      exercises: [{ liftId: 'ex_b1', name: 'Recline DB Curl', unit: 'kg', effortType: 'RIR', sets: [{ weight: 16, reps: 8, effort: 1.0, targetRpe: 9.0 }] }]
+    }));
+  })();`, sandbox);
+  const stH = vm.runInContext("analyzeAccessoryHistory('ex_b1', 'kg', U)", sandbox);
+  assert.strictEqual(stH.effortImproved, false);
+  assert.strictEqual(stH.stalled, true, '5 flat exposures over 30d with zero RIR gain triggers informational stall');
+});
+
+test('v1.18 AI Brain 4B: Post-Flare Joint Ramp-Back Guard (1-Session Bridge After >=5.0 Flare, Clears After Clean Bridge)', () => {
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'guided';
+    U.profile.sbdMode = 'auto';
+    U.profile.ramadanMode = 'off';
+    state.sesCtx = { reEntry: false, lowStrain: false, guestGym: false };
+    U.history = [{
+      id: 'jf_1', date: new Date(now - 4*864e5).toISOString(), bw: 74, unit: 'kg',
+      readiness: { status: 'amber', score: 62, ci: { joints: { 'Right Knee': 6.0 } } },
+      exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 140, reps: 3, effort: 5.5 }] }]
+    }];
+  })();`, sandbox);
+
+  const sqBridge = vm.runInContext("adjSlot({ liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, false)", sandbox);
+  const bpNormal = vm.runInContext("adjSlot({ liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, false, false)", sandbox);
+  assert.strictEqual(sqBridge.coachRule, 'joint_ramp', 'Squat must get 1-session post-flare bridge after Right Knee 6.0/10');
+  assert.strictEqual(sqBridge.topRpe, 7.0);
+  assert.strictEqual(sqBridge.sets, 2);
+  assert.strictEqual(bpNormal.coachRule, null, 'Unaffected Bench must stay completely normal');
+
+  const sqOvr = vm.runInContext("adjSlot({ liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.5, progStyle: 'straight' }, { status: 'green', score: 92, cappedPatterns: new Set() }, true, false)", sandbox);
+  assert.strictEqual(sqOvr.coachRule, null);
+
+  vm.runInContext(`(() => {
+    const now = Date.now();
+    U.history.unshift({
+      id: 'jf_bridge', date: new Date(now - 1*864e5).toISOString(), bw: 74, unit: 'kg',
+      readiness: { status: 'green', score: 92, ci: { joints: { 'Right Knee': 1.5 } } },
+      exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, coachRule: 'joint_ramp', effortType: 'RPE', sets: [{ weight: 150, reps: 1, effort: 7.0 }] }]
+    });
+  })();`, sandbox);
+  assert.strictEqual(vm.runInContext("findRecentJointFlare('squat', U)", sandbox), null, 'Bridge clears immediately after 1 clean session');
+});
+
+console.log(`\nAll ${passed} KINETIC v1.18 math & coaching tests passed!`);
