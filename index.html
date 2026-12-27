@@ -604,7 +604,7 @@
        - Excludes Iliac Lat Pulldown
        - Exercise rows render ONLY Name + Muscle/Region (zero clutter tags)
        ===================================================================== */
-    const APP_VERSION = 'v1.18';
+    const APP_VERSION = 'v1.18.1';
     const RES_PROFILES = [['lengthened','Lengthened'],['mid','Mid-Range'],['shortened','Shortened']];
     const DEF_RES_PROFILE = {
       ex_q1:'lengthened', ex_q2:'lengthened', ex_q3:'lengthened', ex_q4:'shortened', ex_q5:'lengthened', ex_q6:'lengthened',
@@ -1262,10 +1262,7 @@
       return sl.topSingle ? 1 : 0;
     }
     function slotTopPos(sl) {
-      if (!sl || slotTopReps(sl) <= 0) return 'fresh';
-      const ex = findEx(sl.liftId);
-      if (ex?.isBallistic || ex?.compKey === 'muscleup') return 'fresh';
-      return sl.topPos === 'fatigued' ? 'fatigued' : 'fresh';
+      return 'fresh';
     }
     const slotProgStyle = sl => (sl?.progStyle === 'ascending' || sl?.progStyle === 'cluster') ? sl.progStyle : 'straight';
     function fmtClusterReps(reps, restSec = 15) {
@@ -2019,7 +2016,7 @@
             const exM = { ...(p.sbdPrefs?.autoExcluded || {}) };
             const lkM = { ...(p.sbdPrefs?.autoFreqLock || {}) };
             Object.keys(exM).forEach(k => { if (exM[k] && lkM[k] === undefined) lkM[k] = 0; });
-            return { ...b.sbdPrefs, ...(p.sbdPrefs || {}), levers: { ...b.sbdPrefs.levers, ...(p.sbdPrefs?.levers || {}) }, autoExcluded: exM, autoFreqLock: lkM, freq: { ...b.sbdPrefs.freq, ...(p.sbdPrefs?.freq || {}) } };
+            return { ...b.sbdPrefs, ...(p.sbdPrefs || {}), levers: { ...b.sbdPrefs.levers, ...(p.sbdPrefs?.levers || {}), topPos: 'fresh' }, autoExcluded: exM, autoFreqLock: lkM, freq: { ...b.sbdPrefs.freq, ...(p.sbdPrefs?.freq || {}) } };
           })(),
           sbdBaselines: sb,
           blockState: bs,
@@ -2032,6 +2029,7 @@
           customEx: Array.isArray(p.customEx) ? p.customEx : [],
           days: (Array.isArray(p.days) && p.days.length ? p.days : b.days).map(d => ({
             weekday: null, sbdSlots: [], items: [], ...d,
+            sbdSlots: Array.isArray(d.sbdSlots) ? d.sbdSlots.map(sl => sl && sl.topPos === 'fatigued' ? { ...sl, topPos: 'fresh' } : sl) : [],
             weekday: normWeekday(d.weekday),
             name: DAY_MIG[d.name] || d.name
           })),
@@ -2545,7 +2543,7 @@
         const repN = parseInt(String(sl.reps), 10) || 2;
         sl.reps = String(Math.max(1, Math.min(3, repN)));
         tReps = Math.min(3, tReps);
-        sl.topPos = 'fresh'; // Ballistic MU is permanently blocked from Fatigued Singles
+        sl.topPos = 'fresh'; // Top sets are always performed fresh
         if (tReps > 0) sl.topRpe = snapHalf(Math.min(8.0, Math.max(6.0, Number(sl.topRpe) || 7.5)), 5, 8.0);
         if (sl.mode === 'RPE') sl.val = snapHalf(Math.min(8.0, Math.max(4.5, Number(sl.val) || 6.0)), 4.5, 8.0);
       } else {
@@ -2553,7 +2551,7 @@
           const repN = parseInt(String(sl.reps), 10) || 4;
           sl.reps = String(Math.max(1, Math.min(8, repN)));
         }
-        sl.topPos = (tReps > 0 && sl.topPos === 'fatigued') ? 'fatigued' : 'fresh';
+        sl.topPos = 'fresh';
       }
       if (sl.progStyle === 'cluster') {
         const repN = parseInt(String(sl.reps), 10) || 3;
@@ -3470,7 +3468,7 @@
       const base = it.superset ? sc * 1.5 : sc * 2.5 + 1.1;
       return +(base + (it.unilateral ? sc * 0.5 : 0)).toFixed(1);
     }
-    function scoreAccessoryPriority(it, ex, mode, todayCompMuscles, recMap, ready) {
+    function scoreAccessoryPriority(it, ex, mode, todayCompMuscles, recMap, ready, transferInsights = null) {
       const tierMap = SPORT_ACC_PRIORITY[mode] || SPORT_ACC_PRIORITY.hyp;
       const sportTier = tierMap[ex.muscle] ?? 20;
       let sc = sportTier;
@@ -3483,19 +3481,34 @@
       // High stimulus-to-fatigue efficiency (braced machine/cable)
       if ((Number(ex.cenMult) || 0.75) <= 0.85) sc += 6;
       else if ((Number(ex.cenMult) || 0.75) >= 1.2) sc -= 8;
-      // Local muscle recovery guard
-      const rec = recMap[ex.muscle];
+      // Local muscle recovery guard + 5-day staleness fairness tie-breaker
+      const rec = recMap?.[ex.muscle];
       if (rec && rec.pct < 55) sc -= 35;
       else if (rec && rec.pct < 70) sc -= 12;
+      const hasRecentRec = Object.values(recMap || {}).some(r => r && r.hrsSince != null);
+      const isStale = !!(rec && ((rec.hrsSince != null && rec.hrsSince >= 120) || (rec.hrsSince === null && hasRecentRec)));
+      if (isStale) sc += 8;
       // Resistance Profile alignment with muscle length-tension & daily recovery
       const rp = getExResProfile(ex);
       const isFatiguedState = ready?.status === 'red' || (rec && rec.pct < 70);
       if (rp === 'lengthened') sc += isFatiguedState ? -5 : 5;
       else if (rp === 'mid') sc += 2;
       else if (rp === 'shortened') sc += isFatiguedState ? 4 : -1;
+      // Personal Accessory Transfer Memory boost (>=2 qualifying blocks linking lift or profile to peak main-lift gains)
+      const trList = Array.isArray(transferInsights) ? transferInsights : (transferInsights ? [transferInsights] : []);
+      let transferBoost = 0;
+      trList.forEach(tr => {
+        if (!tr || !tr.ready) return;
+        if ((tr.topLifts || []).some(tl => tl && tl.id === ex.id)) {
+          transferBoost = Math.max(transferBoost, 14);
+        } else if ((ex.muscle === tr.primeMuscle || (mw[tr.primeMuscle] || 0) >= 0.5) && tr.dominantProfile && rp === tr.dominantProfile) {
+          transferBoost = Math.max(transferBoost, 5);
+        }
+      });
+      sc += transferBoost;
       // Red readiness favors lower EIMD
       if (ready?.status === 'red' && ex.eimdTier === 'High') sc -= 16;
-      return { score: sc, sportTier, resProfile: rp };
+      return { score: sc, sportTier, resProfile: rp, transferBoost, isStale };
     }
 
     function evaluateAutoAccessories(day, adaptedSbdSlots, ready, ovr, userObj = U, fullAutoOverride = false, availMinOverride = null, keepAccOverride = false) {
@@ -3551,6 +3564,7 @@
         if (cex.compKey && !todayCompKeys.includes(cex.compKey)) todayCompKeys.push(cex.compKey);
         Object.entries(getMuscleWeights(cex)).forEach(([m, w]) => { if (w >= 0.5) todayCompMuscles.add(m); });
       });
+      const transferInsights = todayCompKeys.map(ck => getAccessoryTransferInsights(ck, userObj)).filter(t => t && t.ready);
 
       // Empty comp day + AI Curated -> round-robin across ALL comp lifts on today's day (never re-inject during meet taper)
       if (!rawItems.length && !taper.taperHighEimd && todayCompKeys.length && remMin >= 10 && ready?.status !== 'red') {
@@ -3593,7 +3607,8 @@
       const fullAccMin = eligible.reduce((a, e) => a + estimateAccItemMin(e.it), 0);
       const overClock = (mainMin + fullAccMin) > availMin + 2;
       const shortOnTime = availMin < timeCap - 5 || overClock;
-      const fatiguePressure = ready?.status === 'amber' || ready?.status === 'red' || acwrHigh;
+      const severeFatigue = ready?.status === 'red' || acwrHigh;
+      const fatiguePressure = ready?.status === 'amber' || severeFatigue;
 
       const totalAccSets = eligible.reduce((a, e) => a + (Array.isArray(e.it.setPlan) && e.it.setPlan.length ? e.it.setPlan.length : Math.max(1, Number(e.it.sets) || 1)), 0);
       const cut = [...taperCut], trimmed = [], candidates = [];
@@ -3604,26 +3619,33 @@
           cut.push({ liftId: ex.id, name: ex.name, reason: 'Joint protection' });
           return;
         }
-        const scored = scoreAccessoryPriority(it, ex, mode, todayCompMuscles, recMap, ready);
+        const origSets = Array.isArray(it.setPlan) && it.setPlan.length ? it.setPlan.length : Math.max(1, Number(it.sets) || 1);
+        const scored = scoreAccessoryPriority(it, ex, mode, todayCompMuscles, recMap, ready, transferInsights);
         // 2) Severe local muscle fatigue (<50% after multi-set work) on unpinned accessory
         const rec = recMap[ex.muscle];
         if (!it.pinned && rec && rec.pct < 50 && rec.multiSet && (hasCompMode(userObj?.profile) || fatiguePressure || shortOnTime)) {
           cut.push({ liftId: ex.id, name: ex.name, reason: `${ex.muscle} fatigued (${rec.pct}%)` });
           return;
         }
-        // 3) Low sport-transfer pruning when short on time, fast mode, fatigued, or genuinely high accessory volume (>16 sets)
-        if (!it.pinned && hasCompMode(userObj?.profile) && scored.sportTier <= 10 && (shortOnTime || fatiguePressure || fastMode || totalAccSets > 16)) {
+        // 3) Low sport-transfer pruning (protects pinned lifts, proven personal transfer lifts, and mild-Amber 1-set low-fatigue isolations)
+        const isLowFatigueOneSet = origSets === 1 && (Number(ex.cenMult) || 0.75) <= 0.85 && ex.eimdTier !== 'High';
+        const isMildAmberSafe = ready?.status === 'amber' && !severeFatigue && !overClock && isLowFatigueOneSet;
+        const isProvenTransfer = scored.transferBoost >= 14;
+        const crunchMultiTier3 = origSets >= 2 && (availMin < timeCap - 5);
+        if (!it.pinned && !isProvenTransfer && !isMildAmberSafe && hasCompMode(userObj?.profile) && scored.sportTier <= 10 && (severeFatigue || fastMode || totalAccSets > 16 || crunchMultiTier3)) {
           cut.push({ liftId: ex.id, name: ex.name, reason: `Low ${compModeLabel(mode)} transfer` });
           return;
         }
-        // Clone item & apply Red readiness volume trim if needed
-        const origSets = Array.isArray(it.setPlan) && it.setPlan.length ? it.setPlan.length : Math.max(1, Number(it.sets) || 1);
+        // Clone item & apply readiness volume trim (Red: >1 set -> -1; mild Amber: excess >=3 sets -> -1 while keeping 1-set isolations intact)
         let curSets = origSets, note = null;
         if (ready?.status === 'red' && !it.pinned && curSets > 1) {
           curSets = Math.max(1, curSets - 1);
           note = `Full Auto · Trimmed ${origSets}→${curSets} set${curSets === 1 ? '' : 's'} (Red readiness)`;
+        } else if (ready?.status === 'amber' && !it.pinned && curSets >= 3) {
+          curSets = Math.max(2, curSets - 1);
+          note = `Full Auto · Trimmed ${origSets}→${curSets} set${curSets === 1 ? '' : 's'} (Amber readiness)`;
         }
-        candidates.push({ it: { ...it }, ex, idx, origSets, curSets, score: scored.score, sportTier: scored.sportTier, note });
+        candidates.push({ it: { ...it }, ex, idx, origSets, curSets, score: scored.score, sportTier: scored.sportTier, transferBoost: scored.transferBoost, note });
       });
 
       // Normalize orphan supersets BEFORE time-budget math so standalone lifts are timed accurately
@@ -3631,45 +3653,70 @@
       candidates.forEach(c => { if (c.it.superset) preSs[c.it.superset] = (preSs[c.it.superset] || 0) + 1; });
       candidates.forEach(c => { if (c.it.superset && preSs[c.it.superset] < 2) c.it.superset = null; });
 
-      // 4) Time-budget packing: protect main lifts first, pack highest-priority sport accessories into remMin
-      const curAccMin = candidates.reduce((a, c) => a + estimateAccItemMin(c.it, c.curSets), 0);
-      let chosen = candidates;
-      if (curAccMin > remMin + 1.5) {
-        const ranked = [...candidates].sort((a, b) => b.score - a.score || a.idx - b.idx);
-        const packed = [];
-        let used = 0;
-        ranked.forEach(c => {
-          const fullCost = estimateAccItemMin(c.it, c.curSets);
-          if (used + fullCost <= remMin + 1.5) {
-            packed.push(c);
-            used += fullCost;
-          } else if (c.curSets > 1 && (c.it.pinned || c.sportTier >= 22)) {
-            // Try trimming sets down to minimum effective dose (1-2 sets) so high-priority muscle still gets stimulated
-            let fitSets = 0;
-            for (let sTry = c.curSets - 1; sTry >= 1; sTry--) {
-              if (used + estimateAccItemMin(c.it, sTry) <= remMin + 1.5) { fitSets = sTry; break; }
-            }
-            if (fitSets >= 1) {
-              c.curSets = fitSets;
-              c.note = `Full Auto · Trimmed ${c.origSets}→${fitSets} set${fitSets === 1 ? '' : 's'} (Time cap)`;
-              packed.push(c);
-              used += estimateAccItemMin(c.it, fitSets);
-            } else if (c.it.pinned) {
-              c.curSets = 1;
-              if (c.origSets > 1) c.note = `Full Auto · Trimmed ${c.origSets}→1 set (Pinned · Time cap)`;
-              packed.push(c);
-              used += estimateAccItemMin(c.it, 1);
-            } else {
-              cut.push({ liftId: c.ex.id, name: c.ex.name, reason: 'Short on time' });
-            }
-          } else if (c.it.pinned) {
-            packed.push(c);
-            used += fullCost;
+      // 4) 3-Stage Mixed-Volume Triage Ladder (volume-agnostic across pure multi-set, pure 1-set & mixed days)
+      const calcChosenMin = list => {
+        const ss = {};
+        list.forEach(c => { if (c.it.superset) ss[c.it.superset] = (ss[c.it.superset] || 0) + 1; });
+        return list.reduce((a, c) => {
+          const tmpIt = (c.it.superset && ss[c.it.superset] < 2) ? { ...c.it, superset: null } : c.it;
+          return a + estimateAccItemMin(tmpIt, c.curSets);
+        }, 0);
+      };
+      const byLowestPriority = (a, b) => (a.score - b.score) || (b.idx - a.idx);
+      const budgetMin = remMin + 1.5;
+      let chosen = [...candidates];
+
+      if (calcChosenMin(chosen) > budgetMin) {
+        // Stage 1: Shave unpinned multi-set lifts down 1 set at a time from >=3 sets to a 2-set floor (lowest priority first)
+        let guard = 0;
+        while (calcChosenMin(chosen) > budgetMin && guard++ < 64) {
+          const shavable = chosen.filter(c => !c.it.pinned && c.curSets >= 3).sort(byLowestPriority);
+          if (!shavable.length) break;
+          const target = shavable[0];
+          target.curSets -= 1;
+          target.note = `Full Auto · Trimmed ${target.origSets}→${target.curSets} set${target.curSets === 1 ? '' : 's'} (Time cap)`;
+        }
+
+        // Stage 2: If still over budget, drop unpinned lowest-priority lifts (including Tier-3 1-set isolations) before cutting priority multi-set lifts below 2 sets
+        guard = 0;
+        const compModeActive = hasCompMode(userObj?.profile);
+        while (calcChosenMin(chosen) > budgetMin && guard++ < 64) {
+          const dropPool = chosen
+            .filter(c => !c.it.pinned && c.transferBoost < 14 && (c.sportTier < 22 || (c.curSets === 1 && !(compModeActive && c.sportTier >= 40))))
+            .sort(byLowestPriority);
+          if (!dropPool.length) break;
+          const victim = dropPool[0];
+          chosen = chosen.filter(c => c !== victim);
+          cut.push({ liftId: victim.ex.id, name: victim.ex.name, reason: 'Short on time' });
+        }
+
+        // Stage 3: Only if still over budget among remaining lifts, shave surviving unpinned multi-set lifts 2 -> 1 before cutting high-priority or pinned lifts
+        guard = 0;
+        while (calcChosenMin(chosen) > budgetMin && guard++ < 64) {
+          const shavable2 = chosen.filter(c => !c.it.pinned && c.curSets >= 2).sort(byLowestPriority);
+          if (!shavable2.length) break;
+          const target = shavable2[0];
+          target.curSets -= 1;
+          target.note = `Full Auto · Trimmed ${target.origSets}→${target.curSets} set${target.curSets === 1 ? '' : 's'} (Time cap)`;
+        }
+
+        // Overflow fallback: if still over budget when all remaining unpinned lifts are at 1 set, drop lowest-priority unpinned lifts; trim pinned multi-set lifts last (never drop pinned)
+        guard = 0;
+        while (calcChosenMin(chosen) > budgetMin && guard++ < 64) {
+          const unpinned = chosen.filter(c => !c.it.pinned).sort(byLowestPriority);
+          if (unpinned.length) {
+            const victim = unpinned[0];
+            chosen = chosen.filter(c => c !== victim);
+            cut.push({ liftId: victim.ex.id, name: victim.ex.name, reason: 'Short on time' });
           } else {
-            cut.push({ liftId: c.ex.id, name: c.ex.name, reason: 'Short on time' });
+            const pinTrim = chosen.filter(c => c.it.pinned && c.curSets >= 2).sort(byLowestPriority);
+            if (!pinTrim.length) break;
+            const target = pinTrim[0];
+            target.curSets -= 1;
+            target.note = `Full Auto · Trimmed ${target.origSets}→${target.curSets} set${target.curSets === 1 ? '' : 's'} (Pinned · Time cap)`;
           }
-        });
-        chosen = packed.sort((a, b) => a.idx - b.idx);
+        }
+        chosen.sort((a, b) => a.idx - b.idx);
       }
 
       // Preserve original day sequence, slice custom setPlan cleanly on trimmed items, and remove orphan superset badges
@@ -4620,7 +4667,7 @@
       return { primeMuscle, weeklyAccDirectSets, primeRec, chronicInterference, zeroAccessorySupport };
     }
 
-    const GRADABLE_COACH_RULES = new Set(['fatigued_single', 'cluster', 'time_asc', 'plateau_var', 'tech_var', 'plateau', 'strat_mem']);
+    const GRADABLE_COACH_RULES = new Set(['set1_ease', 'cluster', 'time_asc', 'plateau_var', 'tech_var', 'plateau', 'strat_mem']);
     function gradeCoachInterventions(exposures) {
       const cooldownRules = [];
       const recent = (exposures || []).slice(-6);
@@ -4641,7 +4688,7 @@
       const symptomPersists =
         (rule === 'tech_var' && endExp.hasTech) ||
         (rule === 'cluster' && ((endExp.intraDropPct != null && endExp.intraDropPct >= 4.0) || (endExp.avgEffErr != null && endExp.avgEffErr >= 0.6))) ||
-        (rule === 'fatigued_single' && ((endExp.avgEffErr != null && endExp.avgEffErr >= 0.75) || endExp.hasMiss)) ||
+        (rule === 'set1_ease' && ((endExp.avgEffErr != null && endExp.avgEffErr >= 0.75) || endExp.hasMiss)) ||
         (endExp.hasMiss);
       const improved = gainPct >= 0.75 || (!symptomPersists && ((rule === 'tech_var' && !endExp.hasTech) || (endExp.avgEffErr != null && endExp.avgEffErr <= 0.25 && gainPct >= 0)));
       const stalledLong = run.length >= 3 && gainPct <= 0.3;
@@ -5058,7 +5105,7 @@
 
       const cooled = new Set(h.cooldownRules || []);
       const protectiveBlock = localFatigued || sysFatigue || acwrSpike || missRebuild || techSlips || grindSlips || jointGuard;
-      const wantFatiguedSingle = allowStructural && !cooled.has('fatigued_single') && !isMU && h.set1OvershootPattern && !protectiveBlock && !isSecondaryTouch;
+      const wantSet1Ease = allowStructural && !cooled.has('set1_ease') && h.set1OvershootPattern && !protectiveBlock && !isSecondaryTouch;
       const wantCluster = !cooled.has('cluster') && !sysFatigue && !acwrSpike && !localFatigued && !h.overTimeCap && !fastClock && !h.rushedRest && !jointGuard && (
         (liftKey === 'deadlift' && ctx.hasPriorHeavy) || (allowStructural && (h.avgIntraDropPct >= 4.0 || h.avgIntraRpeCreep >= 1.5 || h.slopeDelta <= -0.35))
       );
@@ -5093,7 +5140,7 @@
         }
       }
 
-      // LEVER 2: Top Set Anchor (Fresh vs Fatigued vs Removed, respecting DUP touch role & trailing fatigue)
+      // LEVER 2: Top Set Anchor (Always Fresh or Removed, respecting DUP touch role & trailing fatigue)
       if (localFatigued) {
         o.topSingle = false; o.topReps = 0; o.topPos = 'fresh';
         mark('local_rec', `${ex?.muscle || 'muscle'} ${localRec.pct}%`);
@@ -5106,10 +5153,19 @@
       } else if (isSecondaryTouch) {
         if (slotTopReps(o) > 0) { o.topSingle = false; o.topReps = 0; o.topPos = 'fresh'; }
         mark('dup_touch', 'secondary touch');
-      } else if (wantFatiguedSingle) {
-        o.topSingle = true; o.topReps = 1; o.topPos = 'fatigued'; o.topRpe = 7.5;
-        activeTools.push('Fatigued 1×1');
-        mark('fatigued_single', 'Set-1 overshoot');
+      } else if (wantSet1Ease) {
+        o.topPos = 'fresh';
+        if (slotTopReps(o) > 0) {
+          o.topRpe = snapHalf(Math.max(6.5, (Number(o.topRpe) || 7.5) - 0.5), 5, isMU ? 8.0 : 8.5);
+          activeTools.push('−0.5 Top RPE');
+        } else if (o.mode === 'RPE') {
+          o.val = snapHalf(Math.max(5.5, (Number(o.val) || 6.5) - 0.5), 4.5, isMU ? 8.0 : 8.5);
+          activeTools.push('−0.5 RPE');
+        } else {
+          o.val = Math.max(65, +(Number(o.val) - 2.5).toFixed(1));
+          activeTools.push('−2.5%');
+        }
+        mark('set1_ease', 'Set-1 overshoot');
       } else if (plateauClean) {
         const strat = getLiftStrategySummary(liftKey, userObj);
         const bestS = (strat.ready && strat.best && strat.best.score > 0) ? strat.best : null;
@@ -5123,10 +5179,7 @@
             o.clusterRest = liftKey === 'deadlift' ? 20 : 15;
             activeTools.push('Proven Cluster'); usedStrat = true;
           }
-          if (!isMU && bestS.topAnchor === 'fatigued_1' && slotTopPos(o) !== 'fatigued') {
-            o.topSingle = true; o.topReps = 1; o.topPos = 'fatigued'; o.topRpe = 7.5;
-            activeTools.push('Proven Fatigued 1×1'); usedStrat = true;
-          } else if (bestS.topAnchor === 'fresh_1' && slotTopReps(o) !== 1 && !userObj?.sbdPrefs?.avoidSingles) {
+          if (bestS.topAnchor === 'fresh_1' && slotTopReps(o) !== 1 && !userObj?.sbdPrefs?.avoidSingles) {
             o.topSingle = true; o.topReps = 1; o.topPos = 'fresh'; o.topRpe = 7.5;
             activeTools.push('Proven Top 1×1'); usedStrat = true;
           }
@@ -5151,7 +5204,7 @@
       }
 
       // Modifiers that compose onto whatever Top Anchor exists (Trailing fatigue, BW shift, Systemic fatigue/ACWR)
-      if (ctx.hasPriorHeavy && slotTopReps(o) > 0 && !wantFatiguedSingle) {
+      if (ctx.hasPriorHeavy && slotTopReps(o) > 0 && !wantSet1Ease) {
         o.topRpe = snapHalf(Math.max(6.5, (Number(o.topRpe) || 7.5) - 0.5), 5, isMU ? 7.5 : 8.0);
         mark('slot_pos', 'trailing lift');
       }
@@ -5165,7 +5218,7 @@
         mark('bw_cut', `cut ${h.bwDeltaPct.toFixed(1)}% BW`);
       }
 
-      // LEVER 3: Working Set Progression (Cluster vs Ascending — freely blends with Fatigued 1x1, Polarized, & Variations!)
+      // LEVER 3: Working Set Progression (Cluster vs Ascending — freely blends with Fresh Top Sets, Polarized, & Variations!)
       if (wantCluster) {
         o.progStyle = 'cluster';
         o.mode = 'RPE'; o.val = isMU ? 6.0 : 6.5;
@@ -5180,7 +5233,7 @@
         o.mode = 'RPE';
         o.val = Math.min(6.0, Math.max(5.5, isSecondaryTouch ? 5.5 : 6.0));
         o.sets = Math.max(3, Math.min(Number(o.sets) || 3, 4));
-        if (userObj?.sbdPrefs?.avoidSingles && !wantFatiguedSingle) { o.topSingle = false; o.topReps = 0; }
+        if (userObj?.sbdPrefs?.avoidSingles) { o.topSingle = false; o.topReps = 0; }
         activeTools.push('Polarized Ascending');
         if (h.rushedRest) mark('time_asc', 'rushed rest');
         else if (h.overTimeCap || fastClock) mark('time_asc', 'tight clock');
@@ -5212,9 +5265,6 @@
         if (slotTopReps(o) > 0) o.topRpe = snapHalf(Math.max(6.0, (Number(o.topRpe) || 7.5) - 0.5), 5, isMU ? 8.0 : 8.5);
         if (!activeTools.some(t => t.includes('Polarized'))) activeTools.push('Polarized');
         mark('drift', 'effort/load drift');
-      } else if (wantFatiguedSingle && !wantAscending && !wantCluster) {
-        o.progStyle = 'straight'; o.mode = 'RPE'; o.val = 6.0;
-        o.sets = Math.max(2, Math.min(Number(o.sets) || 3, 3));
       } else if (plateauClean && !activeTools.length && (method === 'minimal' || (Number(o.sets) || 2) <= 2) && (!localRec || localRec.status === 'Ready')) {
         o.sets = Math.min(isMU ? 4 : 5, (Number(o.sets) || 2) + 1);
         activeTools.push('+1 Skill Set');
@@ -6392,15 +6442,14 @@
             sets.push({ w: sw, r: sr, e: se, planW: sw, planR: sr, planE: se, dn: false, top: isTop, topPos: isTop ? 'fresh' : null, pr: false, custom: false, equipTag: null, ctxTag: null });
           });
         } else {
-          const topObj = tReps > 0 ? { w: seedT, r: tReps, e: snapHalf(ad.topRpe || 7.5, 4.5, 10), planW: seedT, planR: tReps, planE: snapHalf(ad.topRpe || 7.5, 4.5, 10), dn: false, top: true, topPos: tPos, pr: false, custom: false, equipTag: null, ctxTag: null } : null;
-          if (topObj && tPos === 'fresh') sets.push(topObj);
+          const topObj = tReps > 0 ? { w: seedT, r: tReps, e: snapHalf(ad.topRpe || 7.5, 4.5, 10), planW: seedT, planR: tReps, planE: snapHalf(ad.topRpe || 7.5, 4.5, 10), dn: false, top: true, topPos: 'fresh', pr: false, custom: false, equipTag: null, ctxTag: null } : null;
+          if (topObj) sets.push(topObj);
           const nWork = Math.max(1, Number(ad.sets) || 2);
           for (let i = 0; i < nWork; i++) {
             const rowRpe = workRpes[i] ?? bEff;
             const rowW = (pStyle === 'ascending' && sug.hasTarget && sug.ascWeights[i] != null) ? sug.ascWeights[i] : seedB;
             sets.push({ w: rowW, r: br, e: rowRpe, planW: rowW, planR: br, planE: rowRpe, dn: false, top: false, topPos: null, asc: pStyle === 'ascending', cluster: pStyle === 'cluster', clusterRest: pStyle === 'cluster' ? clusRest : null, pr: false, custom: false, equipTag: null, ctxTag: null });
           }
-          if (topObj && tPos === 'fatigued') sets.push(topObj);
         }
         const warmTarget = sets.reduce((mx, st) => Math.max(mx, Number(st.w) || 0), sets[0]?.w ?? seedT);
         const specTxt = (Array.isArray(sl.setPlan) && sl.setPlan.length) ? `Custom ${sets.length} sets (RPE)` : fmtSlot(ad);
@@ -8671,12 +8720,11 @@
                 }).join('')}
                 <div class="sub-white col" style="gap:8px;padding:10px 11px">
                   <div class="rb"><span class="h3">Stack Levers (Optional)</span><button class="bxs b-blue" onclick="applyStackedLevers()">Apply to Comp Slots</button></div>
-                  <div class="g3" style="gap:6px">
+                  <div class="g2" style="gap:6px">
                     <div><label class="lbl" style="font-size:9.5px">Top Anchor</label><select class="sel ism" onchange="setLeverPref('topReps',Number(this.value))">${[[0,'None'],[1,'1×1'],[2,'1×2'],[3,'1×3'],[4,'1×4'],[5,'1×5']].map(([v,l]) => `<option value="${v}" ${Number(lv.topReps ?? 1) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-                    <div><label class="lbl" style="font-size:9.5px">Placement</label><select class="sel ism" onchange="setLeverPref('topPos',this.value)"><option value="fresh" ${(lv.topPos || 'fresh') === 'fresh' ? 'selected' : ''}>Fresh</option><option value="fatigued" ${lv.topPos === 'fatigued' ? 'selected' : ''}>Fatigued</option></select></div>
                     <div><label class="lbl" style="font-size:9.5px">Progression</label><select class="sel ism" onchange="setLeverPref('progStyle',this.value)"><option value="straight" ${(lv.progStyle || 'straight') === 'straight' ? 'selected' : ''}>Straight</option><option value="ascending" ${lv.progStyle === 'ascending' ? 'selected' : ''}>Ascending</option><option value="cluster" ${lv.progStyle === 'cluster' ? 'selected' : ''}>Cluster</option></select></div>
                   </div>
-                  <div class="dm" style="font-size:10px">Combine any method with Ascending sets, Clusters, Fatigued singles, or Top 2–5s (MU stays fresh ≤3 reps).</div>
+                  <div class="dm" style="font-size:10px">Combine any method with Ascending sets, Clusters, or fresh Top 1–5s (MU stays ≤3 reps).</div>
                 </div>
               </div>`}
                 </div>` : ''}
@@ -8840,7 +8888,7 @@
     }
     function setLeverPref(k, v) {
       if (!U.sbdPrefs.levers) U.sbdPrefs.levers = { topReps: 1, topPos: 'fresh', progStyle: 'straight' };
-      U.sbdPrefs.levers[k] = v;
+      U.sbdPrefs.levers[k] = k === 'topPos' ? 'fresh' : v;
       save();
     }
     function applyStackedLevers() {
@@ -8849,7 +8897,7 @@
       (U.days || []).forEach(d => (d.sbdSlots || []).forEach(sl => {
         sl.topReps = Math.max(0, Math.min(5, Number(lv.topReps) || 0));
         sl.topSingle = sl.topReps > 0;
-        sl.topPos = lv.topPos === 'fatigued' ? 'fatigued' : 'fresh';
+        sl.topPos = 'fresh';
         sl.progStyle = (lv.progStyle === 'ascending' || lv.progStyle === 'cluster') ? lv.progStyle : 'straight';
         if (sl.progStyle === 'ascending' || sl.progStyle === 'cluster') {
           if (sl.mode !== 'RPE') { sl.val = slotBackoffRpe(sl); sl.mode = 'RPE'; }
@@ -8888,7 +8936,7 @@
       const keys = activeCompKeys(), opts = SBD_VARS.filter(v => !keys.length || keys.includes(v.compKey));
       const defLift = opts[0]?.id || 'sbd_sq';
       const cur = idx >= 0 ? d.sbdSlots[idx] : { id: uid('sbd'), liftId: defLift, topSingle: true, topReps: 1, topPos: 'fresh', progStyle: 'straight', topRpe: 7.5, sets: 3, reps: '3', mode: '%Single', val: 80, rest: 120 };
-      const curTopR = slotTopReps(cur), curTopPos = slotTopPos(cur), curProg = slotProgStyle(cur);
+      const curTopR = slotTopReps(cur), curProg = slotProgStyle(cur);
       const rOpts = [10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5];
       openM(`<div class="mhead"><h3 class="h2">${idx >= 0 ? 'Edit' : 'Add'} ${compModeLabel() || 'Comp'} Slot</h3><button class="bxs b-white" onclick="closeM()">✕</button></div>
         <form onsubmit="saveSbdSlot(event,'${dayId}',${idx})"><div class="mbody">
@@ -8903,10 +8951,7 @@
             <div><label class="lbl">Top Set Anchor</label><select class="sel ism" name="topReps">${[[0,'None'],[1,'Top Single (1×1)'],[2,'Top Double (1×2)'],[3,'Top Triple (1×3)'],[4,'Top 4 (1×4)'],[5,'Top 5 (1×5)']].map(([v,l]) => `<option value="${v}" ${curTopR === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
             <div><label class="lbl">Top Set RPE (0.5)</label><select class="sel ism mono" name="topRpe">${rOpts.map(r => `<option value="${r}" ${Number(cur.topRpe) === r ? 'selected' : ''}>${r.toFixed(1)}</option>`).join('')}</select></div>
           </div>
-          <div class="g2">
-            <div><label class="lbl">Top Placement</label><select class="sel ism" name="topPos"><option value="fresh" ${curTopPos === 'fresh' ? 'selected' : ''}>Fresh (First)</option><option value="fatigued" ${curTopPos === 'fatigued' ? 'selected' : ''}>Fatigued (Last)</option></select></div>
-            <div><label class="lbl">Set Progression</label><select class="sel ism" name="progStyle"><option value="straight" ${curProg === 'straight' ? 'selected' : ''}>Straight / Back-Off</option><option value="ascending" ${curProg === 'ascending' ? 'selected' : ''}>Ascending (+0.5 RPE)</option><option value="cluster" ${curProg === 'cluster' ? 'selected' : ''}>Cluster (1+1+1)</option></select></div>
-          </div>
+          <div><label class="lbl">Set Progression</label><select class="sel ism" name="progStyle"><option value="straight" ${curProg === 'straight' ? 'selected' : ''}>Straight / Back-Off</option><option value="ascending" ${curProg === 'ascending' ? 'selected' : ''}>Ascending (+0.5 RPE)</option><option value="cluster" ${curProg === 'cluster' ? 'selected' : ''}>Cluster (1+1+1)</option></select></div>
           <div class="g3">
             <div><label class="lbl">Sets</label><input class="inp ism mono" type="number" name="sets" min="1" max="10" value="${cur.sets}" /></div>
             <div><label class="lbl">Reps</label><input class="inp ism mono" name="reps" value="${esc(cur.reps)}" /></div>
@@ -8934,7 +8979,7 @@
       const progSt = String(fd.get('progStyle') || 'straight');
       const sl = enforceLiftGuardrails({
         id: prevSl ? prevSl.id : uid('sbd'), liftId: String(fd.get('liftId')),
-        topSingle: tRepsVal > 0, topReps: tRepsVal, topPos: String(fd.get('topPos') || 'fresh'),
+        topSingle: tRepsVal > 0, topReps: tRepsVal, topPos: 'fresh',
         progStyle: progSt, topRpe: snapHalf(fd.get('topRpe'), 5, 10),
         sets: Math.max(1, Number(fd.get('sets')) || 2), reps: String(fd.get('reps') || '3').trim(),
         mode, val: mode === 'RPE' ? snapHalf(rawV, 4.5, 10) : Math.min(100, Math.max(50, rawV)),
@@ -11629,7 +11674,7 @@
           U = {
             ...b, ...imp, id: activeId, username: U.username, onboarded: true,
             profile: impProf,
-            sbdPrefs: { ...b.sbdPrefs, ...(imp.sbdPrefs || {}), levers: { ...b.sbdPrefs.levers, ...(imp.sbdPrefs?.levers || {}) }, autoExcluded: { ...(imp.sbdPrefs?.autoExcluded || {}) }, freq: { ...b.sbdPrefs.freq, ...(imp.sbdPrefs?.freq || {}) } },
+            sbdPrefs: { ...b.sbdPrefs, ...(imp.sbdPrefs || {}), levers: { ...b.sbdPrefs.levers, ...(imp.sbdPrefs?.levers || {}), topPos: 'fresh' }, autoExcluded: { ...(imp.sbdPrefs?.autoExcluded || {}) }, freq: { ...b.sbdPrefs.freq, ...(imp.sbdPrefs?.freq || {}) } },
             sbdBaselines: sb,
             blockState: migrateBlockState(imp.blockState, sb, impProf.coachStyle),
             blockHistory: Array.isArray(imp.blockHistory) ? imp.blockHistory.slice(-16) : [],
@@ -11637,7 +11682,12 @@
             exNotes: (imp.exNotes && typeof imp.exNotes === 'object') ? imp.exNotes : {},
             exConfig: (imp.exConfig && typeof imp.exConfig === 'object') ? imp.exConfig : {},
             rpeTables: migrateRpeTables(imp.rpeTables, imp.rpeTable),
-            days: imp.days.map(d => ({ weekday: null, sbdSlots: [], items: [], ...d, weekday: normWeekday(d.weekday), name: DAY_MIG[d.name] || d.name }))
+            days: imp.days.map(d => ({
+              weekday: null, sbdSlots: [], items: [], ...d,
+              sbdSlots: Array.isArray(d.sbdSlots) ? d.sbdSlots.map(sl => sl && sl.topPos === 'fatigued' ? { ...sl, topPos: 'fresh' } : sl) : [],
+              weekday: normWeekday(d.weekday),
+              name: DAY_MIG[d.name] || d.name
+            }))
           };
           syncCI(); state.dayManual = false; state.dayId = pickAutoDay().id; save(); render(); toast('JSON backup restored', 'mint');
         } catch { toast('Invalid JSON file', 'red'); }
