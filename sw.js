@@ -1,5 +1,5 @@
-// KINETIC Service Worker — v1.18 (New Gym Fresh Start, Detraining Decay, Personal Readiness, L/R Asymmetry, Effort-First DDP & Joint Ramp-Back)
-const CACHE_NAME = 'kinetic-v1.18';
+// KINETIC Service Worker — v1.18.1 (Fresh-Only Top Sets, 3-Stage Mixed-Volume Triage, Transfer Priority Boost & Staleness Fairness)
+const CACHE_NAME = 'kinetic-v1.18.1';
 const CORE_ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', event => {

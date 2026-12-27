@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.18 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.18');
+test('APP_VERSION is v1.18.1 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.18.1');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -174,7 +174,7 @@ test('Optional Unilateral (Separate L & R) applies to Machine, Cable, Dumbbell w
 });
 
 
-test('v1.8 Generalized Levers: Top 1-5, Polarized Ascending, Cluster & Fatigued Single (MU locked fresh)', () => {
+test('v1.8 Generalized Levers: Top 1-5, Polarized Ascending, Cluster & Fresh-Only Top Sets', () => {
   const ascRpes = vm.runInContext("buildCompWorkingRpes({ liftId: 'sbd_sq', sets: 3, reps: '4', mode: 'RPE', val: 6.0, progStyle: 'ascending' })", sandbox);
   assert.deepStrictEqual(Array.from(ascRpes), [5.0, 5.5, 6.0]);
   const clusPct = vm.runInContext("clusterPct1RM(3, 6.5, 'sbd_dl')", sandbox);
@@ -185,9 +185,12 @@ test('v1.8 Generalized Levers: Top 1-5, Polarized Ascending, Cluster & Fatigued 
   assert.strictEqual(muGuard.topReps, 3);
   assert.strictEqual(muGuard.reps, '3');
   assert.strictEqual(muGuard.topRpe, 8.0);
-  const fatSug = vm.runInContext("suggestSlotW({ liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fatigued', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0 })", sandbox);
+  const bpGuard = vm.runInContext("enforceLiftGuardrails({ liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fatigued', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0 })", sandbox);
+  assert.strictEqual(bpGuard.topPos, 'fresh', 'All lifts must normalize legacy fatigued topPos to fresh');
+  assert.strictEqual(vm.runInContext("slotTopPos({ liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fatigued' })", sandbox), 'fresh');
+  const legSug = vm.runInContext("suggestSlotW({ liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fatigued', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0 })", sandbox);
   const frsSug = vm.runInContext("suggestSlotW({ liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0 })", sandbox);
-  assert(fatSug.topW < frsSug.topW, `Expected Fatigued 1x1 (${fatSug.topW}) < Fresh 1x1 (${frsSug.topW})`);
+  assert.strictEqual(legSug.topW, frsSug.topW, `Expected legacy fatigued slot to compute fresh top weight (${frsSug.topW}), got ${legSug.topW}`);
 });
 
 test('v1.8 5 Passive Telemetry Signals & 3-Tier Coach Control (Strict / Guided / Full Auto)', () => {
@@ -196,7 +199,7 @@ test('v1.8 5 Passive Telemetry Signals & 3-Tier Coach Control (Strict / Guided /
     U.profile.sbdMode = 'auto';
     U.profile.timeCap = 60;
     const now = Date.now();
-    // 1) Set-1 overshoot while back-offs stay clean => Full Auto deploys Fatigued 1x1 on Bench
+    // 1) Set-1 overshoot while back-offs stay clean => Full Auto keeps top set fresh & eases topRpe -0.5 (floor 6.5)
     U.history = [
       { id: 't2', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', durationMin: 55, readiness: { status: 'green', score: 90, ci: { joints: { Elbow: 1 } } },
         exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [
@@ -211,15 +214,22 @@ test('v1.8 5 Passive Telemetry Signals & 3-Tier Coach Control (Strict / Guided /
     ];
   })();`, sandbox);
   const fullBp = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 7.5, sets: 3, reps: '3', mode: 'RPE', val: 6.0, progStyle: 'straight' }, { status: 'green', score: 90, cappedPatterns: new Set() }, false, U, false)", sandbox);
-  assert.strictEqual(fullBp.coachRule, 'fatigued_single');
-  assert.strictEqual(fullBp.topPos, 'fatigued');
+  assert.strictEqual(fullBp.coachRule, 'set1_ease');
+  assert.strictEqual(fullBp.topPos, 'fresh');
+  assert.strictEqual(fullBp.topRpe, 7.0);
+  // Floor check: topRpe never eases below 6.5
+  const floorBp = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 6.5, sets: 3, reps: '3', mode: 'RPE', val: 6.0, progStyle: 'straight' }, { status: 'green', score: 90, cappedPatterns: new Set() }, false, U, false)", sandbox);
+  assert.strictEqual(floorBp.topRpe, 6.5);
 
   // 2) Strict mode leaves slot untouched even with same telemetry, unless Full Auto Today override is ON
   vm.runInContext("U.profile.coachStyle = 'strict';", sandbox);
   const strictBp = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 7.5, sets: 3, reps: '3', mode: 'RPE', val: 6.0, progStyle: 'straight' }, { status: 'green', score: 90, cappedPatterns: new Set() }, false, U, false)", sandbox);
   assert.strictEqual(strictBp.topPos, 'fresh');
+  assert.strictEqual(strictBp.topRpe, 7.5);
   const fullTodayBp = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 7.5, sets: 3, reps: '3', mode: 'RPE', val: 6.0, progStyle: 'straight' }, { status: 'green', score: 90, cappedPatterns: new Set() }, false, U, true)", sandbox);
-  assert.strictEqual(fullTodayBp.topPos, 'fatigued');
+  assert.strictEqual(fullTodayBp.coachRule, 'set1_ease');
+  assert.strictEqual(fullTodayBp.topPos, 'fresh');
+  assert.strictEqual(fullTodayBp.topRpe, 7.0);
 
   // 3) Delayed Joint-Watch flare (+2.0 jump within 48h) + Intra-session drop-off detection
   vm.runInContext(`(() => {
@@ -281,7 +291,7 @@ test('v1.8.1 Audit Fixes: Miss counter, Ascending non-false-positive creep & Aut
   const bpTel = vm.runInContext("analyzeLiftHistory('bench', U)", sandbox);
   assert.strictEqual(bpTel.avgIntraRpeCreep, 0);
 
-  // 3) Autoregulation preserves Ascending staircase + Fatigued Single differential instead of flattening
+  // 3) Autoregulation preserves Ascending staircase + legacy fatigued top-set differential instead of flattening
   vm.runInContext(`(() => {
     U.activeSession = {
       bw: 74, readiness: { status: 'green', score: 90 },
@@ -300,12 +310,12 @@ test('v1.8.1 Audit Fixes: Miss counter, Ascending non-false-positive creep & Aut
     recalcRemainingAutoSets(e, { targetSi: 1, type: 'drop', liveSysE1 }, false);
   })();`, sandbox);
   const ws = vm.runInContext("U.activeSession.exercises[0].sets.map(s => s.w)", sandbox);
-  assert(ws[1] < ws[2] && ws[2] < ws[3], `Expected ascending staircase + fatigued single preserved, got ${JSON.stringify(ws)}`);
+  assert(ws[1] < ws[2] && ws[2] < ws[3], `Expected ascending staircase preserved, got ${JSON.stringify(ws)}`);
   vm.runInContext("U.activeSession = null;", sandbox);
 });
 
-test('v1.8.1 Composable Multi-Lever Blending: Polarized Ascending + Fatigued 1x1 & Tech -> Pause Variation', () => {
-  // 1) Set-1 overshoot + tight clock blends Polarized Ascending WITH Fatigued 1x1
+test('v1.8.1 Composable Multi-Lever Blending: Polarized Ascending + Fresh Set-1 Ease & Tech -> Pause Variation', () => {
+  // 1) Set-1 overshoot + tight clock blends Polarized Ascending WITH fresh set1_ease (-0.5 topRpe)
   vm.runInContext(`(() => {
     const now = Date.now();
     U.profile.coachStyle = 'full';
@@ -325,7 +335,9 @@ test('v1.8.1 Composable Multi-Lever Blending: Polarized Ascending + Fatigued 1x1
     ];
   })();`, sandbox);
   const blendBp = vm.runInContext("evaluateAdaptiveSlot('bench', { liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 7.5, sets: 3, reps: '3', mode: 'RPE', val: 6.0, progStyle: 'straight' }, { status: 'green', score: 90, cappedPatterns: new Set() }, false, U, false)", sandbox);
-  assert.strictEqual(blendBp.topPos, 'fatigued');
+  assert.strictEqual(blendBp.topPos, 'fresh');
+  assert.strictEqual(blendBp.topRpe, 7.0);
+  assert.strictEqual(blendBp.coachRule, 'set1_ease');
   assert.strictEqual(blendBp.progStyle, 'ascending');
 
   // 2) Repeated Tech slips on Squat rotates to Pause Squat + Polarized Ascending
@@ -2770,4 +2782,224 @@ test('v1.18 AI Brain 4B: Post-Flare Joint Ramp-Back Guard (1-Session Bridge Afte
   assert.strictEqual(vm.runInContext("findRecentJointFlare('squat', U)", sandbox), null, 'Bridge clears immediately after 1 clean session');
 });
 
-console.log(`\nAll ${passed} KINETIC v1.18 math & coaching tests passed!`);
+test('v1.18.1 Fresh-Only Top Sets & Legacy Migration: Normalizes Saved Slots/Levers While Preserving Read-Only History', () => {
+  // 1) loadUser() normalizes saved levers.topPos and day sbdSlots.topPos from legacy 'fatigued' -> 'fresh'
+  const mig = vm.runInContext(`(() => {
+    const legacy = blankUser('leg_u', 'Legacy');
+    legacy.sbdPrefs.levers = { topReps: 1, topPos: 'fatigued', progStyle: 'ascending' };
+    legacy.days[0].sbdSlots = [{ id: 's1', liftId: 'sbd_bp', topSingle: true, topReps: 1, topPos: 'fatigued', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0, rest: 120 }];
+    localStorage.setItem(K_PFX + 'leg_u', JSON.stringify(legacy));
+    const loaded = loadUser('leg_u', 'Legacy');
+    localStorage.removeItem(K_PFX + 'leg_u');
+    return { leverPos: loaded.sbdPrefs.levers.topPos, slotPos: loaded.days[0].sbdSlots[0].topPos };
+  })()`, sandbox);
+  assert.strictEqual(mig.leverPos, 'fresh', 'loadUser() must normalize legacy fatigued lever pref to fresh');
+  assert.strictEqual(mig.slotPos, 'fresh', 'loadUser() must normalize legacy fatigued comp slot to fresh');
+
+  // 2) setLeverPref ignores attempts to set topPos='fatigued'
+  vm.runInContext("setLeverPref('topPos', 'fatigued');", sandbox);
+  assert.strictEqual(vm.runInContext("U.sbdPrefs.levers.topPos", sandbox), 'fresh');
+
+  // 3) Read-only historical compatibility: old fatigued single still labels & calculates cleanly
+  const histLbl = vm.runInContext("histSetLabel([{ weight: 100, reps: 1, effort: 8.0, top: true, topPos: 'fatigued' }], 0)", sandbox);
+  assert.strictEqual(histLbl, 'Fatigued 1×1', 'Legacy history label must remain intact');
+  const legAnc = vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.trainMode = 'pl';
+    U.history = [{
+      id: 'h_fat', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+      exercises: [{ liftId: 'sbd_bp', compKey: 'bench', isSbd: true, effortType: 'RPE', sets: [
+        { weight: 96, reps: 1, effort: 8.0, top: true, topPos: 'fatigued', equipTag: 'raw' }
+      ] }]
+    }];
+    return { anc: lastSessionCompE1RM('bench', U), meet: projectMeetAttempts('bench', U) };
+  })()`, sandbox);
+  assert(legAnc.anc && legAnc.anc.val > 100, `Legacy fatigued single must still compute valid e1RM anchor, got ${JSON.stringify(legAnc.anc)}`);
+  assert(legAnc.meet && legAnc.meet.opener > 0, 'projectMeetAttempts() must handle legacy fatigued history cleanly');
+});
+
+test('v1.18.1 3-Stage Mixed-Volume Triage: 3->2 Shave Before 1-Set Drop, Low-Priority Drop Before 2->1 Priority Shave', () => {
+  vm.runInContext(`(() => {
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.fullAutoAcc = 'ai';
+    U.sbdPrefs.fastSessions = false;
+    U.history = [];
+    U.blockHistory = [];
+    state.ci.joints = {};
+    state.keepAccToday = false;
+  })();`, sandbox);
+
+  const mkDay = `({
+    id: 'd_mix', name: 'Mixed Day',
+    sbdSlots: [{ liftId: 'sbd_sq', topSingle: true, topReps: 1, topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0, rest: 120 }],
+    items: [
+      { liftId: 'ex_q4', sets: 3, repRange: '8-12', effortType: 'RIR', effort: 1, superset: null, pinned: false },
+      { liftId: 'ex_h3', sets: 3, repRange: '8-12', effortType: 'RIR', effort: 1, superset: null, pinned: false },
+      { liftId: 'ex_b1', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1, superset: null, pinned: false },
+      { liftId: 'ex_k1', sets: 1, repRange: '10-15', effortType: 'RIR', effort: 1, superset: null, pinned: false }
+    ]
+  })`;
+
+  // Stage 1: Slight crunch (36m cap) shaves 3-set lifts 3->2 BEFORE dropping any 1-set exercise
+  const st1 = vm.runInContext(`(() => {
+    U.profile.timeCap = 36;
+    const d = ${mkDay};
+    return evaluateAutoAccessories(d, d.sbdSlots, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, 36, false);
+  })()`, sandbox);
+  const st1Map = Object.fromEntries(Array.from(st1.kept).map(x => [x.liftId, x.sets]));
+  assert.strictEqual(st1.kept.length, 4, `Stage 1 must keep all 4 exercises after shaving 3->2, got ${st1.kept.length}`);
+  assert.strictEqual(st1Map.ex_h3, 2, 'Lower-priority 3-set lift must shave 3->2 in Stage 1');
+  assert.strictEqual(st1Map.ex_q4, 2, 'Second 3-set lift must shave 3->2 in Stage 1 before dropping 1-set lifts');
+  assert.strictEqual(st1Map.ex_b1, 1, '1-set Biceps must survive Stage 1');
+  assert.strictEqual(st1Map.ex_k1, 1, '1-set Calves must survive Stage 1');
+
+  // Stage 2: Moderate crunch (32m cap) drops lowest-priority 1-set Tier-3 lift BEFORE cutting priority multi-set lifts below 2 sets
+  const st2 = vm.runInContext(`(() => {
+    U.profile.timeCap = 32;
+    const d = ${mkDay};
+    return evaluateAutoAccessories(d, d.sbdSlots, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, 32, false);
+  })()`, sandbox);
+  const st2Map = Object.fromEntries(Array.from(st2.kept).map(x => [x.liftId, x.sets]));
+  assert.strictEqual(st2Map.ex_q4, 2, 'Priority Quads must stay at 2 sets while Stage 2 drops low-priority 1-set lift');
+  assert.strictEqual(st2Map.ex_h3, 2, 'Priority Hamstrings must stay at 2 sets while Stage 2 drops low-priority 1-set lift');
+  assert.strictEqual(st2.cut.length, 1, `Expected exactly 1 low-priority 1-set cut in Stage 2, got ${st2.cut.length}`);
+
+  // Stage 3: Tight crunch (25m cap) drops both Tier-3 1-set lifts in Stage 2, then shaves surviving priority multi-set lift 2->1
+  const st3 = vm.runInContext(`(() => {
+    U.profile.timeCap = 25;
+    const d = ${mkDay};
+    return evaluateAutoAccessories(d, d.sbdSlots, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, 25, false);
+  })()`, sandbox);
+  const st3Map = Object.fromEntries(Array.from(st3.kept).map(x => [x.liftId, x.sets]));
+  const st3Cut = Array.from(st3.cut).map(x => x.liftId);
+  assert(st3Cut.includes('ex_b1') && st3Cut.includes('ex_k1'), 'Stage 2 must drop both Tier-3 1-set lifts before Stage 3');
+  assert.strictEqual(st3Map.ex_q4, 2, 'Highest-priority Quads stays at 2 sets');
+  assert.strictEqual(st3Map.ex_h3, 1, 'Stage 3 must shave surviving lower-priority multi-set lift 2->1 rather than dropping it');
+});
+
+test('v1.18.1 5-Day Staleness Tie-Breaker (+8) & Mild-Amber 1-Set Protection', () => {
+  // 1) +8 staleness bonus protects a Tier-3 muscle not trained in >= 5 days over an equal-tier muscle trained 2 days ago
+  const scFresh = vm.runInContext("scoreAccessoryPriority({ pinned: false }, findEx('ex_b1'), 'pl', new Set(), { Biceps: { pct: 100, hrsSince: 48 }, 'Calves/Core': { pct: 100, hrsSince: 132 } }, { status: 'green', score: 92 })", sandbox);
+  const scStale = vm.runInContext("scoreAccessoryPriority({ pinned: false }, findEx('ex_k1'), 'pl', new Set(), { Biceps: { pct: 100, hrsSince: 48 }, 'Calves/Core': { pct: 100, hrsSince: 132 } }, { status: 'green', score: 92 })", sandbox);
+  assert.strictEqual(scStale.isStale, true, 'Muscle at 132h (>=5d) must flag isStale');
+  assert.strictEqual(scFresh.isStale, false, 'Muscle at 48h (<5d) must not flag isStale');
+  assert.strictEqual(scStale.score - scFresh.score, 8, `Expected +8 staleness bonus, got diff ${scStale.score - scFresh.score}`);
+
+  // End-to-end Stage 2 tie-breaker: Biceps trained 2d ago gets dropped while Calves trained 6d ago is protected!
+  const staleRes = vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.fullAutoAcc = 'ai';
+    U.profile.timeCap = 32;
+    U.sbdPrefs.fastSessions = false;
+    U.blockHistory = [];
+    state.ci.joints = {};
+    U.history = [
+      { id: 'st_recent', date: new Date(now - 2*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'ex_b1', muscle: 'Biceps', effortType: 'RIR', sets: [{ weight: 15, reps: 10, effort: 1 }] }] },
+      { id: 'st_old', date: new Date(now - 6*864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 },
+        exercises: [{ liftId: 'ex_k1', muscle: 'Calves/Core', effortType: 'RIR', sets: [{ weight: 60, reps: 12, effort: 1 }] }] }
+    ];
+    const d = {
+      id: 'd_stale', name: 'Day 1',
+      sbdSlots: [{ liftId: 'sbd_sq', topSingle: true, topReps: 1, topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0, rest: 120 }],
+      items: [
+        { liftId: 'ex_q4', sets: 3, repRange: '8-12', effortType: 'RIR', effort: 1 },
+        { liftId: 'ex_h3', sets: 3, repRange: '8-12', effortType: 'RIR', effort: 1 },
+        { liftId: 'ex_b1', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1 },
+        { liftId: 'ex_k1', sets: 1, repRange: '10-15', effortType: 'RIR', effort: 1 }
+      ]
+    };
+    return evaluateAutoAccessories(d, d.sbdSlots, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, 32, false);
+  })()`, sandbox);
+  const staleKept = Array.from(staleRes.kept).map(x => x.liftId);
+  const staleCut = Array.from(staleRes.cut).map(x => x.liftId);
+  assert(staleKept.includes('ex_k1') && staleCut.includes('ex_b1'), `Expected stale Calves (6d) kept and recent Biceps (2d) cut, kept=${JSON.stringify(staleKept)} cut=${JSON.stringify(staleCut)}`);
+
+  // 2) Mild Amber readiness (not Red, not joint-flagged, within time cap) keeps unpinned 1-set low-fatigue isolations intact while trimming excess sets (>=3 -> 2) on multi-set lifts
+  const ambRes = vm.runInContext(`(() => {
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.fullAutoAcc = 'ai';
+    U.profile.timeCap = 60;
+    U.history = [];
+    state.ci.joints = {};
+    const d = {
+      id: 'd_amb', name: 'Amber Day',
+      sbdSlots: [{ liftId: 'sbd_sq', topSingle: true, topReps: 1, topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0, rest: 120 }],
+      items: [
+        { liftId: 'ex_q4', sets: 3, repRange: '8-12', effortType: 'RIR', effort: 1, pinned: false },
+        { liftId: 'ex_b1', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1, pinned: false },
+        { liftId: 'ex_k1', sets: 1, repRange: '10-15', effortType: 'RIR', effort: 1, pinned: false }
+      ]
+    };
+    return evaluateAutoAccessories(d, d.sbdSlots, { status: 'amber', score: 72, cappedPatterns: new Set() }, false, U, false, 60, false);
+  })()`, sandbox);
+  const ambMap = Object.fromEntries(Array.from(ambRes.kept).map(x => [x.liftId, x.sets]));
+  assert.strictEqual(ambRes.cut.length, 0, `Mild Amber within time cap must NOT prune 1-set low-fatigue isolations, got cut=${JSON.stringify(ambRes.cut)}`);
+  assert.strictEqual(ambMap.ex_b1, 1, '1-set Biceps stays intact on mild Amber');
+  assert.strictEqual(ambMap.ex_k1, 1, '1-set Calves stays intact on mild Amber');
+  assert.strictEqual(ambMap.ex_q4, 2, '3-set Leg Extension trims excess sets (3->2) on mild Amber');
+});
+
+test('v1.18.1 Personal Accessory Transfer Memory -> Priority Boost (+14 Top Lift / +5 Profile Ahead of Generic Tiers)', () => {
+  // 1) Direct score check: +14 for proven top lift match, +5 for matching dominant resistance profile
+  const trCheck = vm.runInContext(`(() => {
+    const tr = {
+      ready: true, bestBlockNum: 2, gainPctPerWeek: 1.4, primeMuscle: 'Quads',
+      dominantProfile: 'lengthened',
+      topLifts: [{ id: 'ex_a1', name: 'Hip Adductor Machine', exposures: 6, weeklySets: 2.0, rp: 'lengthened' }]
+    };
+    const baseAd = scoreAccessoryPriority({ pinned: false }, findEx('ex_a1'), 'pl', new Set(['Quads']), {}, { status: 'green', score: 92 }, []);
+    const boostedAd = scoreAccessoryPriority({ pinned: false }, findEx('ex_a1'), 'pl', new Set(['Quads']), {}, { status: 'green', score: 92 }, [tr]);
+    const baseQ = scoreAccessoryPriority({ pinned: false }, findEx('ex_q1'), 'pl', new Set(['Quads']), {}, { status: 'green', score: 92 }, []);
+    const profQ = scoreAccessoryPriority({ pinned: false }, findEx('ex_q1'), 'pl', new Set(['Quads']), {}, { status: 'green', score: 92 }, [tr]);
+    return { liftDelta: boostedAd.score - baseAd.score, profDelta: profQ.score - baseQ.score, liftBoost: boostedAd.transferBoost, profBoost: profQ.transferBoost };
+  })()`, sandbox);
+  assert.strictEqual(trCheck.liftDelta, 14, `Expected +14 top-lift transfer boost, got ${trCheck.liftDelta}`);
+  assert.strictEqual(trCheck.profDelta, 5, `Expected +5 dominant-profile transfer boost, got ${trCheck.profDelta}`);
+
+  // 2) End-to-end evaluateAutoAccessories(): 2 qualifying blocks prove Tier-2 Hip Adductor (ex_a1, 1 set) drove best Squat gains
+  //    -> under tight time budget, proven 1-set ex_a1 beats generic Tier-1 ex_h2 (1 set) and is protected!
+  const trTriage = vm.runInContext(`(() => {
+    U.profile.trainMode = 'pl';
+    U.profile.coachStyle = 'full';
+    U.profile.fullAutoAcc = 'ai';
+    U.profile.timeCap = 24;
+    U.sbdPrefs.fastSessions = false;
+    U.history = [];
+    state.ci.joints = {};
+    U.blockHistory = [
+      {
+        blockNum: 1, weeks: 4,
+        lifts: { squat: { qualifying: true, score: 1.2, gainPctPerWeek: 0.4 } },
+        accProfile: { Quads: { weeklySets: 4, dominantProfile: 'shortened', topLifts: [{ id: 'ex_q4', name: 'Leg Extension', exposures: 4, weeklySets: 4, rp: 'shortened' }] } }
+      },
+      {
+        blockNum: 2, weeks: 4,
+        lifts: { squat: { qualifying: true, score: 3.8, gainPctPerWeek: 1.3 } },
+        accProfile: { Quads: { weeklySets: 2, dominantProfile: 'lengthened', topLifts: [{ id: 'ex_a1', name: 'Hip Adductor Machine', exposures: 4, weeklySets: 2, rp: 'lengthened' }] } }
+      }
+    ];
+    const d = {
+      id: 'd_tr', name: 'Squat Day',
+      sbdSlots: [{ liftId: 'sbd_sq', topSingle: true, topReps: 1, topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 6.0, rest: 120 }],
+      items: [
+        { liftId: 'ex_q4', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1, pinned: false }, // Tier 1 Quads (synHit -> ~57)
+        { liftId: 'ex_h2', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1, pinned: false }, // Generic Tier 1 Hamstrings (~45)
+        { liftId: 'ex_a1', sets: 1, repRange: '8-12', effortType: 'RIR', effort: 1, pinned: false }  // Tier 2 Adductors +14 proven transfer (~47 > 45!)
+      ]
+    };
+    return evaluateAutoAccessories(d, d.sbdSlots, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false, 24, false);
+  })()`, sandbox);
+  const trKept = Array.from(trTriage.kept).map(x => x.liftId);
+  const trCut = Array.from(trTriage.cut).map(x => x.liftId);
+  assert(trKept.includes('ex_a1'), `Proven transfer lift ex_a1 must be protected ahead of generic Tier-1 ex_h2, kept=${JSON.stringify(trKept)}`);
+  assert(trCut.includes('ex_h2'), `Generic Tier-1 ex_h2 must be cut before proven transfer lift ex_a1, cut=${JSON.stringify(trCut)}`);
+  vm.runInContext("U.blockHistory = [];", sandbox);
+});
+
+console.log(`\nAll ${passed} KINETIC v1.18.1 math & coaching tests passed!`);
