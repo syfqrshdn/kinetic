@@ -1,5 +1,5 @@
-// KINETIC Service Worker — v1.18.1 (Fresh-Only Top Sets, 3-Stage Mixed-Volume Triage, Transfer Priority Boost & Staleness Fairness)
-const CACHE_NAME = 'kinetic-v1.18.1';
+// KINETIC Service Worker — v1.19.0 (Low-RPE Guard, Dual Stress Index, Plate Builder, Split Notes & Pre-Cloud Hardening)
+const CACHE_NAME = 'kinetic-v1.19.0';
 const CORE_ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', event => {

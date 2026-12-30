@@ -78,8 +78,8 @@ function test(name, fn) {
   console.log('✓', name);
 }
 
-test('APP_VERSION is v1.18.1 and localStorage keys preserved', () => {
-  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.18.1');
+test('APP_VERSION is v1.19.0 and localStorage keys preserved', () => {
+  assert.strictEqual(vm.runInContext('APP_VERSION', sandbox), 'v1.19.0');
   assert.strictEqual(vm.runInContext('K_REG', sandbox), 'kinetic_accounts_v8');
   assert.strictEqual(vm.runInContext('K_ACT', sandbox), 'kinetic_active_v8');
   assert.strictEqual(vm.runInContext('K_PFX', sandbox), 'kinetic_u_');
@@ -3002,4 +3002,661 @@ test('v1.18.1 Personal Accessory Transfer Memory -> Priority Boost (+14 Top Lift
   vm.runInContext("U.blockHistory = [];", sandbox);
 });
 
-console.log(`\nAll ${passed} KINETIC v1.18.1 math & coaching tests passed!`);
+test('v1.19 Low-RPE (<5 / <=6) Reliability Guard, Warm-Up Speed Feel & lift_pivot Audit', () => {
+  const rel = vm.runInContext(`({
+    r45: rpeReliabilityInfo(4.5),
+    r55: rpeReliabilityInfo(5.5),
+    r60: rpeReliabilityInfo(6.0),
+    r75: rpeReliabilityInfo(7.5)
+  })`, sandbox);
+  assert.strictEqual(rel.r45.reliable, false);
+  assert.strictEqual(rel.r45.weight, 0);
+  assert.strictEqual(rel.r55.lowPrecision, true);
+  assert.strictEqual(rel.r55.weight, 0.35);
+  assert.strictEqual(rel.r60.lowPrecision, true);
+  assert.strictEqual(rel.r75.lowPrecision, false);
+  assert.strictEqual(rel.r75.weight, 1.0);
+
+  // < RPE 5 sets excluded from lastSessionCompE1RM, computeLiftRpeBias, and evalAutoreg trims
+  const guardRes = vm.runInContext(`(() => {
+    U.profile.unit = 'kg';
+    U.profile.barStep = 2.5;
+    U.profile.trainMode = 'pl';
+    U.sbdBaselines.squat = 180;
+    const now = Date.now();
+    U.history = [
+      { id: 'lr1', date: new Date(now - 2 * 864e5).toISOString(), dayName: 'Day 1', unit: 'kg', bw: 74, readiness: { status: 'green', score: 92 }, exercises: [
+        { liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', effortType: 'RPE', sets: [
+          { weight: 100, reps: 5, effort: 4.5, planE: 7.5, e1rm: 260, ctxTag: null, equipTags: [] }
+        ] }
+      ] },
+      { id: 'lr2', date: new Date(now - 5 * 864e5).toISOString(), dayName: 'Day 1', unit: 'kg', bw: 74, readiness: { status: 'green', score: 90 }, exercises: [
+        { liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', effortType: 'RPE', sets: [
+          { weight: 150, reps: 3, effort: 8.0, planE: 8.0, e1rm: 182.5, ctxTag: null, equipTags: [] }
+        ] }
+      ] }
+    ];
+    const lastE1 = lastSessionCompE1RM('squat', U);
+    const bias = computeLiftRpeBias('squat', U);
+
+    // Light/speed day warm-up feel: fast keeps light load light; heavy allows minor trim
+    U.activeSession = {
+      id: 's_wf', dayId: 'd1', dayName: 'Speed Day', started: new Date().toISOString(),
+      exercises: [{
+        liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', etype: 'RPE', warmW: 120, warmFeel: null,
+        sets: [
+          { w: 120, r: 3, e: 5.5, planW: 120, planR: 3, planE: 5.5, dn: false },
+          { w: 120, r: 3, e: 5.5, planW: 120, planR: 3, planE: 5.5, dn: false }
+        ]
+      }]
+    };
+    setWarmFeel(0, 'fast');
+    const fastW = U.activeSession.exercises[0].sets[0].w;
+    const fastSug = U.activeSession.exercises[0].autoSug;
+    setWarmFeel(0, 'heavy');
+    const heavySug = U.activeSession.exercises[0].autoSug;
+
+    // evalAutoreg ignores < RPE 5 unreliable overshoot/undershoot
+    U.activeSession.exercises[0].autoSug = null;
+    U.activeSession.exercises[0].sets[0] = { w: 100, r: 3, e: 4.5, planW: 100, planR: 3, planE: 7.5, dn: true };
+    evalAutoreg(0, 0);
+    const autoLow = U.activeSession.exercises[0].autoSug;
+    U.activeSession = null;
+
+    // lift_pivot uses submax % + crisp/easy feel cues while keeping topReps:0, val:5.5 & anti-loop
+    U.profile.coachStyle = 'full';
+    U.profile.sbdMode = 'auto';
+    U.profile.ttpHistory = { squat: [3, 3], bench: [], deadlift: [], muscleup: [], pullup: [], dip: [] };
+    U.blockState = { ...defBlockState(U.sbdBaselines, 'full'), blockNum: 2, weekNum: 3, blockWeeks: 4, phase: 'peak' };
+    U.history = [
+      { id: 'pv3', date: new Date(now - 2 * 864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 }, exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 155, planW: 155, reps: 3, effort: 8.5, targetRpe: 7.0 }] }] },
+      { id: 'pv2', date: new Date(now - 6 * 864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 }, exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 155, planW: 155, reps: 3, effort: 8.0, targetRpe: 7.0 }] }] },
+      { id: 'pv1', date: new Date(now - 10 * 864e5).toISOString(), bw: 74, unit: 'kg', readiness: { status: 'green', score: 92 }, exercises: [{ liftId: 'sbd_sq', compKey: 'squat', isSbd: true, effortType: 'RPE', sets: [{ weight: 155, planW: 155, reps: 3, effort: 7.0, targetRpe: 7.0 }] }] }
+    ];
+    const pivSlot = { liftId: 'sbd_sq', topSingle: true, topReps: 1, topPos: 'fresh', topRpe: 8.0, sets: 3, reps: '3', mode: 'RPE', val: 7.0, progStyle: 'straight' };
+    const pivAd = evaluateAdaptiveSlot('squat', pivSlot, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false);
+    const pivTxt = fmtSlot(pivAd);
+    U.history[0].exercises[0].coachRule = 'lift_pivot';
+    const noLoopAd = evaluateAdaptiveSlot('squat', pivSlot, { status: 'green', score: 92, cappedPatterns: new Set() }, false, U, false);
+    U.profile.ttpHistory = defTtpHistory();
+    U.blockState = defBlockState(U.sbdBaselines, 'guided');
+    return { lastE1, bias, fastW, fastSug, heavySug, autoLow, pivAd, pivTxt, noLoopRule: noLoopAd.coachRule };
+  })()`, sandbox);
+
+  assert(guardRes.lastE1 && guardRes.lastE1.val < 200, `< RPE 5 inflated e1RM (260) must be excluded, got ${JSON.stringify(guardRes.lastE1)}`);
+  assert.strictEqual(guardRes.bias.samples, 1, '< RPE 5 set must be excluded from RPE bias samples');
+  assert.strictEqual(guardRes.fastW, 120, 'Fast warm-up feel on <=6.0 light day must keep light load unchanged');
+  assert.strictEqual(guardRes.fastSug, null, 'Fast warm-up feel on <=6.0 light day must not suggest a load bump');
+  assert(guardRes.heavySug && guardRes.heavySug.type === 'drop' && guardRes.heavySug.newW < 120, `Heavy warm-up feel on <=6.0 day should suggest minor trim, got ${JSON.stringify(guardRes.heavySug)}`);
+  assert.strictEqual(guardRes.autoLow, null, 'evalAutoreg must ignore unreliable < RPE 5 set');
+  assert.strictEqual(guardRes.pivAd.coachRule, 'lift_pivot');
+  assert.strictEqual(guardRes.pivAd.topReps, 0);
+  assert.strictEqual(guardRes.pivAd.val, 5.5);
+  assert(guardRes.pivAd.pivotPct >= 65 && guardRes.pivAd.pivotPct <= 82, `lift_pivot should include explicit submax %1RM guidance, got ${guardRes.pivAd.pivotPct}`);
+  assert(guardRes.pivTxt.includes('% 1RM') && guardRes.pivTxt.includes('crisp/easy feel'), `fmtSlot on lift_pivot should show % 1RM crisp/easy feel cue, got ${guardRes.pivTxt}`);
+  assert.notStrictEqual(guardRes.noLoopRule, 'lift_pivot', 'lift_pivot anti-loop guard must remain intact');
+});
+
+test('v1.19 Sticking-Point Diagnostics Merged Into Tech Breakdown & Zero Isometrics', () => {
+  const sp = vm.runInContext(`(() => {
+    const allIds = new Set(BASE_EX.map(e => e.id));
+    const legacyIds = new Set(LEGACY_EX_TUPLES.map(t => t[0]));
+    const mappedIds = [];
+    Object.values(FAULT_VAR_MAP).forEach(m => Object.values(m).forEach(arr => (Array.isArray(arr) ? arr : [arr]).forEach(id => mappedIds.push(id))));
+    const allValidMapped = mappedIds.length > 0 && mappedIds.every(id => allIds.has(id) && !legacyIds.has(id));
+    const isoRe = /isometric|overcoming|yielding|iso\s*hold/i;
+    const anyIso = BASE_EX.some(e => isoRe.test(e.name))
+      || Object.values(SBD_VAR_POOL).flat().some(id => isoRe.test(findEx(id)?.name || ''));
+    const diag = diagnoseStickingPointCauses('squat', 'mid', {
+      count: 4, spanDays: 14, avgEffError: 0.7, grindRate: 0.5, techRate: 0.6, topFault: 'mid',
+      faultCounts: { mid: 2 }, consecOvershoot: 1
+    }, U);
+    const sqFaultKeys = (LIFT_TECH_FAULTS.squat || []).map(x => x[0]);
+    const dlFaultKeys = (LIFT_TECH_FAULTS.deadlift || []).map(x => x[0]);
+    return { allValidMapped, anyIso, diag, sqFaultKeys, dlFaultKeys, mappedMid: FAULT_VAR_MAP.squat?.mid || [], mappedKnee: FAULT_VAR_MAP.deadlift?.knee || [] };
+  })()`, sandbox);
+  assert.strictEqual(sp.allValidMapped, true, 'All sticking-point fault mappings must point to active catalog IDs with zero LEGACY_EX_TUPLES overlap');
+  assert.strictEqual(sp.anyIso, false, 'Zero isometric exercises allowed anywhere in catalog or variations');
+  assert(sp.sqFaultKeys.includes('mid') && sp.mappedMid.includes('sbd_psq'), 'Squat mid-ascent sticking point must merge into Tech sub-tags and map to existing Squat variation');
+  assert(sp.dlFaultKeys.includes('knee') && sp.mappedKnee.includes('sbd_pdl'), 'Deadlift at-knee sticking point must merge into Tech sub-tags and map to existing Deadlift variation');
+  assert(sp.diag && sp.diag.checks.length >= 3, 'Multifactorial checks must be generated before single-muscle attribution');
+  const diagTxt = Array.from(sp.diag.checks).map(c => `${c.factor} ${c.cue}`).join(' ');
+  assert(/fatigue/i.test(diagTxt) && /stance|grip|leverage/i.test(diagTxt) && /bracing|bar path/i.test(diagTxt), `Sticking-point diagnostic must inspect fatigue, leverage/stance/grip, and bracing/bar path first, got: ${diagTxt}`);
+});
+
+test('v1.19 Dual Stress Index (CS vs PS & CS Balance = CS / Total) & Compounding Fatigue Wiring', () => {
+  const si = vm.runInContext(`(() => {
+    const heavySes = {
+      id: 'si_h', date: new Date().toISOString(),
+      exercises: [{
+        liftId: 'sbd_sq', isSbd: true, cenMult: 1.35, effortType: 'RPE',
+        sets: [
+          { weight: 160, reps: 1, effort: 8.0 },
+          { weight: 140, reps: 3, effort: 7.0 },
+          { weight: 140, reps: 3, effort: 7.0 }
+        ]
+      }]
+    };
+    const hypSes = {
+      id: 'si_p', date: new Date().toISOString(),
+      exercises: [{
+        liftId: 'ex_q1', isSbd: false, cenMult: 1.0, effortType: 'RPE',
+        sets: [
+          { weight: 100, reps: 8, effort: 8.0 },
+          { weight: 100, reps: 8, effort: 8.0 },
+          { weight: 95, reps: 8, effort: 7.0 },
+          { weight: 95, reps: 8, effort: 7.0 }
+        ]
+      }]
+    };
+    const h = computeSessionStressIndex(heavySes);
+    const p = computeSessionStressIndex(hypSes);
+    U.history = [heavySes, hypSes];
+    const cf = computeCompoundingFatigue(U);
+    return { h, p, cf };
+  })()`, sandbox);
+  assert(Math.abs(si.h.csBalance - +(si.h.cs / si.h.total).toFixed(3)) < 0.002, 'CS Balance must use Total as denominator (CS / Total)');
+  assert(Math.abs(si.p.csBalance - +(si.p.cs / si.p.total).toFixed(3)) < 0.002, 'CS Balance must use Total as denominator (CS / Total)');
+  assert(si.h.csBalance > si.p.csBalance, `Heavy low-rep session must have higher CS Balance (${si.h.csBalance}) than higher-rep session (${si.p.csBalance})`);
+  assert(si.p.ps > si.h.ps, `Higher-rep session must have higher Peripheral Stress PS (${si.p.ps}) than heavy low-rep session (${si.h.ps})`);
+  assert(si.cf.cs7 > 0 && si.cf.ps7 > 0 && si.cf.ts7 > 0 && si.cf.csBalance > 0 && si.cf.csBalance < 1, 'computeCompoundingFatigue must expose cs7, ps7, ts7, and csBalance');
+});
+
+test('v1.19 Synergist & Fractional Credit Cleanup (Rule A4 Hamstrings, Upper Back Dedup & Modifier-Aware Grip)', () => {
+  const syn = vm.runInContext(`(() => {
+    const kneeHipRe = /squat|leg press|lunge|trap bar/i;
+    const kneeHipExercises = BASE_EX.filter(e => kneeHipRe.test(e.name));
+    const kneeHipHasHam = kneeHipExercises.filter(ex => (getMuscleWeights(ex).Hamstrings || 0) > 0).map(e => e.id);
+    const hingeCurlIds = ['ex_h1', 'ex_h2', 'ex_h3', 'ex_h4', 'ex_g1', 'ex_g6'];
+    const hingeCurlMissingHam = hingeCurlIds.filter(id => {
+      const ex = findEx(id);
+      return !ex || (getMuscleWeights(ex).Hamstrings || 0) <= 0;
+    });
+    const rdfDoubleUb = ['ex_s4', 'ex_s9', 'ex_s10'].filter(id => (getMuscleWeights(findEx(id))['Upper Back'] || 0) > 0);
+    const lpdExcessUb = ['ex_l1', 'ex_l2', 'ex_l9'].filter(id => (getMuscleWeights(findEx(id))['Upper Back'] || 0) > 0.25);
+    const lpdWideBi = getMuscleWeights(findEx('ex_l1')).Biceps || 0;
+    const lpdNeutBi = getMuscleWeights(findEx('ex_l2')).Biceps || 0;
+    const lpdUnderBi = getMuscleWeights(findEx('ex_l9')).Biceps || 0;
+    U.exConfig = { ...(U.exConfig || {}) };
+    U.exConfig.sbd_bp = { gripMod: 'close' };
+    const closeW = getMuscleWeights(findEx('sbd_bp'), U);
+    U.exConfig.sbd_bp = { gripMod: 'wide' };
+    const wideW = getMuscleWeights(findEx('sbd_bp'), U);
+    delete U.exConfig.sbd_bp;
+    const keenan = findEx('ex_l10');
+    const pullover = findEx('ex_l11');
+    return { kneeHipCount: kneeHipExercises.length, kneeHipHasHam, hingeCurlMissingHam, rdfDoubleUb, lpdExcessUb, lpdWideBi, lpdNeutBi, lpdUnderBi, closeW, wideW, keenanOk: !!keenan, pulloverOk: !!pullover };
+  })()`, sandbox);
+  assert(syn.kneeHipCount >= 10, `Expected >= 10 knee+hip presses checked, got ${syn.kneeHipCount}`);
+  assert.deepStrictEqual(Array.from(syn.kneeHipHasHam), [], `Rule A4 violation: knee+hip presses must NOT grant Hamstrings credit, found: ${JSON.stringify(syn.kneeHipHasHam)}`);
+  assert.deepStrictEqual(Array.from(syn.hingeCurlMissingHam), [], `Hip hinges and leg curls must KEEP Hamstrings credit, missing: ${JSON.stringify(syn.hingeCurlMissingHam)}`);
+  assert.deepStrictEqual(Array.from(syn.rdfDoubleUb), [], `Reverse Pec Deck / Rear Delt Fly must not double-count Upper Back, found: ${JSON.stringify(syn.rdfDoubleUb)}`);
+  assert.deepStrictEqual(Array.from(syn.lpdExcessUb), [], `Lat Pulldown must trim Upper Back credit to <=0.25 (avoiding blind 0.5 double-count), found: ${JSON.stringify(syn.lpdExcessUb)}`);
+  assert(syn.lpdWideBi < syn.lpdNeutBi && syn.lpdNeutBi < syn.lpdUnderBi, `Lat Pulldown should scale Biceps share by grip (${syn.lpdWideBi} < ${syn.lpdNeutBi} < ${syn.lpdUnderBi})`);
+  assert(syn.closeW.Triceps > syn.wideW.Triceps, `Close-grip bench should shift more credit to Triceps (${syn.closeW.Triceps}) than wide-grip (${syn.wideW.Triceps})`);
+  assert(syn.wideW.Chest >= syn.closeW.Chest, 'Wide-grip bench should keep full Chest credit');
+  assert(syn.keenanOk && syn.pulloverOk, 'Keenan Flap and DB Pullover must remain intact');
+  assert(!/semg|surface emg/i.test(html), 'App copy must contain zero sEMG-as-hypertrophy claims');
+});
+
+test('v1.19 Specificity Separation & Non-Blocking PUOS Split Nudge (Volume-Agnostic)', () => {
+  const puos = vm.runInContext(`(() => {
+    U.profile.trainMode = 'pl';
+    U.days = [
+      { id: 'd1', name: 'Day 1', sbdSlots: [{ liftId: 'sbd_sq', topSingle: true, topReps: 1, topRpe: 8.0, sets: 5, reps: '3', mode: 'RPE', val: 7.0 }], items: [{ liftId: 'ex_q4', sets: 2, repRange: '8-10', effortType: 'RIR', effort: 1 }] },
+      { id: 'd2', name: 'Day 2', sbdSlots: [], items: [{ liftId: 'ex_q1', sets: 1, repRange: '6-8', effortType: 'RIR', effort: 1 }] }
+    ];
+    const stacked = analyzeCompSpecificityVolume('squat', U);
+    const flags = analyzeFreqFlags();
+    const daysAfter = U.days[0].sbdSlots[0].sets;
+    const accAfter = U.days[1].items[0].sets;
+
+    // Split across 2 days (2x3) clears nudge
+    U.days[0].sbdSlots[0].sets = 2;
+    U.days[1].sbdSlots = [{ liftId: 'sbd_sq', topSingle: true, topReps: 1, topRpe: 7.5, sets: 2, reps: '3', mode: 'RPE', val: 6.5 }];
+    const splitRes = analyzeCompSpecificityVolume('squat', U);
+    return { stacked, flags, daysAfter, accAfter, splitRes };
+  })()`, sandbox);
+  assert.strictEqual(puos.stacked.weeklyDirectCompSets, 6, '1 top + 5 working = 6 direct comp sets');
+  assert(puos.stacked.weeklyFractionalAccSets > 0, 'Fractional accessory sets must be tracked separately from direct comp sets');
+  assert.strictEqual(puos.stacked.puosNudge.active, true, '6 direct comp sets on 1 day must trigger gentle PUOS split nudge');
+  assert.strictEqual(puos.stacked.puosNudge.blocking, false, 'PUOS nudge must be strictly non-blocking');
+  assert(puos.stacked.puosNudge.message.includes('~2 direct sets/session') && puos.stacked.puosNudge.message.includes('~11 fractional sets/session'));
+  assert.strictEqual(puos.daysAfter, 5, 'PUOS nudge must never mutate user programmed sets');
+  assert.strictEqual(puos.accAfter, 1, '1-set accessory lift must remain untouched');
+  assert(puos.flags.some(f => f.tone === 'b' && /optional split/i.test(f.txt)), 'PUOS nudge should appear as a calm blue advisory flag');
+  assert.strictEqual(puos.splitRes.puosNudge.active, false, 'Splitting Squat into 2x3 across days clears PUOS nudge');
+});
+
+test('v1.19 RPE-Adjusted computeMuscleRecovery() Weighting Preserves persMult & <50% Green Advisory', () => {
+  const rec = vm.runInContext(`(() => {
+    U.profile.sysSens = 1.0;
+    const t24 = new Date(Date.now() - 24 * 36e5).toISOString();
+    U.history = [{
+      id: 'rec_hi', date: t24, dayName: 'Day 1', unit: 'kg', bw: 74,
+      exercises: [{ liftId: 'ex_q4', name: 'Leg Extension', isSbd: false, muscle: 'Quads', equip: 'Machine', eimdTier: 'Mod', effortType: 'RPE', sets: [{ weight: 60, reps: 10, effort: 10.0 }, { weight: 60, reps: 10, effort: 9.5 }] }]
+    }];
+    const hiRec = computeMuscleRecovery().Quads;
+
+    U.history = [{
+      id: 'rec_lo', date: t24, dayName: 'Day 1', unit: 'kg', bw: 74,
+      exercises: [{ liftId: 'ex_q4', name: 'Leg Extension', isSbd: false, muscle: 'Quads', equip: 'Machine', eimdTier: 'Mod', effortType: 'RPE', sets: [{ weight: 60, reps: 10, effort: 6.5 }, { weight: 60, reps: 10, effort: 6.5 }] }]
+    }];
+    const loRec = computeMuscleRecovery().Quads;
+    return { hiRec, loRec };
+  })()`, sandbox);
+  assert(rec.hiRec.estWindow > rec.loRec.estWindow, `RPE 9.5-10 sets must extend recovery window (${rec.hiRec.estWindow}h) vs RPE 6.5 sets (${rec.loRec.estWindow}h)`);
+  assert(rec.hiRec.pct < rec.loRec.pct, `RPE 9.5-10 sets should show lower % recovered at 24h (${rec.hiRec.pct}%) than RPE 6.5 (${rec.loRec.pct}%)`);
+});
+
+test('v1.19 Complex-to-Simple Transfer Asymmetry (MPDS/Hybrid) & Text-Only Common-Mistake Cues', () => {
+  const tr = vm.runInContext(`(() => {
+    U.profile.trainMode = 'hybrid';
+    U.blockHistory = [
+      { blockNum: 1, weeks: 4, lifts: { pullup: { qualifying: true, score: 1.0, gainPctPerWeek: 0.4 } }, accProfile: { Lats: { weeklySets: 4, dominantProfile: 'lengthened', topLifts: [{ id: 'ex_l1', name: 'Neutral Lat Pulldown', exposures: 4, weeklySets: 4, rp: 'lengthened' }] } } },
+      { blockNum: 2, weeks: 4, lifts: { pullup: { qualifying: true, score: 2.5, gainPctPerWeek: 1.2 } }, accProfile: { Lats: { weeklySets: 4, dominantProfile: 'lengthened', topLifts: [{ id: 'ex_l1', name: 'Neutral Lat Pulldown', exposures: 4, weeklySets: 4, rp: 'lengthened' }] } } }
+    ];
+    const ins = getAccessoryTransferInsights('pullup', U);
+    const cues = {
+      row: getCommonMistakeCue('Barbell Row'),
+      inc: getCommonMistakeCue('Incline Barbell Bench'),
+      push: getCommonMistakeCue('Push-Up'),
+      slp: getCommonMistakeCue('Single-Leg Press'),
+      rpd: getCommonMistakeCue('Reverse Pec Deck'),
+      lpd: getCommonMistakeCue('Lat Pulldown')
+    };
+    U.blockHistory = [];
+    return { ins, cues };
+  })()`, sandbox);
+  assert(tr.ins && /force capacity/i.test(tr.ins.framingNote) && /force expression/i.test(tr.ins.framingNote), 'Coach must frame Force Capacity separately from Force Expression (80-95%)');
+  assert(tr.ins && /pulldown/i.test(tr.ins.asymmetryNote) && /1:1/i.test(tr.ins.asymmetryNote), 'Pull-Up insights must include Pulldown-to-Pull-Up transfer asymmetry note');
+  Object.entries(tr.cues).forEach(([k, txt]) => {
+    assert(txt && txt.length > 15 && !/<img|<svg/i.test(txt), `Expected clean text-only mistake cue for ${k}, got ${txt}`);
+  });
+});
+
+test('v1.19 Interactive Plate Builder (Barbell | Machine 2-Sided | Machine 1-Sided), barStep & Available Plates Re-Planner', () => {
+  const pb = vm.runInContext(`(() => {
+    U.profile.unit = 'kg';
+    U.profile.barStep = 2.5;
+    const bb100 = computePlatePlan(100, { mode: 'barbell', unit: 'kg', barWeight: 20, barStep: 2.5, standardRack: true });
+    const bb15 = computePlatePlan(75, { mode: 'barbell', unit: 'kg', barWeight: 15, barStep: 2.5, standardRack: true });
+    const m2 = computePlatePlan(120, { mode: 'machine2', unit: 'kg', standardRack: true });
+    const m1 = computePlatePlan(35, { mode: 'machine1', unit: 'kg', standardRack: true });
+    const no20 = computePlatePlan(100, { mode: 'barbell', unit: 'kg', barWeight: 20, barStep: 2.5, disabledPlates: [20, 25], standardRack: false });
+    const no45lb = computePlatePlan(225, { mode: 'barbell', unit: 'lb', barWeight: 45, barStep: 5, disabledPlates: [45, 35], standardRack: false });
+    const legacy = plateBreakdown(100, 'kg');
+    return { bb100, bb15, m2, m1, no20, no45lb, legacy };
+  })()`, sandbox);
+  assert.strictEqual(pb.bb100.achievedW, 100);
+  assert.strictEqual(pb.bb100.text, '2×20 /side');
+  assert.strictEqual(pb.bb15.achievedW, 75);
+  assert.strictEqual(pb.bb15.text, '20 + 10 /side');
+  assert.strictEqual(pb.m2.barWeight, 0);
+  assert.strictEqual(pb.m2.achievedW, 120);
+  assert.strictEqual(pb.m2.text, '3×20 /side');
+  assert.strictEqual(pb.m1.sides, 1);
+  assert.strictEqual(pb.m1.achievedW, 35);
+  assert.strictEqual(pb.m1.text, '20 + 15 on peg');
+  assert.strictEqual(pb.no20.achievedW, 100);
+  assert(!pb.no20.text.includes('20'), `Disabled 20kg plates must not appear in re-planned load, got ${pb.no20.text}`);
+  assert.strictEqual(pb.no45lb.achievedW, 225);
+  assert(!pb.no45lb.text.includes('45'), `Disabled 45lb plates must not appear in re-planned load, got ${pb.no45lb.text}`);
+  assert.strictEqual(pb.legacy, '2×20 /side', '2-arg plateBreakdown backward compatibility preserved');
+});
+
+test('v1.19 Split Exercise Notes (Setup Sticky vs Next Time One-Off), Migration & New Gym Reset', () => {
+  const notesRes = vm.runInContext(`(() => {
+    const migrated = migrateExNotes({ ex_q4: '  Seat 4 · Pad 2  ', sbd_sq: { setup: 'J-cup 11', next: 'Stay tight', nextSesId: 's_old' } });
+    U.exNotes = { ex_q4: { setup: 'Seat 4', next: 'Add 2.5kg next time', nextSesId: 's_prev' }, sbd_sq: { setup: 'J-cup 11', next: 'Written today', nextSesId: 's_cur' } };
+    U.activeSession = {
+      id: 's_cur', dayId: 'd1', dayName: 'Day 1', block: 'Block 1', bw: 74, started: new Date().toISOString(),
+      exercises: [
+        { liftId: 'ex_q4', name: 'Leg Extension', isSbd: false, muscle: 'Quads', equip: 'Machine', etype: 'RIR', sets: [{ w: 60, r: 10, e: 1, dn: true }] },
+        { liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', muscle: 'Quads', equip: 'Barbell', etype: 'RPE', sets: [{ w: 140, r: 3, e: 7.5, dn: true }] }
+      ]
+    };
+    commitFinSes();
+    const afterFinQ4 = getExNotes('ex_q4', U);
+    const afterFinSq = getExNotes('sbd_sq', U);
+    dismissExNextNote('sbd_sq');
+    const afterDismissSq = getExNotes('sbd_sq', U);
+
+    // New Gym Reset clears Machine/Cable setup but preserves Machine/Cable next and Barbell setup
+    U.exNotes = { ex_q4: { setup: 'Old gym seat 4', next: 'Try single leg', nextSesId: null }, sbd_sq: { setup: 'J-cup 11', next: '', nextSesId: null } };
+    applyNewGymReset({ machineEra: true, clearNotes: true });
+    return { migrated, afterFinQ4, afterFinSq, afterDismissSq, gymResetQ4: getExNotes('ex_q4', U), gymResetSq: getExNotes('sbd_sq', U) };
+  })()`, sandbox);
+  assert.strictEqual(notesRes.migrated.ex_q4.setup, 'Seat 4 · Pad 2');
+  assert.strictEqual(notesRes.migrated.ex_q4.next, '');
+  assert.strictEqual(notesRes.afterFinQ4.setup, 'Seat 4', 'Sticky setup note must survive session completion');
+  assert.strictEqual(notesRes.afterFinQ4.next, '', 'Prior Next Time note must auto-clear once session is logged');
+  assert.strictEqual(notesRes.afterFinSq.next, 'Written today', 'Newly written Next Time note from current session must survive commitFinSes for next workout');
+  assert.strictEqual(notesRes.afterDismissSq.next, '', '1-tap dismissExNextNote clears Next Time note');
+  assert.strictEqual(notesRes.afterDismissSq.setup, 'J-cup 11', '1-tap dismissExNextNote preserves sticky setup note');
+  assert.strictEqual(notesRes.gymResetQ4.setup, '', 'New Gym Reset must clear Machine/Cable setup note');
+  assert.strictEqual(notesRes.gymResetQ4.next, 'Try single leg', 'New Gym Reset must preserve Machine/Cable Next Time reminder');
+  assert.strictEqual(notesRes.gymResetSq.setup, 'J-cup 11', 'New Gym Reset must preserve Barbell setup note');
+});
+
+test('v1.19 Swap & + Add Exercise Recall (Built-in/Custom, Logged-First, guestGym & gymResetAt)', () => {
+  const rec = vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.gymResetAt = now - 3 * 864e5;
+    U.customEx = [{ id: 'cx_demo', name: 'Z-Custom Fly', muscle: 'Chest', muscles: { Chest: 1 }, region: 'Chest', equip: 'Cable', cenMult: 0.75, eimdTier: 'Mod', custom: true }];
+    U.history = [
+      { id: 'h_guest', date: new Date(now - 1 * 864e5).toISOString(), guestGym: true, unit: 'kg', exercises: [{ liftId: 'ex_q4', name: 'Leg Extension', sets: [{ weight: 99, reps: 10, effort: 1, e1rm: 135 }] }] },
+      { id: 'h_old_mach', date: new Date(now - 6 * 864e5).toISOString(), unit: 'kg', exercises: [{ liftId: 'ex_q4', name: 'Leg Extension', sets: [{ weight: 70, reps: 10, effort: 1, e1rm: 95 }] }] },
+      { id: 'h_old_bb', date: new Date(now - 6 * 864e5).toISOString(), unit: 'kg', exercises: [{ liftId: 'sbd_bp', name: 'Comp Bench', isSbd: true, sets: [{ weight: 100, reps: 5, effort: 8, e1rm: 120 }] }] },
+      { id: 'h_cust', date: new Date(now - 1 * 864e5).toISOString(), unit: 'kg', exercises: [{ liftId: 'cx_demo', name: 'Z-Custom Fly', sets: [{ weight: 25, reps: 12, effort: 1, e1rm: 36 }] }] }
+    ];
+    const rMach = getExerciseRecall('ex_q4', U);
+    const rBar = getExerciseRecall('sbd_bp', U);
+    const rCust = getExerciseRecall('cx_demo', U);
+    state.liveAddQ = ''; state.liveAddMuscle = 'Chest';
+    const addHtml = renderLiveAddExList();
+    U.profile.gymResetAt = null;
+    U.customEx = [];
+    return { rMach, rBar, rCust, addHtml };
+  })()`, sandbox);
+  assert.strictEqual(rec.rMach, null, 'Machine recall must ignore both guestGym and pre-gymResetAt sessions');
+  assert(rec.rBar && rec.rBar.text.includes('Done before · 100kg × 5'), `Barbell recall must survive gymResetAt, got ${JSON.stringify(rec.rBar)}`);
+  assert(rec.rCust && rec.rCust.text.includes('Done before · 25kg × 12'));
+  assert(rec.addHtml.includes('Custom') && rec.addHtml.includes('Built-in') && rec.addHtml.includes('Done before · 25kg × 12'));
+  assert(rec.addHtml.indexOf('Z-Custom Fly') < rec.addHtml.indexOf('Pec Deck'), 'Previously logged exercises must sort ahead of unlogged matches');
+});
+
+test('v1.19 Quick-Log ✓✓, Inline ↑ Beat / PR Badges & Post-Session vs Last Time Diff', () => {
+  const ql = vm.runInContext(`(() => {
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.gymResetAt = null;
+    U.history = [{
+      id: 'h_prev_ql', date: new Date(now - 3 * 864e5).toISOString(), dayName: 'Day 1', unit: 'kg', bw: 74,
+      exercises: [{ liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', effortType: 'RPE', sets: [{ weight: 147.5, reps: 10, effort: 8.0, e1rm: 210 }] }]
+    }];
+    U.activeSession = {
+      id: 's_ql', dayId: 'd1', dayName: 'Day 1', block: 'Block 1', bw: 74, started: new Date().toISOString(),
+      exercises: [{
+        liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', etype: 'RPE',
+        sets: [
+          { w: 150, r: 11, e: 8.0, planW: 150, planR: 10, planE: 8.0, dn: false },
+          { w: 100, r: 5, e: 4.5, planW: 100, planR: 5, planE: 5.0, dn: false }
+        ]
+      }]
+    };
+    const lowRpeCheck = evalSetBeatAndPR(U.activeSession.exercises[0], U.activeSession.exercises[0].sets[1], U.activeSession, U);
+    const guestCheck = evalSetBeatAndPR(U.activeSession.exercises[0], U.activeSession.exercises[0].sets[0], { ...U.activeSession, guestGym: true }, U);
+    logAllRemainingSets(0);
+    logAllRemainingSets(0); // idempotent double tap
+    const set0 = U.activeSession.exercises[0].sets[0];
+    const set1 = U.activeSession.exercises[0].sets[1];
+    commitFinSes();
+    const sum = summarizeSession(U.history[0]);
+    return { lowRpeCheck, guestCheck, set0, set1, vsLastTime: sum.vsLastTime };
+  })()`, sandbox);
+  assert.strictEqual(ql.lowRpeCheck.pr, false);
+  assert.strictEqual(ql.lowRpeCheck.beat, false, '< RPE 5 set must not fire PR or Beat badges');
+  assert.strictEqual(ql.guestCheck.pr, false);
+  assert.strictEqual(ql.guestCheck.beat, false, 'guestGym set must not fire PR or Beat badges');
+  assert.strictEqual(ql.set0.dn, true);
+  assert.strictEqual(ql.set1.dn, true);
+  assert.strictEqual(ql.set0.beat, true, '150x11 beating 147.5x10 must trigger ↑ Beat badge');
+  assert.strictEqual(ql.set0.pr, true, '150x11 exceeding prior e1RM must trigger PR badge');
+  assert(ql.vsLastTime.length === 1 && ql.vsLastTime[0].text.includes('150kg × 11') && ql.vsLastTime[0].text.includes('147.5kg × 10'), `Expected vsLastTime diff, got ${JSON.stringify(ql.vsLastTime)}`);
+});
+
+test('v1.19 Rest Timer Next-Set Preview (Bilateral & L/R) + Persisted Start Automatically Toggle', () => {
+  const tmRes = vm.runInContext(`(() => {
+    U.profile.unit = 'kg';
+    U.profile.restMode = 'auto';
+    U.profile.autoStartRest = true;
+    U.activeSession = {
+      id: 's_tm', dayId: 'd1', dayName: 'Day 1', started: new Date().toISOString(),
+      exercises: [
+        { liftId: 'sbd_bp', name: 'Comp Bench', isSbd: true, etype: 'RPE', sets: [{ w: 100, r: 3, e: 8.0, dn: true }, { w: 90, r: 5, e: 7.0, dn: false }] },
+        { liftId: 'ex_b1', name: 'Recline DB Curl', isSbd: false, unilateral: true, etype: 'RIR', sets: [{ w: 14, r: 10, e: 1, dn: false, side: 'L' }, { w: 14, r: 10, e: 1, dn: false, side: 'R' }] }
+      ]
+    };
+    state.lastLoggedEi = 0;
+    const prevBil = getNextUnloggedSetPreview(U.activeSession);
+    state.lastLoggedEi = 1;
+    const prevUni = getNextUnloggedSetPreview(U.activeSession);
+
+    queueRestTimerForSet(120, 'Test auto');
+    const runWhenOn = tm.run;
+    togAutoStartRest();
+    const prefAfterToggle = U.profile.autoStartRest;
+    queueRestTimerForSet(150, 'Test manual start');
+    const runWhenOff = tm.run;
+    const queuedRem = tm.rem;
+    togAutoStartRest();
+    U.activeSession = null;
+    clrTm();
+    return { prevBil, prevUni, runWhenOn, prefAfterToggle, runWhenOff, queuedRem };
+  })()`, sandbox);
+  assert.strictEqual(tmRes.prevBil.text, 'Next: Set 2 · 90kg × 5');
+  assert.strictEqual(tmRes.prevUni.text, 'Next: Set 1 (L) · 14kg × 10');
+  assert.strictEqual(tmRes.runWhenOn, true, 'Auto-start ON must launch rest timer immediately');
+  assert.strictEqual(tmRes.prefAfterToggle, false, 'togAutoStartRest must toggle persisted U.profile.autoStartRest');
+  assert.strictEqual(tmRes.runWhenOff, false, 'Auto-start OFF must queue duration without running countdown');
+  assert.strictEqual(tmRes.queuedRem, 150);
+});
+
+test('v1.19 Progression Analytics (±2.5% Meaningful-Change Threshold, Missed ≠ Stalled & Pure Helpers)', () => {
+  const pa = vm.runInContext(`(() => {
+    const cFlatPos = classifyMeaningfulChange(2.4);
+    const cFlatNeg = classifyMeaningfulChange(-2.5);
+    const cUp = classifyMeaningfulChange(2.6);
+    const cDown = classifyMeaningfulChange(-3.0);
+
+    // Missed ≠ Stalled: 5 sessions spanning 35 days where 3 are missed/shielded/guestGym must NOT mark stalled
+    const now = Date.now();
+    U.profile.unit = 'kg';
+    U.profile.gymResetAt = now - 12 * 864e5;
+    U.profile.cycleResetAt = now - 10 * 864e5;
+    U.days = [{ id: 'd1', name: 'Day 1', sbdSlots: [{ liftId: 'sbd_sq', topSingle: true, topReps: 1, topRpe: 8.0, sets: 2, reps: '3', mode: 'RPE', val: 7.0 }], items: [{ liftId: 'ex_q4', sets: 2, repRange: '8-12', effortType: 'RIR', effort: 1 }] }];
+    U.history = [
+      { id: 'ms1', date: new Date(now - 35 * 864e5).toISOString(), unit: 'kg', exercises: [{ liftId: 'ex_q4', name: 'Leg Extension', effortType: 'RIR', sets: [{ weight: 60, reps: 10, effort: 1, e1rm: 82 }] }] },
+      { id: 'ms2', date: new Date(now - 28 * 864e5).toISOString(), guestGym: true, unit: 'kg', exercises: [{ liftId: 'ex_q4', name: 'Leg Extension', effortType: 'RIR', sets: [{ weight: 55, reps: 10, effort: 1, e1rm: 75 }] }] },
+      { id: 'ms3', date: new Date(now - 21 * 864e5).toISOString(), badContext: true, unit: 'kg', exercises: [{ liftId: 'ex_q4', name: 'Leg Extension', effortType: 'RIR', sets: [{ weight: 55, reps: 10, effort: 1, e1rm: 75 }] }] },
+      { id: 'ms4', date: new Date(now - 14 * 864e5).toISOString(), unit: 'kg', exercises: [{ liftId: 'ex_q4', name: 'Leg Extension', effortType: 'RIR', sets: [{ weight: 60, reps: 10, effort: 1, e1rm: 82, ctxTag: 'miss' }] }] },
+      { id: 'ms5', date: new Date(now - 2 * 864e5).toISOString(), unit: 'kg', exercises: [{ liftId: 'ex_q4', name: 'Leg Extension', effortType: 'RIR', sets: [{ weight: 60, reps: 10, effort: 1, e1rm: 82 }] }] }
+    ];
+    const stallAcc = computeLiftStallState('ex_q4', U);
+
+    // Pure normalized series & milestone markers on Squat across 4w/8w/12w/all
+    U.history = [
+      { id: 'sq1', date: new Date(now - 50 * 864e5).toISOString(), unit: 'kg', bw: 74, exercises: [{ liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', effortType: 'RPE', coachRule: 'build', sets: [{ weight: 150, reps: 3, effort: 8.0, e1rm: 180, equipTags: [] }] }] },
+      { id: 'sq2', date: new Date(now - 18 * 864e5).toISOString(), unit: 'kg', bw: 74, badContext: true, exercises: [{ liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', effortType: 'RPE', offOrder: true, sets: [{ weight: 145, reps: 3, effort: 8.0, e1rm: 174, equipTags: ['beltless'] }] }] },
+      { id: 'sq3', date: new Date(now - 3 * 864e5).toISOString(), unit: 'kg', bw: 74, exercises: [{ liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', effortType: 'RPE', coachRule: 'lift_pivot', sets: [{ weight: 160, reps: 3, effort: 8.0, e1rm: 192, equipTags: [] }] }] }
+    ];
+    const ser4 = buildNormalizedProgressSeries('sbd_sq', '4w', 'e1rm', U);
+    const ser8 = buildNormalizedProgressSeries('sbd_sq', '8w', 'e1rm', U);
+    const band = getPrescribedTargetBand('sbd_sq', U);
+    U.profile.gymResetAt = null;
+    U.profile.cycleResetAt = null;
+    return { cFlatPos, cFlatNeg, cUp, cDown, stallAcc, ser4, ser8, band };
+  })()`, sandbox);
+  assert.strictEqual(pa.cFlatPos.status, 'flat');
+  assert.strictEqual(pa.cFlatNeg.status, 'flat');
+  assert.strictEqual(pa.cFlatPos.label, 'No meaningful change');
+  assert.strictEqual(pa.cUp.status, 'up');
+  assert.strictEqual(pa.cDown.status, 'down');
+  assert.strictEqual(pa.stallAcc.stalled, false, 'Missed/shielded/guestGym sessions must NEVER trigger stalled state');
+  assert.strictEqual(pa.ser4.points.length, 2, '4w window should include only last 28d points');
+  assert.strictEqual(pa.ser8.points.length, 3, '8w window should include all 3 points within 56d');
+  assert(pa.ser8.deltaPct > 5 && pa.ser8.changeClass.status === 'up');
+  assert(pa.ser8.points[2].sets.length === 1, 'Normalized series points must expose dot-drilldown session sets');
+  const mTypes = Array.from(pa.ser8.milestones).map(m => m.type);
+  assert(mTypes.includes('cycleResetAt') && mTypes.includes('coachRule') && mTypes.includes('gearChange') && mTypes.includes('shielded') && mTypes.includes('offOrder'), `Expected milestone markers, got ${JSON.stringify(mTypes)}`);
+  assert(pa.band.hasTarget && pa.band.minLoad > 0 && pa.band.maxLoad >= pa.band.minLoad);
+});
+
+test('v1.19 Part 3 Hardening: Double-Tap Guards, localDateKey() TZ Safety, Input Hygiene & Account Delete/Recreate Isolation', () => {
+  const h = vm.runInContext(`(() => {
+    // 1) localDateKey() TZ & midnight safety
+    const dkStr = localDateKey('2026-06-15');
+    const dkMs = localDateKeyToMiddayMs('2026-06-15');
+    const diff = localDayDiff('2026-12-30', '2027-01-02');
+    const dkAlias = dateKey('2026-06-15');
+
+    // 2) Input trimming & blank rejection
+    const cleanLong = cleanText('   ' + 'A'.repeat(90) + '   ', INPUT_LIMITS.exName);
+    const blankAcct = createLocalAccount('   ', '1234', { silent: true });
+
+    // 3) Double-tap idempotency: startSes, addLiveExercise, commitFinSes
+    U.days = [{ id: 'd_idemp', name: 'Day 1', sbdSlots: [], items: [{ liftId: 'ex_b1', sets: 1, repRange: '8-10', effortType: 'RIR', effort: 1 }] }];
+    U.history = [];
+    U.activeSession = null;
+    startSes('d_idemp');
+    const firstSesId = U.activeSession.id;
+    startSes('d_idemp'); // rapid double-tap must not replace activeSession
+    const secondSesId = U.activeSession.id;
+    const beforeAddLen = U.activeSession.exercises.length;
+    addLiveExercise('ex_q4');
+    addLiveExercise('ex_q4'); // rapid double-tap within 350ms must add only once
+    const afterAddLen = U.activeSession.exercises.length;
+    U.activeSession.exercises[0].sets[0].dn = true;
+    commitFinSes();
+    commitFinSes(); // rapid double-tap must log only 1 history row
+    const histCountAfterDoubleCommit = U.history.length;
+
+    // 4) sanitizeImportedUser validation & migration (legacy exNotes, fatigued->fresh, bad schedule stripped)
+    let badImpThrew = false;
+    try { sanitizeImportedUser({ nope: true }, 'test_user', 'Test'); } catch { badImpThrew = true; }
+    const impClean = sanitizeImportedUser({
+      data: {
+        profile: { displayName: '   ' + 'Lifter '.repeat(12), unit: 'kg', compName: '  Nationals  ' },
+        exNotes: { ex_q4: '  Legacy Seat 3  ' },
+        schedule: { '2026-06-15': 'd1', 'not-a-date': 'd2' },
+        days: [{ id: 'd1', name: '   Push   ', sbdSlots: [{ liftId: 'sbd_bp', topPos: 'fatigued', sets: 2, reps: '3', mode: 'RPE', val: 7 }], items: [] }],
+        history: [{ id: 'valid1', date: new Date().toISOString(), dayName: 'Push', exercises: [] }, { id: 'bad1', date: 'not-a-date', exercises: [] }]
+      }
+    }, 'test_user', 'Test');
+
+    // 5) Account Delete -> Recreate Isolation (zero stale blockState / exConfig / exNotes / schedule)
+    const prevActive = activeId;
+    const prevU = U;
+    const accId = createLocalAccount('IsoUser', '1234', { silent: true });
+    U.blockState.blockNum = 7;
+    U.exConfig.ex_q4 = { loadType: 'pin', pinStep: 15 };
+    U.exNotes.ex_q4 = { setup: 'Old Gym Seat 9', next: 'Old note', nextSesId: null };
+    U.schedule['2026-08-01'] = 'd1';
+    save();
+    const deleted = deleteAccount(accId);
+    const wipedRaw = localStorage.getItem(K_PFX + accId);
+    const recreatedId = createLocalAccount('IsoUser', '1234', { silent: true });
+    const freshSnap = {
+      blockNum: U.blockState.blockNum,
+      exConfigKeys: Object.keys(U.exConfig || {}).length,
+      exNotesKeys: Object.keys(U.exNotes || {}).length,
+      scheduleKeys: Object.keys(U.schedule || {}).length,
+      historyLen: (U.history || []).length
+    };
+    deleteAccount(recreatedId);
+    activeId = prevActive;
+    U = prevU;
+    return { dkStr, dkMs, diff, dkAlias, cleanLong, blankAcct, firstSesId, secondSesId, beforeAddLen, afterAddLen, histCountAfterDoubleCommit, badImpThrew, impClean, deleted, wipedRaw, recreatedId, freshSnap };
+  })()`, sandbox);
+
+  assert.strictEqual(h.dkStr, '2026-06-15', 'localDateKey must preserve YYYY-MM-DD strings without UTC shift');
+  assert.strictEqual(h.dkAlias, '2026-06-15');
+  assert(Number.isFinite(h.dkMs));
+  assert.strictEqual(h.diff, 3, 'localDayDiff must compute exact calendar day difference across year boundary');
+  assert(!html.includes('toISOString().slice(0, 10)') && !html.includes('toISOString().slice(0,10)'), 'index.html must not mix UTC toISOString().slice(0,10) for local dates');
+  assert.strictEqual(h.cleanLong.length, 60, 'cleanText must enforce INPUT_LIMITS caps');
+  assert.strictEqual(h.blankAcct, null, 'Whitespace-only username must be rejected');
+  assert.strictEqual(h.firstSesId, h.secondSesId, 'Rapid double-tap on startSes must not overwrite active session');
+  assert.strictEqual(h.afterAddLen, h.beforeAddLen + 1, 'Rapid double-tap on addLiveExercise must add only once');
+  assert.strictEqual(h.histCountAfterDoubleCommit, 1, 'Rapid double-tap on commitFinSes must create only 1 history row');
+  assert.strictEqual(h.badImpThrew, true, 'Invalid import JSON must throw cleanly before touching live user state');
+  assert.strictEqual(h.impClean.exNotes.ex_q4.setup, 'Legacy Seat 3', 'Import must migrate legacy plain-string exNotes');
+  assert.strictEqual(h.impClean.days[0].sbdSlots[0].topPos, 'fresh', 'Import must normalize legacy fatigued topPos to fresh');
+  assert.strictEqual(h.impClean.schedule['not-a-date'], undefined, 'Import must discard invalid schedule keys');
+  assert.strictEqual(h.impClean.history.length, 1, 'Import must filter out corrupted history rows with invalid dates');
+  assert.strictEqual(h.deleted, true);
+  assert.strictEqual(h.wipedRaw, null, 'Deleting account must wipe kinetic_u_<id> from localStorage');
+  assert.strictEqual(h.recreatedId, 'isouser');
+  assert.strictEqual(h.freshSnap.blockNum, 1, 'Recreated account must inherit zero stale blockState');
+  assert.strictEqual(h.freshSnap.exConfigKeys, 0, 'Recreated account must inherit zero stale exConfig');
+  assert.strictEqual(h.freshSnap.exNotesKeys, 0, 'Recreated account must inherit zero stale exNotes');
+  assert.strictEqual(h.freshSnap.scheduleKeys, 0, 'Recreated account must inherit zero stale schedule');
+  assert.strictEqual(h.freshSnap.historyLen, 0);
+});
+
+test('v1.19 Spot-Check Guards: Batch ✓✓ Rest-Gap Safety, Manual restMode Auto-Start, All-Disabled Plates & Last-Account Delete View', () => {
+  const sc = vm.runInContext(`(() => {
+    // 1) Batch logAllRemainingSets (>1 sets) sets loggedAt=null so evalAutoreg/history never false-triggers rushed rest
+    U.profile.unit = 'kg';
+    U.activeSession = {
+      id: 's_batch', dayId: 'd1', dayName: 'Day 1', started: new Date().toISOString(),
+      exercises: [{
+        liftId: 'sbd_sq', name: 'Comp Squat', isSbd: true, isComp: true, compKey: 'squat', cenMult: 1.35, etype: 'RPE',
+        sets: [
+          { w: 140, r: 3, e: 7.0, planW: 140, planR: 3, planE: 7.0, dn: true, loggedAt: Date.now() - 45000 },
+          { w: 140, r: 3, e: 8.5, planW: 140, planR: 3, planE: 7.0, dn: false },
+          { w: 140, r: 3, e: 8.5, planW: 140, planR: 3, planE: 7.0, dn: false }
+        ]
+      }]
+    };
+    logAllRemainingSets(0);
+    const batchLoggedAt1 = U.activeSession.exercises[0].sets[1].loggedAt;
+    const batchLoggedAt2 = U.activeSession.exercises[0].sets[2].loggedAt;
+    const batchAutoSug = U.activeSession.exercises[0].autoSug;
+    U.activeSession = null;
+
+    // 2) Legacy restMode:'manual' profile migrates to autoStartRest:false & does not auto-start countdown
+    const b = blankUser('leg_man', 'LegacyManual');
+    const migMan = migrateProfile({ restMode: 'manual', manualRestSec: 180 }, b.profile);
+    const migAuto = migrateProfile({ restMode: 'auto' }, b.profile);
+    const impMan = sanitizeImportedUser({
+      data: {
+        profile: { displayName: 'ManualUser', restMode: 'manual', disabledPlates: { kg: [20], lb: [45] } },
+        days: [{ id: 'd1', name: 'Day 1', sbdSlots: [], items: [] }]
+      }
+    }, 'leg_man', 'LegacyManual');
+    const prevProf = U.profile;
+    U.profile = { ...U.profile, restMode: 'manual', autoStartRest: undefined };
+    clrTm(); tm.run = false;
+    queueRestTimerForSet(180, 'Manual Rest (3:00)');
+    const ranInManual = tm.run;
+    U.profile = prevProf;
+    clrTm();
+
+    // 3) Disabling all KG plates never crashes and leaves LB unaffected
+    const allOffKg = computePlatePlan(100, { mode: 'barbell', unit: 'kg', barWeight: 20, barStep: 2.5, disabledPlates: [25, 20, 15, 10, 5, 2.5, 1.25] });
+    const lbUnaffected = computePlatePlan(225, { mode: 'barbell', unit: 'lb', barWeight: 45, barStep: 5, disabledPlates: [] });
+
+    // 4) Deleting the last remaining account clears kinetic_active_v8 and lands on Create Account view (state.auth === 'signup')
+    const prevAct = activeId, prevU = U, prevReg = localStorage.getItem(K_REG);
+    localStorage.setItem(K_REG, JSON.stringify({}));
+    const soloId = createLocalAccount('SoloUser', '1234', { silent: true });
+    deleteAccount(soloId);
+    const afterSolo = { activeId, uNull: U === null, actKey: localStorage.getItem(K_ACT), authTab: state.auth };
+    if (prevReg != null) localStorage.setItem(K_REG, prevReg);
+    activeId = prevAct; U = prevU;
+
+    return { batchLoggedAt1, batchLoggedAt2, batchAutoSug, migMan, migAuto, impMan, ranInManual, allOffKg, lbUnaffected, afterSolo };
+  })()`, sandbox);
+
+  assert.strictEqual(sc.batchLoggedAt1, null, 'Batch-logged sets must not stamp fake inter-set timestamps');
+  assert.strictEqual(sc.batchLoggedAt2, null);
+  assert.strictEqual(sc.batchAutoSug, null, 'Batch-logging all remaining sets must not trigger rushed-rest banner');
+  assert.strictEqual(sc.migMan.autoStartRest, false, 'Legacy restMode:manual users must default autoStartRest to false');
+  assert.strictEqual(sc.migAuto.autoStartRest, true, 'Legacy restMode:auto users must default autoStartRest to true');
+  assert.strictEqual(sc.impMan.profile.autoStartRest, false, 'sanitizeImportedUser must preserve manual non-auto-start default');
+  assert.deepStrictEqual(Array.from(sc.impMan.profile.disabledPlates.kg), [20]);
+  assert.deepStrictEqual(Array.from(sc.impMan.profile.disabledPlates.lb), [45]);
+  assert.strictEqual(sc.ranInManual, false, 'queueRestTimerForSet must not auto-start in manual mode when autoStartRest is unset');
+  assert.strictEqual(sc.allOffKg.text, 'Bar only');
+  assert.strictEqual(sc.allOffKg.achievedW, 20);
+  assert.strictEqual(sc.lbUnaffected.text, '2×45 /side');
+  assert.strictEqual(sc.afterSolo.activeId, null);
+  assert.strictEqual(sc.afterSolo.uNull, true);
+  assert.strictEqual(sc.afterSolo.actKey, null);
+  assert.strictEqual(sc.afterSolo.authTab, 'signup', 'Deleting the last remaining account must land cleanly on Create Account view');
+});
+
+console.log(`\nAll ${passed} KINETIC v1.19.0 math & coaching tests passed!`);
